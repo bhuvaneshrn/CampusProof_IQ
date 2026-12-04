@@ -35,3 +35,61 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(191, 59, 11, 0.75);
 }
+
+@keyframes edOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes edOrbitReverse {
+  0% {
+    transform: rotate(360deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes edBlobMorph {
+  0%, 100% {
+    border-radius: 48% 52% 55% 45% / 46% 54% 46% 54%;
+  }
+  33% {
+    border-radius: 56% 44% 48% 52% / 54% 42% 58% 46%;
+  }
+  66% {
+    border-radius: 44% 56% 52% 48% / 48% 58% 42% 52%;
+  }
+}
+
+@keyframes edVoiceBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.ed-orb-spin-slow {
+  animation: edOrbitSpin 7s linear infinite, edBlobMorph 6s ease-in-out infinite;
+}
+
+.ed-orb-spin-fast {
+  animation: edOrbitSpin 2.2s linear infinite, edBlobMorph 2.8s ease-in-out infinite;
+}
+
+.ed-orb-ring-rev {
+  animation: edOrbitReverse 5.5s linear infinite;
+}
+
+.ed-voice-bar {
+  animation: edVoiceBar 0.85s ease-in-out infinite;
+}

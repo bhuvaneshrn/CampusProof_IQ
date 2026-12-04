@@ -16,6 +16,10 @@ import {
   Mic,
   MicOff,
   Volume2,
+  VolumeX,
+  Phone,
+  PhoneCall,
+  PhoneOff,
   Sparkles,
   Download,
   Upload,
@@ -43,8 +47,8 @@ export const STUDENT_NAV = [
   { id: 'appeals', label: 'Appeals', icon: Scale },
   { id: 'projects', label: 'My Projects (GitHub)', icon: Wrench },
   { id: 'privacy', label: 'Privacy & Consent', icon: Lock },
-  { id: 'chatbot', label: 'AI Study Chatbot', icon: MessageSquare },
-  { id: 'consultant', label: 'AI Voice Consultant', icon: Mic },
+  { id: 'chatbot', label: 'Ed Chat', icon: MessageSquare },
+  { id: 'consultant', label: 'Call Ed (Voice Mentor)', icon: Phone },
 ];
 
 export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: string) => void }> = ({
@@ -97,13 +101,26 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
 
-  // Voice Consultant (Deepgram + Groq)
-  const [recording, setRecording] = useState(false);
-  const [consultantTranscript, setConsultantTranscript] = useState('');
-  const [consultantReply, setConsultantReply] = useState<any>(null);
-  const [consultantLoading, setConsultantLoading] = useState(false);
+  // Live Voice Call with Ed (Deepgram STT/TTS + Groq)
+  const [callStatus, setCallStatus] = useState<'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking'>('idle');
+  const [callMuted, setCallMuted] = useState(false);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [callLog, setCallLog] = useState<{ speaker: 'Ed' | 'You'; text: string; time: string }[]>([]);
+  const [lastEdAudio, setLastEdAudio] = useState<string | null>(null);
+
+  const callActiveRef = useRef(false);
+  const callMutedRef = useRef(false);
+  const speakerMutedRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const playbackAudioRef = useRef<HTMLAudioElement | null>(null);
+  const discardTurnRef = useRef(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -138,7 +155,29 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     loadDashboard();
     loadMockDrives();
     loadChat();
+    return () => {
+      callActiveRef.current = false;
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      try {
+        playbackAudioRef.current?.pause();
+      } catch {}
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          discardTurnRef.current = true;
+          mediaRecorderRef.current.stop();
+        }
+      } catch {}
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      audioCtxRef.current?.close().catch(() => {});
+    };
   }, []);
+
+  useEffect(() => {
+    if (callStatus === 'idle') return;
+    const t = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [callStatus]);
 
   if (loading || !data) {
     return (
@@ -162,6 +201,27 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     loadDashboard();
   };
 
+  const formatConversationalParagraphs = (raw: string): string[] => {
+    if (!raw) return [];
+    let txt = raw
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/^\s*\|[\s\-:|]+\|\s*$/gm, '')
+      .replace(/^\s*\|/gm, '')
+      .replace(/\|\s*$/gm, '')
+      .replace(/\s*\|\s*/g, ' — ')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/\*\*/g, '')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/__/g, '')
+      .replace(/`/g, '')
+      .replace(/^\s*[-*•]\s+/gm, '')
+      .replace(/^\s*\d+\.\s+/gm, '');
+    return txt
+      .split(/\n{2,}/)
+      .map((p) => p.replace(/\n+/g, ' ').replace(/\s{2,}/g, ' ').trim())
+      .filter(Boolean);
+  };
+
   const handleGenerateResume = async () => {
     setGeneratingResume(true);
     try {
@@ -170,7 +230,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         body: JSON.stringify({ draftResumeText: resumeDraft, targetRole: selectedRole }),
       });
       setResumeProvider(res.provider);
-      showToast('Groq AI generated your evidence-backed resume!');
+      showToast('Your evidence-backed ATS resume is ready!');
       await loadDashboard();
     } finally {
       setGeneratingResume(false);
@@ -302,67 +362,249 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     }
   };
 
-  // Deepgram Voice Consultant Recording
-  const toggleRecording = async () => {
-    if (recording) {
-      mediaRecorderRef.current?.stop();
-      setRecording(false);
-      return;
+  // Live Voice Call with Ed (Hands-Free Two-Way Call)
+  const appendCallLine = (speaker: 'Ed' | 'You', text: string) => {
+    if (!text.trim()) return;
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setCallLog((prev) => [...prev, { speaker, text, time }]);
+  };
+
+  const stopPlayback = () => {
+    if (playbackAudioRef.current) {
+      try {
+        playbackAudioRef.current.onended = null;
+        playbackAudioRef.current.onerror = null;
+        playbackAudioRef.current.pause();
+      } catch {}
+      playbackAudioRef.current = null;
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-      };
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        setConsultantLoading(true);
-        try {
-          const fd = new FormData();
-          fd.append('audio', blob, 'question.webm');
-          if (consultantTranscript) fd.append('transcript', consultantTranscript);
-          const res = await apiRequest('/api/ai/consultant/voice', { method: 'POST', body: fd });
-          setConsultantReply(res);
-          if (res.transcript) setConsultantTranscript(res.transcript);
-          if (res.audioDataUrl) {
-            new Audio(res.audioDataUrl).play().catch(() => {});
-          } else if (res.reply && 'speechSynthesis' in window) {
-            window.speechSynthesis.speak(new SpeechSynthesisUtterance(res.reply));
-          }
-        } catch (err: any) {
-          showToast(err.message);
-        } finally {
-          setConsultantLoading(false);
-        }
-      };
-      mediaRecorderRef.current = mr;
-      mr.start();
-      setRecording(true);
-    } catch {
-      showToast('Microphone access denied or unavailable. Type your question below to test Deepgram + Groq!');
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
   };
 
-  const askConsultantText = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!consultantTranscript.trim()) return;
-    setConsultantLoading(true);
-    try {
-      const fd = new FormData();
-      fd.append('transcript', consultantTranscript);
-      const res = await apiRequest('/api/ai/consultant/voice', { method: 'POST', body: fd });
-      setConsultantReply(res);
-      if (res.audioDataUrl) {
-        new Audio(res.audioDataUrl).play().catch(() => {});
-      } else if (res.reply && 'speechSynthesis' in window) {
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(res.reply));
-      }
-    } finally {
-      setConsultantLoading(false);
+  const endCallWithEd = () => {
+    callActiveRef.current = false;
+    discardTurnRef.current = true;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
+    stopPlayback();
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {}
+    mediaRecorderRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
+    analyserRef.current = null;
+    setCallStatus('idle');
+    setMicLevel(0);
+    setCallMuted(false);
+    callMutedRef.current = false;
+  };
+
+  const playEdAudioAndListen = (audioDataUrl: string | null, replyText: string) => {
+    if (!callActiveRef.current) return;
+    setLastEdAudio(audioDataUrl);
+    setCallStatus('speaking');
+    stopPlayback();
+
+    const onDone = () => {
+      if (callActiveRef.current) beginListeningTurn();
+    };
+
+    if (speakerMutedRef.current) {
+      setTimeout(onDone, 900);
+      return;
+    }
+
+    if (audioDataUrl) {
+      const audio = new Audio(audioDataUrl);
+      playbackAudioRef.current = audio;
+      audio.onended = onDone;
+      audio.onerror = onDone;
+      audio.play().catch(() => {
+        if ('speechSynthesis' in window && replyText) {
+          const u = new SpeechSynthesisUtterance(replyText);
+          u.onend = onDone;
+          u.onerror = onDone;
+          window.speechSynthesis.speak(u);
+        } else {
+          onDone();
+        }
+      });
+    } else if ('speechSynthesis' in window && replyText) {
+      const u = new SpeechSynthesisUtterance(replyText);
+      u.onend = onDone;
+      u.onerror = onDone;
+      window.speechSynthesis.speak(u);
+    } else {
+      setTimeout(onDone, 1000);
+    }
+  };
+
+  const beginListeningTurn = () => {
+    const stream = streamRef.current;
+    if (!callActiveRef.current || !stream) return;
+
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        discardTurnRef.current = true;
+        mediaRecorderRef.current.stop();
+      }
+    } catch {}
+
+    discardTurnRef.current = false;
+    setCallStatus('listening');
+
+    const mr = new MediaRecorder(stream);
+    audioChunksRef.current = [];
+    const turnStartedAt = Date.now();
+    let spokeDetected = false;
+    let lastSpeechAt = Date.now();
+
+    mr.ondataavailable = (ev) => {
+      if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+    };
+
+    mr.onstop = async () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      setMicLevel(0);
+      if (discardTurnRef.current || !callActiveRef.current) return;
+
+      const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      if (blob.size < 1200) {
+        beginListeningTurn();
+        return;
+      }
+
+      setCallStatus('thinking');
+      try {
+        const fd = new FormData();
+        fd.append('audio', blob, 'call-turn.webm');
+        const res = await apiRequest('/api/ai/consultant/voice', { method: 'POST', body: fd });
+        if (!callActiveRef.current) return;
+        if (res.transcript) appendCallLine('You', res.transcript);
+        if (res.reply) appendCallLine('Ed', res.reply);
+        playEdAudioAndListen(res.audioDataUrl || null, res.reply || '');
+      } catch (err: any) {
+        showToast(err.message);
+        if (callActiveRef.current) beginListeningTurn();
+      }
+    };
+
+    mediaRecorderRef.current = mr;
+    mr.start(250);
+
+    const analyser = analyserRef.current;
+    if (analyser) {
+      const dataArr = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        if (!callActiveRef.current || mr.state !== 'recording') return;
+        analyser.getByteTimeDomainData(dataArr);
+        let sumSq = 0;
+        for (let i = 0; i < dataArr.length; i++) {
+          const norm = (dataArr[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / dataArr.length);
+        const level = callMutedRef.current ? 0 : Math.min(100, Math.round(rms * 360));
+        setMicLevel(level);
+
+        const now = Date.now();
+        if (!callMutedRef.current && rms > 0.025) {
+          spokeDetected = true;
+          lastSpeechAt = now;
+        }
+        if (spokeDetected && now - lastSpeechAt >= 1350 && now - turnStartedAt >= 900) {
+          mr.stop();
+          return;
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    }
+  };
+
+  const finishSpeakingNow = () => {
+    const mr = mediaRecorderRef.current;
+    if (mr && mr.state === 'recording') {
+      discardTurnRef.current = false;
+      mr.stop();
+    }
+  };
+
+  const interruptEdAndSpeak = () => {
+    if (!callActiveRef.current) return;
+    stopPlayback();
+    beginListeningTurn();
+  };
+
+  const toggleCallMicMute = () => {
+    const next = !callMutedRef.current;
+    callMutedRef.current = next;
+    setCallMuted(next);
+    streamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+  };
+
+  const toggleSpeakerMute = () => {
+    const next = !speakerMutedRef.current;
+    speakerMutedRef.current = next;
+    setSpeakerMuted(next);
+    if (next) stopPlayback();
+  };
+
+  const startCallWithEd = async () => {
+    if (callActiveRef.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+
+      callActiveRef.current = true;
+      callMutedRef.current = false;
+      setCallMuted(false);
+      setCallSeconds(0);
+      setCallLog([]);
+      setCallStatus('connecting');
+
+      const fd = new FormData();
+      fd.append('greeting', 'true');
+      const res = await apiRequest('/api/ai/consultant/voice', { method: 'POST', body: fd });
+      if (!callActiveRef.current) return;
+      if (res.reply) appendCallLine('Ed', res.reply);
+      playEdAudioAndListen(res.audioDataUrl || null, res.reply || '');
+    } catch (err: any) {
+      endCallWithEd();
+      showToast(err?.message || 'Microphone permission is required to call Ed.');
+    }
+  };
+
+  const formatCallTime = (secs: number) => {
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${m}:${s}`;
   };
 
   // Compute Target Role Gap columns
@@ -526,7 +768,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-[#F05A28]/60 text-left transition cursor-pointer"
             >
               <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#BF3B0B]" /> Groq AI Resume Builder
+                <Sparkles className="w-4 h-4 text-[#BF3B0B]" /> AI Resume Builder
               </div>
               <div className="text-xs text-[#6A6158] mt-1">Upload draft & generate ATS-ready PDF from verified skills.</div>
             </button>
@@ -535,18 +777,18 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-[#F05A28]/60 text-left transition cursor-pointer"
             >
               <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#1F7A4D]" /> AI Study Chatbot
+                <MessageSquare className="w-4 h-4 text-[#1F7A4D]" /> Ed Chat
               </div>
-              <div className="text-xs text-[#6A6158] mt-1">Ask Groq AI for study roadmaps, SQL help, and interview prep.</div>
+              <div className="text-xs text-[#6A6158] mt-1">Message Ed directly for study roadmaps, SQL help &amp; interview prep.</div>
             </button>
             <button
               onClick={() => onNavigate('consultant')}
               className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-[#F05A28]/60 text-left transition cursor-pointer"
             >
               <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <Mic className="w-4 h-4 text-[#1F7A4D]" /> Deepgram Voice Consultant
+                <PhoneCall className="w-4 h-4 text-[#1F7A4D]" /> Call Ed (AI Voice Mentor)
               </div>
-              <div className="text-xs text-[#6A6158] mt-1">Speak directly to your AI study & career consultant.</div>
+              <div className="text-xs text-[#6A6158] mt-1">Start a real-time hands-free voice call with Ed.</div>
             </button>
           </div>
         </div>
@@ -580,7 +822,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             {/* Upload Existing Resume + Trigger Groq */}
             <form onSubmit={handleUploadResume} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
               <h3 className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <Upload className="w-4 h-4 text-[#BF3B0B]" /> Upload Resume & Enhance via Groq Resume API
+                <Upload className="w-4 h-4 text-[#BF3B0B]" /> Upload Resume &amp; Enhance with AI
               </h3>
               <input
                 type="file"
@@ -609,10 +851,10 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   className="px-4 py-2 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   {generatingResume ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  Generate Good Resume (Groq API)
+                  Generate Smart ATS Resume
                 </button>
               </div>
-              {resumeProvider && <div className="text-[11px] text-[#1F7A4D]">Generated using: {resumeProvider}</div>}
+              {resumeProvider && <div className="text-[11px] text-[#1F7A4D]">Resume tailored from your verified skills profile.</div>}
             </form>
 
             {/* Groq Generated Resume Preview */}
@@ -659,7 +901,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 </div>
               ) : (
                 <div className="p-8 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-center text-xs text-[#6A6158]">
-                  Click <strong>Generate Good Resume (Groq API)</strong> to build a polished ATS resume directly from your verified skills, GitHub repos & uploaded draft.
+                  Click <strong>Generate Smart ATS Resume</strong> to build a polished resume directly from your verified skills, GitHub repos &amp; uploaded draft.
                 </div>
               )}
             </div>
@@ -1444,20 +1686,20 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
-      {/* S13. AI STUDY CHATBOT (GROQ CHAT API) */}
+      {/* S13. ED CHAT (CONVERSATIONAL MENTOR) */}
       {activePage === 'chatbot' && (
         <div className="rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] flex flex-col h-[72vh]">
           <div className="px-5 py-3.5 border-b border-[#DFD7C8] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#BF3B0B]" /> AI Study & Placement Chatbot (Groq Chat API)
+                <MessageSquare className="w-4 h-4 text-[#BF3B0B]" /> Ed Chat — Study &amp; Placement Mentor
               </h3>
               <p className="text-[11px] text-[#6A6158]">
-                Grounded in your verified skills, expired proofs, and mock drive weak topics.
+                Chat with Ed like a personal mentor about your skills, study routine, or upcoming interviews.
               </p>
             </div>
-            <div className="flex gap-1.5">
-              {['Give me a 7-day SQL improvement plan', 'How can I boost my ATS resume score?', 'Quiz me on Backend interview questions'].map(
+            <div className="flex flex-wrap gap-1.5">
+              {['Give me a 7-day SQL improvement plan', 'How can I boost my resume score?', 'Give me 2 quick SQL interview tips'].map(
                 (q) => (
                   <button
                     key={q}
@@ -1471,26 +1713,37 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-3">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {chatHistory.length === 0 && (
               <div className="text-center text-xs text-[#6A6158] py-12">
-                Start a conversation with your Groq AI Study Mentor! Ask about study schedules, SQL/DSA gaps, or project ideas.
+                Hey! I&apos;m Ed. Send me a message below to talk through your study schedule, SQL or DSA gaps, or interview prep.
               </div>
             )}
             {chatHistory.map((m, i) => (
-              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+                <span className={`text-[10px] font-semibold mb-1 px-1 ${m.role === 'user' ? 'text-[#BF3B0B]' : 'text-[#1F7A4D]'}`}>
+                  {m.role === 'user' ? 'You' : 'Ed'}
+                </span>
                 <div
-                  className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
-                    m.role === 'user' ? 'bg-[#F05A28] text-white' : 'bg-[#F3EFE7] border border-[#DFD7C8] text-[#2D2824]'
+                  className={`max-w-[78%] px-4 py-3 rounded-2xl text-[13px] leading-relaxed space-y-2.5 ${
+                    m.role === 'user' ? 'bg-[#F05A28] text-white' : 'bg-[#F3EFE7] border border-[#DFD7C8] text-[#17151B]'
                   }`}
                 >
-                  {m.content}
+                  {m.role === 'user' ? (
+                    <p>{m.content}</p>
+                  ) : (
+                    formatConversationalParagraphs(m.content).map((para, pIdx) => (
+                      <p key={pIdx} className="leading-relaxed">
+                        {para}
+                      </p>
+                    ))
+                  )}
                 </div>
               </div>
             ))}
             {chatLoading && (
               <div className="flex items-center gap-2 text-xs text-[#6A6158]">
-                <Loader2 className="w-4 h-4 animate-spin text-[#BF3B0B]" /> Groq AI is thinking...
+                <Loader2 className="w-4 h-4 animate-spin text-[#BF3B0B]" /> Ed is typing...
               </div>
             )}
           </div>
@@ -1500,7 +1753,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Ask your study or placement question..."
+              placeholder="Message Ed..."
               className="flex-1 px-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] focus:outline-none focus:border-[#F05A28]"
             />
             <button
@@ -1514,75 +1767,320 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
-      {/* S14. AI VOICE CONSULTANT (DEEPGRAM + GROQ CHAT API) */}
+      {/* S14. LIVE VOICE CALL WITH ED (REVOLVING GEMINI/CHATGPT-STYLE ORB — NO TEXT BOX) */}
       {activePage === 'consultant' && (
-        <div className="p-6 rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] space-y-6">
-          <div>
-            <h3 className="text-lg font-bold text-[#17151B] flex items-center gap-2">
-              <Mic className="w-5 h-5 text-[#1F7A4D]" /> AI Voice Consultant (Deepgram STT/TTS + Groq AI)
-            </h3>
-            <p className="text-xs text-[#6A6158] mt-1">
-              Talk directly with your AI Consultant about your study plan and skill improvements. Uses Deepgram API for speech transcription & voice synthesis, paired with Groq Chat API for personalized answers.
-            </p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center p-8 rounded-2xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-4">
-            <button
-              type="button"
-              onClick={toggleRecording}
-              className={`w-24 h-24 rounded-full flex items-center justify-center transition shadow-xl cursor-pointer ${
-                recording
-                  ? 'bg-rose-600 animate-pulse text-white'
-                  : 'bg-gradient-to-br from-[#F05A28] to-[#1F7A4D] hover:scale-105 text-white'
-              }`}
-            >
-              {recording ? <MicOff className="w-9 h-9" /> : <Mic className="w-9 h-9" />}
-            </button>
-            <div className="text-sm font-semibold text-[#17151B]">
-              {recording ? 'Listening... Click to Stop & Ask Deepgram + Groq' : 'Click Microphone to Speak to AI Consultant'}
+        <div className="max-w-3xl mx-auto space-y-5">
+          {/* Phone Call Stage */}
+          <div className="rounded-3xl border border-[#DFD7C8] bg-[#17151B] text-[#FFFAF4] p-8 shadow-xl flex flex-col items-center justify-between min-h-[450px] relative overflow-hidden">
+            {/* Top Status Strip */}
+            <div className="w-full flex items-center justify-between text-xs z-10">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#24202B] border border-[#363040] text-[#D8D1C7]">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    callStatus === 'idle'
+                      ? 'bg-[#8C8277]'
+                      : callStatus === 'listening'
+                      ? 'bg-[#1F7A4D] animate-ping'
+                      : 'bg-[#F05A28] animate-pulse'
+                  }`}
+                />
+                {callStatus === 'idle'
+                  ? 'Ed • Ready to Talk'
+                  : callStatus === 'connecting'
+                  ? 'Connecting to Ed...'
+                  : callStatus === 'listening'
+                  ? callMuted
+                    ? 'Mic Muted — Listening Paused'
+                    : 'Ed is Listening...'
+                  : callStatus === 'thinking'
+                  ? 'Ed is Thinking...'
+                  : 'Ed is Speaking...'}
+              </span>
+              <span className="font-mono text-xs text-[#F05A28] font-semibold">
+                {callStatus === 'idle' ? 'ED VOICE' : formatCallTime(callSeconds)}
+              </span>
             </div>
-            {consultantLoading && (
-              <div className="text-xs text-[#BF3B0B] flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" /> Processing audio via Deepgram & Groq AI...
+
+            {/* Revolving ChatGPT / Gemini Style Glowing Ed Orb */}
+            <div className="my-8 flex flex-col items-center space-y-6 z-10">
+              <div className="relative w-44 h-44 flex items-center justify-center">
+                {/* Outer Revolving Energy Halo */}
+                <div
+                  className={`absolute inset-0 rounded-full ed-orb-ring-rev opacity-80 blur-[1px]`}
+                  style={{
+                    background:
+                      callStatus === 'listening' && !callMuted
+                        ? 'conic-gradient(from 0deg, #1F7A4D, #F05A28, transparent, #1F7A4D)'
+                        : 'conic-gradient(from 0deg, #F05A28, #BF3B0B, #1F7A4D, transparent, #F05A28)',
+                    padding: '2px',
+                    transform:
+                      callStatus === 'listening' && !callMuted
+                        ? `scale(${1 + Math.min(0.28, micLevel / 180)})`
+                        : undefined,
+                  }}
+                />
+                {/* Soft Outer Glow */}
+                <div
+                  className="absolute inset-2 rounded-full blur-xl opacity-55 transition-transform duration-150"
+                  style={{
+                    background:
+                      callStatus === 'listening' && !callMuted
+                        ? 'radial-gradient(circle, rgba(31,122,77,0.7) 0%, rgba(240,90,40,0.35) 60%, transparent 100%)'
+                        : 'radial-gradient(circle, rgba(240,90,40,0.75) 0%, rgba(191,59,11,0.4) 60%, transparent 100%)',
+                    transform:
+                      callStatus === 'listening' && !callMuted
+                        ? `scale(${1 + Math.min(0.35, micLevel / 130)})`
+                        : callStatus === 'speaking'
+                        ? 'scale(1.18)'
+                        : 'scale(1)',
+                  }}
+                />
+                {/* Main Revolving Liquid Gradient Sphere */}
+                <div
+                  className={`relative w-32 h-32 shadow-2xl flex items-center justify-center overflow-hidden border border-white/25 transition-transform duration-150 ${
+                    callStatus === 'speaking' || callStatus === 'thinking' || callStatus === 'connecting'
+                      ? 'ed-orb-spin-fast'
+                      : 'ed-orb-spin-slow'
+                  }`}
+                  style={{
+                    background:
+                      callStatus === 'listening' && !callMuted
+                        ? 'conic-gradient(from 45deg, #1F7A4D 0%, #34D399 28%, #F05A28 58%, #17151B 82%, #1F7A4D 100%)'
+                        : 'conic-gradient(from 0deg, #F05A28 0%, #FF9770 25%, #1F7A4D 52%, #BF3B0B 78%, #F05A28 100%)',
+                    transform:
+                      callStatus === 'listening' && !callMuted
+                        ? `scale(${1 + Math.min(0.22, micLevel / 190)})`
+                        : undefined,
+                  }}
+                >
+                  {/* Inner Luminous Highlight Swirl */}
+                  <div
+                    className="w-20 h-20 rounded-full blur-md opacity-75"
+                    style={{
+                      background: 'radial-gradient(circle at 30% 30%, #FFFAF4 0%, transparent 70%)',
+                    }}
+                  />
+                </div>
+                {/* Crisp Center Label (non-rotating so Ed stays readable!) */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  {callStatus === 'thinking' || callStatus === 'connecting' ? (
+                    <Loader2 className="w-7 h-7 animate-spin text-white drop-shadow" />
+                  ) : (
+                    <span className="text-2xl font-extrabold tracking-tight text-white drop-shadow-md">Ed</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Animated Equalizer Bars while Ed is Speaking or Listening */}
+              {callStatus !== 'idle' && (
+                <div className="flex items-center justify-center gap-1.5 h-6">
+                  {[0, 120, 240, 80, 180].map((delay, idx) => (
+                    <span
+                      key={idx}
+                      className={`w-1.5 rounded-full origin-center ${
+                        callStatus === 'speaking'
+                          ? 'bg-[#F05A28] h-6 ed-voice-bar'
+                          : callStatus === 'listening' && !callMuted
+                          ? 'bg-[#1F7A4D] transition-all duration-75'
+                          : 'bg-[#4A433C] h-2'
+                      }`}
+                      style={
+                        callStatus === 'speaking'
+                          ? { animationDelay: `${delay}ms` }
+                          : callStatus === 'listening' && !callMuted
+                          ? { height: `${Math.max(6, Math.min(24, 6 + micLevel * (idx % 2 === 0 ? 0.25 : 0.16)))}px` }
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div className="text-center space-y-1">
+                <h3 className="text-xl font-extrabold text-[#FFFAF4]">Ed — Voice Mentor</h3>
+                <p className="text-xs text-[#B8AFA6] max-w-md">
+                  {callStatus === 'idle'
+                    ? 'Tap Call Ed to start a real-time hands-free voice call. Talk naturally with Ed about your study plan, mock drives, or placement prep.'
+                    : callStatus === 'listening'
+                    ? 'Speak naturally — Ed listens automatically and replies when you pause.'
+                    : callStatus === 'speaking'
+                    ? 'Ed is speaking — tap Interrupt & Speak anytime to cut in.'
+                    : 'Ed is preparing a response...'}
+                </p>
+              </div>
+            </div>
+
+            {/* Phone Call Action Bar */}
+            {callStatus === 'idle' ? (
+              <button
+                type="button"
+                onClick={startCallWithEd}
+                className="px-8 py-4 rounded-full bg-[#1F7A4D] hover:bg-[#17613C] text-white text-sm font-bold flex items-center gap-2.5 shadow-xl hover:scale-105 transition cursor-pointer"
+              >
+                <PhoneCall className="w-5 h-5" /> Call Ed Now
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={toggleCallMicMute}
+                  title={callMuted ? 'Unmute Mic' : 'Mute Mic'}
+                  className={`px-4 py-3 rounded-full text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
+                    callMuted
+                      ? 'bg-[#F05A28] border-[#F05A28] text-white'
+                      : 'bg-[#24202B] hover:bg-[#322D3B] border-[#3D3747] text-[#FFFAF4]'
+                  }`}
+                >
+                  {callMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-[#1F7A4D]" />}
+                  {callMuted ? 'Unmute' : 'Mute'}
+                </button>
+
+                {callStatus === 'listening' && (
+                  <button
+                    type="button"
+                    onClick={finishSpeakingNow}
+                    className="px-5 py-3 rounded-full bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-bold flex items-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" /> Send Voice
+                  </button>
+                )}
+
+                {callStatus === 'speaking' && (
+                  <button
+                    type="button"
+                    onClick={interruptEdAndSpeak}
+                    className="px-5 py-3 rounded-full bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-bold flex items-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4" /> Interrupt &amp; Speak
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={toggleSpeakerMute}
+                  title={speakerMuted ? 'Turn Speaker On' : 'Mute Speaker'}
+                  className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                >
+                  {speakerMuted ? <VolumeX className="w-4 h-4 text-[#F05A28]" /> : <Volume2 className="w-4 h-4 text-[#1F7A4D]" />}
+                  {speakerMuted ? 'Speaker Off' : 'Speaker On'}
+                </button>
+
+                {lastEdAudio && (
+                  <button
+                    type="button"
+                    onClick={() => new Audio(lastEdAudio).play().catch(() => {})}
+                    className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold cursor-pointer"
+                  >
+                    Replay
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={endCallWithEd}
+                  className="px-6 py-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-2 shadow-lg cursor-pointer"
+                >
+                  <PhoneOff className="w-4 h-4" /> End Call
+                </button>
               </div>
             )}
           </div>
 
-          <form onSubmit={askConsultantText} className="flex gap-2">
-            <input
-              type="text"
-              value={consultantTranscript}
-              onChange={(e) => setConsultantTranscript(e.target.value)}
-              placeholder="Or type/edit your study improvement question here..."
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
-            />
-            <button
-              type="submit"
-              disabled={consultantLoading}
-              className="px-5 py-2.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-sm font-semibold cursor-pointer"
-            >
-              Ask Consultant
-            </button>
-          </form>
-
-          {consultantReply && (
-            <div className="p-5 rounded-2xl bg-[#F05A28]/8 border border-[#F05A28]/35 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#BF3B0B] flex items-center gap-1.5">
-                  <Volume2 className="w-4 h-4" /> Consultant Response ({consultantReply.chatProvider})
-                </span>
-                <button
-                  onClick={() => {
-                    if (consultantReply.audioDataUrl) new Audio(consultantReply.audioDataUrl).play();
-                    else if ('speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(consultantReply.reply));
-                  }}
-                  className="px-3 py-1 rounded-lg bg-[#F05A28] text-white text-xs cursor-pointer"
-                >
-                  Replay Voice
-                </button>
+          {/* Read-Only Live Call Captions */}
+          {callLog.length > 0 && (
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#BF3B0B]">
+                Live Call Captions (Voice Transcript)
               </div>
-              <p className="text-sm text-[#17151B] leading-relaxed">{consultantReply.reply}</p>
+              <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                {callLog.map((entry, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-3 rounded-xl text-xs border ${
+                      entry.speaker === 'Ed'
+                        ? 'bg-[#F3EFE7] border-[#DFD7C8] text-[#17151B]'
+                        : 'bg-[#1F7A4D]/10 border-[#1F7A4D]/30 text-[#17151B]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-0.5">
+                      <span className={`font-bold ${entry.speaker === 'Ed' ? 'text-[#BF3B0B]' : 'text-[#1F7A4D]'}`}>
+                        {entry.speaker}
+                      </span>
+                      <span className="text-[10px] text-[#7E746A]">{entry.time}</span>
+                    </div>
+                    <p className="leading-relaxed">{entry.text}</p>
+                  </div>
+                ))}
+              </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Floating Persistent Revolving Ed Voice Orb (visible across all student pages when on call or quick-launch) */}
+      {activePage !== 'consultant' && (
+        <div className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-3 py-2 rounded-full bg-[#17151B]/95 border border-[#363040] text-[#FFFAF4] shadow-2xl backdrop-blur">
+          <button
+            type="button"
+            onClick={() => (callStatus === 'idle' ? (onNavigate('consultant'), startCallWithEd()) : onNavigate('consultant'))}
+            className="flex items-center gap-2.5 cursor-pointer group"
+            title={callStatus === 'idle' ? 'Call Ed (Voice Mentor)' : 'Open Ed Voice Call'}
+          >
+            <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
+              <div
+                className={`w-10 h-10 rounded-full shadow-lg ${
+                  callStatus === 'speaking' || callStatus === 'thinking' || callStatus === 'connecting'
+                    ? 'ed-orb-spin-fast'
+                    : 'ed-orb-spin-slow'
+                }`}
+                style={{
+                  background:
+                    callStatus === 'listening' && !callMuted
+                      ? 'conic-gradient(from 45deg, #1F7A4D 0%, #34D399 30%, #F05A28 65%, #1F7A4D 100%)'
+                      : 'conic-gradient(from 0deg, #F05A28 0%, #FF9770 28%, #1F7A4D 55%, #BF3B0B 82%, #F05A28 100%)',
+                }}
+              />
+              <span className="absolute text-[11px] font-extrabold text-white drop-shadow pointer-events-none">
+                Ed
+              </span>
+            </div>
+            <div className="text-left pr-1">
+              <div className="text-xs font-bold text-[#FFFAF4] group-hover:text-[#F05A28] transition">
+                {callStatus === 'idle'
+                  ? 'Talk to Ed'
+                  : callStatus === 'listening'
+                  ? 'Ed Listening...'
+                  : callStatus === 'speaking'
+                  ? 'Ed Speaking...'
+                  : 'Ed Thinking...'}
+              </div>
+              <div className="text-[10px] text-[#B8AFA6] font-mono">
+                {callStatus === 'idle' ? 'Voice Call' : formatCallTime(callSeconds)}
+              </div>
+            </div>
+          </button>
+
+          {callStatus !== 'idle' && (
+            <>
+              <button
+                type="button"
+                onClick={toggleCallMicMute}
+                className={`p-2 rounded-full cursor-pointer ${
+                  callMuted ? 'bg-[#F05A28] text-white' : 'bg-[#24202B] hover:bg-[#322D3B] text-[#1F7A4D]'
+                }`}
+                title={callMuted ? 'Unmute' : 'Mute'}
+              >
+                {callMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={endCallWithEd}
+                className="p-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                title="End Call"
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+              </button>
+            </>
           )}
         </div>
       )}
