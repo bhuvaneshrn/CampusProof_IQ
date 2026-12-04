@@ -26,21 +26,21 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
   if (!studentId) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-slate-900/95 backdrop-blur border-b border-slate-800">
+    <div className="fixed inset-0 z-50 bg-[#17151B]/55 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#CFC4B2] bg-[#FFFAF4] shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#FFFAF4]/95 backdrop-blur border-b border-[#DFD7C8]">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-400" />
+            <h2 className="text-lg font-bold text-[#17151B] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#BF3B0B]" />
               Student Full Overview & Groq Skill Percentage Analysis
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6A6158]">
               Evidence-backed competency profile, resume, GitHub verification, interviews & audit trail
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            className="p-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#4A433C] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -48,37 +48,37 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
 
         <div className="p-6 space-y-6">
           {loading && (
-            <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-[#6A6158]">
+              <Loader2 className="w-8 h-8 animate-spin text-[#BF3B0B]" />
               <span className="text-sm">Generating Groq AI Overview & Skill Percentages...</span>
             </div>
           )}
 
           {error && (
-            <div className="p-4 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-200 text-sm">{error}</div>
+            <div className="p-4 rounded-xl bg-rose-600/10 border border-rose-600/35 text-rose-700 text-sm">{error}</div>
           )}
 
           {data && !loading && (
             <>
               {/* Header Strip */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="md:col-span-2 p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="text-xl font-bold text-white">{data.user?.name}</div>
-                  <div className="text-xs text-slate-400 mt-0.5">
+                <div className="md:col-span-2 p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <div className="text-xl font-bold text-[#17151B]">{data.user?.name}</div>
+                  <div className="text-xs text-[#6A6158] mt-0.5">
                     {data.user?.email} • Roll: {data.student?.roll_no}
                   </div>
                   <div className="flex flex-wrap gap-2 mt-3 text-xs">
-                    <span className="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                    <span className="px-2.5 py-1 rounded-full bg-[#F05A28]/12 text-[#BF3B0B] border border-[#F05A28]/30">
                       {data.college?.code} — {data.student?.branch}
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-slate-800 text-slate-200">
+                    <span className="px-2.5 py-1 rounded-full bg-[#EAE3D5] text-[#2D2824]">
                       CGPA: {data.student?.cgpa} | Backlogs: {data.student?.backlogs}
                     </span>
                     <span
                       className={`px-2.5 py-1 rounded-full border ${
                         data.student?.placement_status === 'placed'
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                          : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                          ? 'bg-[#1F7A4D]/12 text-[#1F7A4D] border-[#1F7A4D]/35'
+                          : 'bg-[#F05A28]/12 text-[#BF3B0B] border-[#F05A28]/30'
                       }`}
                     >
                       {data.student?.placement_status?.toUpperCase()}
@@ -86,47 +86,47 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     </span>
                   </div>
                 </div>
-                <div className="p-4 rounded-xl bg-indigo-950/40 border border-indigo-800/50">
-                  <div className="text-xs text-indigo-300">Overall Readiness</div>
-                  <div className="text-3xl font-extrabold text-white mt-1">{data.aiOverview?.overallReadinessPct}%</div>
-                  <div className="text-[11px] text-slate-400 mt-1">Provider: {data.aiOverview?.provider}</div>
+                <div className="p-4 rounded-xl bg-[#F05A28]/10 border border-[#F05A28]/35">
+                  <div className="text-xs text-[#BF3B0B]">Overall Readiness</div>
+                  <div className="text-3xl font-extrabold text-[#17151B] mt-1">{data.aiOverview?.overallReadinessPct}%</div>
+                  <div className="text-[11px] text-[#6A6158] mt-1">Provider: {data.aiOverview?.provider}</div>
                 </div>
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="text-xs text-slate-400">GitHub & LeetCode</div>
-                  <div className="text-sm font-semibold text-white mt-1 truncate">
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <div className="text-xs text-[#6A6158]">GitHub & LeetCode</div>
+                  <div className="text-sm font-semibold text-[#17151B] mt-1 truncate">
                     @{data.student?.github_username || 'Not linked'}
                   </div>
-                  <div className="text-xs text-emerald-400 mt-1">LeetCode Solved: {data.student?.leetcode_solved || 0}</div>
+                  <div className="text-xs text-[#1F7A4D] mt-1">LeetCode Solved: {data.student?.leetcode_solved || 0}</div>
                 </div>
               </div>
 
               {/* Groq AI Executive Overview */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-950/60 to-slate-950 border border-indigo-800/40 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-[#FFFAF4] to-[#F3EFE7] border border-[#F05A28]/30 space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#BF3B0B] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> Groq AI Executive Assessment
                 </div>
-                <p className="text-sm text-slate-200 leading-relaxed">{data.aiOverview?.executiveSummary}</p>
+                <p className="text-sm text-[#2D2824] leading-relaxed">{data.aiOverview?.executiveSummary}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
-                    <div className="text-xs font-semibold text-emerald-300 mb-1.5 flex items-center gap-1">
+                  <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                    <div className="text-xs font-semibold text-[#1F7A4D] mb-1.5 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Verified Strengths
                     </div>
-                    <ul className="text-xs text-slate-300 space-y-1">
+                    <ul className="text-xs text-[#4A433C] space-y-1">
                       {(data.aiOverview?.strengths || []).map((s: string, i: number) => (
                         <li key={i}>• {s}</li>
                       ))}
                     </ul>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
-                    <div className="text-xs font-semibold text-amber-300 mb-1.5 flex items-center gap-1">
+                  <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                    <div className="text-xs font-semibold text-[#BF3B0B] mb-1.5 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5" /> Risks & Recommended Action
                     </div>
-                    <ul className="text-xs text-slate-300 space-y-1">
+                    <ul className="text-xs text-[#4A433C] space-y-1">
                       {(data.aiOverview?.riskFactors || []).map((r: string, i: number) => (
                         <li key={i}>• {r}</li>
                       ))}
                     </ul>
-                    <div className="text-xs text-indigo-300 mt-2">
+                    <div className="text-xs text-[#BF3B0B] mt-2">
                       <strong>Intervention:</strong> {data.aiOverview?.recommendedIntervention}
                     </div>
                   </div>
@@ -135,23 +135,23 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
 
               {/* Skill Percentage Graph + Table */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-3">
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] mb-3">
                     Skill Proficiency Percentages (Groq AI + Evidence)
                   </h4>
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.aiOverview?.skillBreakdown || []} layout="vertical" margin={{ left: 10, right: 20 }}>
-                        <XAxis type="number" domain={[0, 100]} stroke="#64748b" fontSize={11} />
-                        <YAxis type="category" dataKey="skill" stroke="#cbd5e1" fontSize={11} width={100} />
+                        <XAxis type="number" domain={[0, 100]} stroke="#6A6158" fontSize={11} />
+                        <YAxis type="category" dataKey="skill" stroke="#4A433C" fontSize={11} width={100} />
                         <Tooltip
-                          contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#f8fafc', fontSize: '12px' }}
+                          contentStyle={{ backgroundColor: '#FFFAF4', borderColor: '#DFD7C8', color: '#17151B', fontSize: '12px' }}
                         />
                         <Bar dataKey="percentage" name="Proficiency %" radius={[0, 6, 6, 0]}>
                           {(data.aiOverview?.skillBreakdown || []).map((entry: any, idx: number) => (
                             <Cell
                               key={idx}
-                              fill={entry.percentage >= 80 ? '#10b981' : entry.percentage >= 60 ? '#6366f1' : '#f59e0b'}
+                              fill={entry.percentage >= 80 ? '#1F7A4D' : entry.percentage >= 60 ? '#F05A28' : '#F05A28'}
                             />
                           ))}
                         </Bar>
@@ -160,24 +160,24 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-3">
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] mb-3">
                     Evidence-Gated Skill Ledger
                   </h4>
                   <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                     {(data.skills || []).map((sk: any) => (
-                      <div key={sk.id} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
+                      <div key={sk.id} className="p-2.5 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-sm font-medium text-white">{sk.name}</div>
-                          <div className="text-[11px] text-slate-400">{sk.source} • {sk.taxonomy_code}</div>
+                          <div className="text-sm font-medium text-[#17151B]">{sk.name}</div>
+                          <div className="text-[11px] text-[#6A6158]">{sk.source} • {sk.taxonomy_code}</div>
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                             sk.state === 'Verified'
-                              ? 'bg-emerald-500/20 text-emerald-300'
+                              ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]'
                               : sk.state === 'Expired'
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-rose-600/12 text-rose-700'
+                              : 'bg-[#F05A28]/12 text-[#BF3B0B]'
                           }`}
                         >
                           {sk.state} ({sk.confidence}%)
@@ -191,32 +191,32 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               {/* GitHub Repo Summary + Interviews + Resume */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {data.githubAnalysis && (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                  <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#1F7A4D] flex items-center gap-1.5">
                       <GitBranch className="w-3.5 h-3.5" /> GitHub Project Verification
                     </div>
-                    <div className="text-sm font-semibold text-white">{data.githubAnalysis.fullName}</div>
-                    <p className="text-xs text-slate-300">{data.githubAnalysis.overview}</p>
-                    <div className="text-xs text-emerald-300">
+                    <div className="text-sm font-semibold text-[#17151B]">{data.githubAnalysis.fullName}</div>
+                    <p className="text-xs text-[#4A433C]">{data.githubAnalysis.overview}</p>
+                    <div className="text-xs text-[#1F7A4D]">
                       Top Committer (main): @{data.githubAnalysis.topMainBranchCommitter?.username} (
                       {data.githubAnalysis.topMainBranchCommitter?.mainBranchCommits} commits) • Contributors: {data.githubAnalysis.totalMembers}
                     </div>
                   </div>
                 )}
 
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#BF3B0B] flex items-center gap-1.5">
                     <Award className="w-3.5 h-3.5" /> Mock Drives & Interviews
                   </div>
                   {(data.driveApplications || []).map((a: any) => (
-                    <div key={a.id} className="text-xs p-2 rounded-lg bg-slate-900 border border-slate-800">
-                      <span className="font-semibold text-white">{a.company_name}</span> ({a.role_title}) —{' '}
-                      <span className="text-indigo-300">{a.stage}</span>
-                      {a.interview_slot && <div className="text-slate-400">Slot: {a.interview_slot}</div>}
+                    <div key={a.id} className="text-xs p-2 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                      <span className="font-semibold text-[#17151B]">{a.company_name}</span> ({a.role_title}) —{' '}
+                      <span className="text-[#BF3B0B]">{a.stage}</span>
+                      {a.interview_slot && <div className="text-[#6A6158]">Slot: {a.interview_slot}</div>}
                     </div>
                   ))}
                   {(data.mockAttempts || []).slice(0, 2).map((m: any) => (
-                    <div key={m.id} className="text-xs p-2 rounded-lg bg-slate-900 border border-slate-800">
+                    <div key={m.id} className="text-xs p-2 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
                       Mock ({m.target_role}): Apt {m.aptitude_score}/{m.aptitude_total} • Machine {m.machine_score}/{m.machine_total} • Interview {m.interview_score}/{m.interview_total}
                     </div>
                   ))}
@@ -224,27 +224,27 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               </div>
 
               {data.student?.resume_text && (
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-2">
-                    <FileText className="w-3.5 h-3.5 text-indigo-400" /> Student Resume Text / Summary
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
+                    <FileText className="w-3.5 h-3.5 text-[#BF3B0B]" /> Student Resume Text / Summary
                   </div>
-                  <pre className="text-xs text-slate-300 whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto">
+                  <pre className="text-xs text-[#4A433C] whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto">
                     {data.student.resume_text}
                   </pre>
                 </div>
               )}
 
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-2">
-                  <Shield className="w-3.5 h-3.5 text-emerald-400" /> Recent Audit Trail
+              <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
+                  <Shield className="w-3.5 h-3.5 text-[#1F7A4D]" /> Recent Audit Trail
                 </div>
                 <div className="space-y-1.5 max-h-32 overflow-y-auto text-xs">
                   {(data.auditLogs || []).map((log: any) => (
-                    <div key={log.id} className="flex justify-between text-slate-400">
+                    <div key={log.id} className="flex justify-between text-[#6A6158]">
                       <span>
-                        <strong className="text-slate-200">{log.action}</strong> by {log.actor_name} ({log.actor_role})
+                        <strong className="text-[#2D2824]">{log.action}</strong> by {log.actor_name} ({log.actor_role})
                       </span>
-                      <span className="font-mono text-[10px] text-slate-500">#{log.entry_hash}</span>
+                      <span className="font-mono text-[10px] text-[#7E746A]">#{log.entry_hash}</span>
                     </div>
                   ))}
                 </div>

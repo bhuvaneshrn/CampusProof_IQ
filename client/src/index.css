@@ -1,7 +1,19 @@
 @import "tailwindcss";
 
+:root {
+  --color-ink: #17151B;
+  --color-orange: #F05A28;
+  --color-orange-text: #BF3B0B;
+  --color-proof-green: #1F7A4D;
+  --color-paper: #F3EFE7;
+  --color-surface: #FFFAF4;
+  --color-border: #DFD7C8;
+}
+
 @layer base {
   body {
+    background-color: #F3EFE7;
+    color: #17151B;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
   code, pre {
@@ -14,12 +26,12 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: #F3EFE7;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.4);
+  background: rgba(240, 90, 40, 0.4);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.7);
+  background: rgba(191, 59, 11, 0.75);
 }
