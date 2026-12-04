@@ -83,7 +83,7 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
 
   if (!data) {
     return (
-      <div className="p-12 flex justify-center text-slate-400">
+      <div className="p-12 flex justify-center text-[#6A6158]">
         <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Department Workspace...
       </div>
     );
@@ -94,29 +94,29 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
       <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
       {activePage === 'dashboard' && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Department</div>
-            <div className="text-2xl font-bold text-indigo-300 mt-1">{data.department}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Department</div>
+            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.department}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Students</div>
-            <div className="text-2xl font-bold text-white mt-1">{data.kpis.totalStudents}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Students</div>
+            <div className="text-2xl font-bold text-[#17151B] mt-1">{data.kpis.totalStudents}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Placed</div>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">{data.kpis.placedCount}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Placed</div>
+            <div className="text-2xl font-bold text-[#1F7A4D] mt-1">{data.kpis.placedCount}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Flagged for Support</div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">{data.kpis.flaggedSupportCount}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Flagged for Support</div>
+            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.kpis.flaggedSupportCount}</div>
           </div>
         </div>
       )}
 
       {(activePage === 'students' || activePage === 'dashboard') && (
-        <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+        <div className="overflow-x-auto rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4]">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400">
+            <thead className="bg-[#F3EFE7] text-[#6A6158]">
               <tr>
                 <th className="px-4 py-3">Student</th>
                 <th className="px-4 py-3">CGPA</th>
@@ -125,15 +125,15 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
                 <th className="px-4 py-3">Overview</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-[#DFD7C8]">
               {data.students.map((s: any) => (
                 <tr key={s.id}>
-                  <td className="px-4 py-3 text-white font-semibold">{s.name}</td>
-                  <td className="px-4 py-3 text-slate-300">{s.cgpa}</td>
-                  <td className="px-4 py-3 text-emerald-300">{s.evidenceCompleteness}%</td>
+                  <td className="px-4 py-3 text-[#17151B] font-semibold">{s.name}</td>
+                  <td className="px-4 py-3 text-[#4A433C]">{s.cgpa}</td>
+                  <td className="px-4 py-3 text-[#1F7A4D]">{s.evidenceCompleteness}%</td>
                   <td className="px-4 py-3">{s.placement_status}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => setSelectedStudentId(s.id)} className="px-2.5 py-1 rounded bg-indigo-600 text-white flex items-center gap-1 cursor-pointer">
+                    <button onClick={() => setSelectedStudentId(s.id)} className="px-2.5 py-1 rounded bg-[#F05A28] text-white flex items-center gap-1 cursor-pointer">
                       <Eye className="w-3 h-3" /> Inspect
                     </button>
                   </td>
@@ -149,11 +149,11 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
       {activePage === 'drives' && (
         <div className="space-y-3">
           {data.driveParticipation.map((a: any) => (
-            <div key={a.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
+            <div key={a.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
               <span>
-                <strong className="text-white">{a.student_name}</strong> — {a.company_name} ({a.role_title})
+                <strong className="text-[#17151B]">{a.student_name}</strong> — {a.company_name} ({a.role_title})
               </span>
-              <span className="text-emerald-300 font-semibold">{a.stage}</span>
+              <span className="text-[#1F7A4D] font-semibold">{a.stage}</span>
             </div>
           ))}
         </div>
@@ -162,16 +162,16 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
       {activePage === 'support' && (
         <div className="space-y-3">
           {data.supportList.map((s: any) => (
-            <div key={s.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
-              <span className="text-white font-semibold">{s.name} (Readiness {s.readiness_score}%, Backlogs {s.backlogs})</span>
-              <span className="text-amber-300">Mentor Support Recommended</span>
+            <div key={s.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
+              <span className="text-[#17151B] font-semibold">{s.name} (Readiness {s.readiness_score}%, Backlogs {s.backlogs})</span>
+              <span className="text-[#BF3B0B]">Mentor Support Recommended</span>
             </div>
           ))}
         </div>
       )}
 
       {activePage === 'reports' && (
-        <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 text-xs text-slate-300">
+        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#4A433C]">
           Department {data.department}: {data.kpis.totalStudents} students, {data.kpis.placedCount} placed, Average Readiness {data.kpis.avgReadiness}%.
         </div>
       )}
@@ -194,7 +194,7 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
 
   if (!data) {
     return (
-      <div className="p-12 flex justify-center text-slate-400">
+      <div className="p-12 flex justify-center text-[#6A6158]">
         <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Mentor Portal...
       </div>
     );
@@ -213,28 +213,28 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
   return (
     <div className="space-y-6">
       <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
-      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs">{toast}</div>}
+      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs">{toast}</div>}
 
       {(activePage === 'dashboard' || activePage === 'attestation' || activePage === 'walkthrough') && (
         <>
           <GitHubInspector title="Mentor — Verify Student GitHub Contribution & Main Branch Commits" />
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-white">Pending Attestation & Walkthrough Requests</h3>
+            <h3 className="text-sm font-bold text-[#17151B]">Pending Attestation & Walkthrough Requests</h3>
             {data.requests.map((r: any) => (
-              <div key={r.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 flex flex-wrap justify-between items-center gap-3 text-xs">
+              <div key={r.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap justify-between items-center gap-3 text-xs">
                 <div>
-                  <div className="text-sm font-bold text-white">
+                  <div className="text-sm font-bold text-[#17151B]">
                     {r.student_name} ({r.branch}) — {r.title}
                   </div>
-                  <div className="text-slate-400">
-                    Type: {r.request_type} • Scheduled: {r.scheduled_at} • Status: <strong className="text-amber-300">{r.status}</strong>
+                  <div className="text-[#6A6158]">
+                    Type: {r.request_type} • Scheduled: {r.scheduled_at} • Status: <strong className="text-[#BF3B0B]">{r.status}</strong>
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => setSelectedStudentId(r.student_id)} className="px-3 py-1.5 rounded-lg bg-slate-800 text-white cursor-pointer">
+                  <button onClick={() => setSelectedStudentId(r.student_id)} className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] text-[#17151B] cursor-pointer">
                     Student Overview
                   </button>
-                  <button onClick={() => evaluate(r.id, 'confirmed', 90)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white cursor-pointer">
+                  <button onClick={() => evaluate(r.id, 'confirmed', 90)} className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white cursor-pointer">
                     Confirm Attestation
                   </button>
                   <button onClick={() => evaluate(r.id, 'declined', 40)} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white cursor-pointer">
@@ -249,14 +249,14 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
 
       {(activePage === 'assessment' || activePage === 'rubric' || activePage === 'history') && (
         <div className="space-y-3">
-          <h3 className="text-sm font-bold text-white">Mock Interview & Machine Assessment Submissions</h3>
+          <h3 className="text-sm font-bold text-[#17151B]">Mock Interview & Machine Assessment Submissions</h3>
           {data.mockAttempts.map((m: any) => (
-            <div key={m.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
+            <div key={m.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
               <div>
-                <strong className="text-white">{m.student_name}</strong> ({m.branch}) — {m.target_role}
-                <div className="text-slate-400">{m.feedback}</div>
+                <strong className="text-[#17151B]">{m.student_name}</strong> ({m.branch}) — {m.target_role}
+                <div className="text-[#6A6158]">{m.feedback}</div>
               </div>
-              <div className="text-indigo-300 font-semibold">
+              <div className="text-[#BF3B0B] font-semibold">
                 Apt {m.aptitude_score}/30 • Machine {m.machine_score}/20 • Int {m.interview_score}/20
               </div>
             </div>
@@ -284,7 +284,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
 
   if (!data) {
     return (
-      <div className="p-12 flex justify-center text-slate-400">
+      <div className="p-12 flex justify-center text-[#6A6158]">
         <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Recruiter Portal...
       </div>
     );
@@ -297,21 +297,21 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
 
   return (
     <div className="space-y-6">
-      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs">{toast}</div>}
+      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs">{toast}</div>}
 
       {activePage === 'dashboard' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Open Requirements</div>
-            <div className="text-2xl font-bold text-white mt-1">{data.drives.length}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Open Requirements</div>
+            <div className="text-2xl font-bold text-[#17151B] mt-1">{data.drives.length}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Shortlisted Candidates</div>
-            <div className="text-2xl font-bold text-emerald-400 mt-1">{data.shortlist.length}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Shortlisted Candidates</div>
+            <div className="text-2xl font-bold text-[#1F7A4D] mt-1">{data.shortlist.length}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Consented Verified Pool</div>
-            <div className="text-2xl font-bold text-indigo-400 mt-1">{data.candidates.length}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Consented Verified Pool</div>
+            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.candidates.length}</div>
           </div>
         </div>
       )}
@@ -331,12 +331,12 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
             showToast('Requirement submitted to T&P Officer for approval!');
             load();
           }}
-          className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3"
+          className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3"
         >
-          <h3 className="text-sm font-bold text-white">Post Job Requirement (Goes to T&P Officer for Review)</h3>
-          <input required placeholder="Role Title (e.g. Cloud Backend Engineer)" value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-          <input placeholder="Must-Have Verified Skills (comma-separated)" value={reqSkills} onChange={(e) => setReqSkills(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+          <h3 className="text-sm font-bold text-[#17151B]">Post Job Requirement (Goes to T&P Officer for Review)</h3>
+          <input required placeholder="Role Title (e.g. Cloud Backend Engineer)" value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+          <input placeholder="Must-Have Verified Skills (comma-separated)" value={reqSkills} onChange={(e) => setReqSkills(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
             Submit to T&P
           </button>
         </form>
@@ -349,7 +349,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
               placeholder="Filter consented candidates by verified skill (e.g. Python, Node.js, SQL)..."
               value={skillFilter}
               onChange={(e) => setSkillFilter(e.target.value)}
-              className="flex-1 px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+              className="flex-1 px-4 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -360,9 +360,9 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                   c.verifiedSkills.some((v: any) => v.name.toLowerCase().includes(skillFilter.toLowerCase()))
               )
               .map((c: any) => (
-                <div key={c.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
+                <div key={c.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2 text-xs">
                   <div className="flex justify-between items-center">
-                    <div className="text-sm font-bold text-white">
+                    <div className="text-sm font-bold text-[#17151B]">
                       {c.name} ({c.branch}, CGPA {c.cgpa})
                     </div>
                     <button
@@ -374,20 +374,20 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                         showToast(`Shortlisted ${c.name}!`);
                         load();
                       }}
-                      className="px-3 py-1 rounded-lg bg-indigo-600 text-white cursor-pointer"
+                      className="px-3 py-1 rounded-lg bg-[#F05A28] text-white cursor-pointer"
                     >
                       Shortlist
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {c.verifiedSkills.map((vs: any) => (
-                      <span key={vs.name} className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                      <span key={vs.name} className="px-2 py-0.5 rounded bg-[#1F7A4D]/12 text-[#1F7A4D]">
                         {vs.name} ✓
                       </span>
                     ))}
                   </div>
-                  <div className="text-slate-400">Match Reasons: {c.matchReasons.join(' • ')}</div>
-                  {c.github_project_url && <div className="text-indigo-300 truncate">Public Repo: {c.github_project_url}</div>}
+                  <div className="text-[#6A6158]">Match Reasons: {c.matchReasons.join(' • ')}</div>
+                  {c.github_project_url && <div className="text-[#BF3B0B] truncate">Public Repo: {c.github_project_url}</div>}
                 </div>
               ))}
           </div>
@@ -398,12 +398,12 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
       {activePage === 'shortlist' && (
         <div className="space-y-3">
           {data.shortlist.map((s: any) => (
-            <div key={s.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
+            <div key={s.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
               <div>
-                <strong className="text-white">{s.student_name}</strong> ({s.branch}, CGPA {s.cgpa})
-                <div className="text-slate-400">{(s.matchReasons || []).join(' • ')}</div>
+                <strong className="text-[#17151B]">{s.student_name}</strong> ({s.branch}, CGPA {s.cgpa})
+                <div className="text-[#6A6158]">{(s.matchReasons || []).join(' • ')}</div>
               </div>
-              <span className="text-emerald-300 uppercase font-semibold">{s.status}</span>
+              <span className="text-[#1F7A4D] uppercase font-semibold">{s.status}</span>
             </div>
           ))}
         </div>
@@ -412,10 +412,10 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
       {(activePage === 'interviews' || activePage === 'offers') && (
         <div className="space-y-3">
           {data.interviews.map((iv: any) => (
-            <div key={iv.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex flex-wrap justify-between gap-2 items-center">
+            <div key={iv.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex flex-wrap justify-between gap-2 items-center">
               <div>
-                <strong className="text-white">{iv.student_name}</strong> — {iv.company_name} ({iv.role_title})
-                <div className="text-slate-400">Stage: {iv.stage} • {iv.interview_feedback}</div>
+                <strong className="text-[#17151B]">{iv.student_name}</strong> — {iv.company_name} ({iv.role_title})
+                <div className="text-[#6A6158]">Stage: {iv.stage} • {iv.interview_feedback}</div>
               </div>
               <button
                 onClick={async () => {
@@ -426,7 +426,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                   showToast('Offer recorded!');
                   load();
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white cursor-pointer"
               >
                 Record Offer
               </button>
@@ -469,7 +469,7 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
 
   if (!data) {
     return (
-      <div className="p-12 flex justify-center text-slate-400">
+      <div className="p-12 flex justify-center text-[#6A6158]">
         <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Main Admin Console...
       </div>
     );
@@ -480,33 +480,33 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
   return (
     <div className="space-y-6">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-2">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
         </div>
       )}
 
       {(activePage === 'dashboard' || activePage === 'jobs' || activePage === 'connectors') && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Database Engine</div>
-            <div className="text-lg font-bold text-emerald-400 mt-1">{systemHealth.dbEngine}</div>
-            <div className="text-[11px] text-slate-400">Neon URL: {systemHealth.neonConfigured ? 'Configured' : 'Demo pg-mem'}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Database Engine</div>
+            <div className="text-lg font-bold text-[#1F7A4D] mt-1">{systemHealth.dbEngine}</div>
+            <div className="text-[11px] text-[#6A6158]">Neon URL: {systemHealth.neonConfigured ? 'Configured' : 'Demo pg-mem'}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Groq Resume API</div>
-            <div className="text-lg font-bold text-indigo-300 mt-1">
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Groq Resume API</div>
+            <div className="text-lg font-bold text-[#BF3B0B] mt-1">
               {systemHealth.groqResumeConfigured ? 'Live Key Active' : 'Built-in Fallback'}
             </div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Groq Chat + Deepgram</div>
-            <div className="text-lg font-bold text-cyan-300 mt-1">
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Groq Chat + Deepgram</div>
+            <div className="text-lg font-bold text-[#1F7A4D] mt-1">
               {systemHealth.groqChatConfigured && systemHealth.deepgramConfigured ? 'Both Live' : 'Ready (Add .env keys)'}
             </div>
           </div>
-          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800">
-            <div className="text-xs text-slate-400">Platform Uptime</div>
-            <div className="text-lg font-bold text-white mt-1">{systemHealth.uptime}</div>
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="text-xs text-[#6A6158]">Platform Uptime</div>
+            <div className="text-lg font-bold text-[#17151B] mt-1">{systemHealth.uptime}</div>
           </div>
         </div>
       )}
@@ -526,11 +526,11 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
               showToast('New college tenant onboarded!');
               load();
             }}
-            className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 grid grid-cols-1 md:grid-cols-4 gap-3"
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] grid grid-cols-1 md:grid-cols-4 gap-3"
           >
-            <input required placeholder="New College Name" value={colName} onChange={(e) => setColName(e.target.value)} className="md:col-span-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-            <input required placeholder="Code (e.g. VJTI)" value={colCode} onChange={(e) => setColCode(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
+            <input required placeholder="New College Name" value={colName} onChange={(e) => setColName(e.target.value)} className="md:col-span-2 px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+            <input required placeholder="Code (e.g. VJTI)" value={colCode} onChange={(e) => setColCode(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+            <button type="submit" className="px-4 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold cursor-pointer">
               Onboard College Tenant
             </button>
           </form>
@@ -558,16 +558,16 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
                 showToast(err.message);
               }
             }}
-            className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3"
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3"
           >
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-indigo-400" /> Main Admin — Create Account of ANY Role
+            <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-[#BF3B0B]" /> Main Admin — Create Account of ANY Role
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-              <input required placeholder="Name" value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <input required type="email" placeholder="Email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <input required type="password" placeholder="Password" value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <select value={uRole} onChange={(e) => setURole(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+              <input required placeholder="Name" value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+              <input required type="email" placeholder="Email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+              <input required type="password" placeholder="Password" value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+              <select value={uRole} onChange={(e) => setURole(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]">
                 <option value="university_admin">University Admin</option>
                 <option value="college_admin">College Admin</option>
                 <option value="tnp_officer">T&P Officer</option>
@@ -577,7 +577,7 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
                 <option value="student">Student</option>
                 <option value="main_admin">Main Admin</option>
               </select>
-              <select value={uColId} onChange={(e) => setUColId(e.target.value)} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+              <select value={uColId} onChange={(e) => setUColId(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]">
                 {colleges.map((c: any) => (
                   <option key={c.college.id} value={c.college.id}>
                     {c.college.code}
@@ -585,14 +585,14 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
                 ))}
               </select>
             </div>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
               Create Global User
             </button>
           </form>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/70">
+          <div className="overflow-x-auto rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950 text-slate-400">
+              <thead className="bg-[#F3EFE7] text-[#6A6158]">
                 <tr>
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Email</th>
@@ -601,13 +601,13 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
                   <th className="px-4 py-3">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-[#DFD7C8]">
                 {users.map((u: any) => (
                   <tr key={u.id}>
-                    <td className="px-4 py-3 text-white font-semibold">{u.name}</td>
-                    <td className="px-4 py-3 text-slate-300">{u.email}</td>
-                    <td className="px-4 py-3 uppercase text-indigo-300">{u.role}</td>
-                    <td className="px-4 py-3 text-slate-400">{u.college_code || 'Platform / University'}</td>
+                    <td className="px-4 py-3 text-[#17151B] font-semibold">{u.name}</td>
+                    <td className="px-4 py-3 text-[#4A433C]">{u.email}</td>
+                    <td className="px-4 py-3 uppercase text-[#BF3B0B]">{u.role}</td>
+                    <td className="px-4 py-3 text-[#6A6158]">{u.college_code || 'Platform / University'}</td>
                     <td className="px-4 py-3">
                       <button
                         onClick={async () => {
@@ -619,7 +619,7 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
                             showToast(err.message);
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-rose-600/20 text-rose-300 hover:bg-rose-600 hover:text-white flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-rose-600/12 text-rose-700 hover:bg-rose-600 hover:text-white flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" /> Delete
                       </button>
@@ -635,11 +635,11 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
       {activePage === 'tickets' && (
         <div className="space-y-3">
           {tickets.map((t: any) => (
-            <div key={t.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
+            <div key={t.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
               <span>
-                <strong className="text-white">{t.subject}</strong> ({t.category})
+                <strong className="text-[#17151B]">{t.subject}</strong> ({t.category})
               </span>
-              <span className="text-amber-300 uppercase">{t.status}</span>
+              <span className="text-[#BF3B0B] uppercase">{t.status}</span>
             </div>
           ))}
         </div>
@@ -648,22 +648,22 @@ export const MainAdminPortal: React.FC<{ activePage: string }> = ({ activePage }
       {activePage === 'security' && (
         <div className="space-y-3">
           {securityEvents.map((ev: any) => (
-            <div key={ev.id} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs flex justify-between">
-              <span className="text-white font-semibold">{ev.type}</span>
-              <span className="text-emerald-400">{ev.status}</span>
+            <div key={ev.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
+              <span className="text-[#17151B] font-semibold">{ev.type}</span>
+              <span className="text-[#1F7A4D]">{ev.status}</span>
             </div>
           ))}
         </div>
       )}
 
       {activePage === 'audit' && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 divide-y divide-slate-800">
+        <div className="rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] divide-y divide-[#DFD7C8]">
           {auditLogs.map((l: any) => (
             <div key={l.id} className="p-3 text-xs flex justify-between">
               <span>
-                <strong className="text-indigo-300">{l.action}</strong> — {l.actor_name} ({l.actor_role})
+                <strong className="text-[#BF3B0B]">{l.action}</strong> — {l.actor_name} ({l.actor_role})
               </span>
-              <span className="font-mono text-slate-500">{l.entry_hash}</span>
+              <span className="font-mono text-[#7E746A]">{l.entry_hash}</span>
             </div>
           ))}
         </div>
