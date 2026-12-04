@@ -19,7 +19,7 @@ import { AuthUser, CollegeInfo, GitHubAnalysis } from '../types';
 interface Props {
   onAuthenticated: (user: AuthUser, githubAnalysis?: GitHubAnalysis | null) => void;
   initialMode?: 'login' | 'register';
-  onBackToLanding?: () => void;
+  onReplayIntro?: () => void;
 }
 
 const DEMO_ACCOUNTS = [
@@ -37,7 +37,7 @@ const DEMO_ACCOUNTS = [
 export const AuthScreen: React.FC<Props> = ({
   onAuthenticated,
   initialMode = 'login',
-  onBackToLanding,
+  onReplayIntro,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [colleges, setColleges] = useState<CollegeInfo[]>([]);
@@ -181,13 +181,13 @@ export const AuthScreen: React.FC<Props> = ({
       {/* Right Auth Panel */}
       <div className="lg:w-7/12 p-6 lg:p-12 flex items-center justify-center overflow-y-auto">
         <div className="w-full max-w-xl space-y-6">
-          {onBackToLanding && (
+          {onReplayIntro && (
             <button
               type="button"
-              onClick={onBackToLanding}
+              onClick={onReplayIntro}
               className="text-xs font-semibold text-[#BF3B0B] hover:underline cursor-pointer"
             >
-              ← Back to CampusProof IQ Landing Page
+              ↺ Replay CampusProof IQ Intro Video
             </button>
           )}
           {/* Tabs */}

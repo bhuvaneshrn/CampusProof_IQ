@@ -60,8 +60,7 @@ export function App() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [loginGhAnalysis, setLoginGhAnalysis] = useState<GitHubAnalysis | null>(null);
-  const [showAuth, setShowAuth] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const [showIntro, setShowIntro] = useState(true);
 
   useEffect(() => {
     const tok = getToken();
@@ -91,7 +90,7 @@ export function App() {
     setToken(null);
     setUser(null);
     setLoginGhAnalysis(null);
-    setShowAuth(false);
+    setShowIntro(false);
   };
 
   if (booting) {
@@ -103,22 +102,11 @@ export function App() {
   }
 
   if (!user) {
-    if (!showAuth) {
-      return (
-        <LandingPage
-          onGetStarted={(mode) => {
-            setAuthInitialMode(mode);
-            setShowAuth(true);
-          }}
-        />
-      );
-    }
     return (
-      <AuthScreen
-        initialMode={authInitialMode}
-        onBackToLanding={() => setShowAuth(false)}
-        onAuthenticated={handleAuthenticated}
-      />
+      <>
+        {showIntro && <LandingPage onComplete={() => setShowIntro(false)} />}
+        <AuthScreen onReplayIntro={() => setShowIntro(true)} onAuthenticated={handleAuthenticated} />
+      </>
     );
   }
 
