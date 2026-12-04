@@ -1,7 +1,8 @@
 # Dependencies
 node_modules/
-server/node_modules/
 client/node_modules/
+__pycache__/
+*.py[cod]
 
 # Environment secrets (NEVER commit real API keys or DB URLs)
 .env
