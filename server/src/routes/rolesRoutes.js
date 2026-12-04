@@ -261,12 +261,16 @@ router.get('/tnp/workspace', authorizeRoles('tnp_officer', 'college_admin', 'mai
   }
 });
 
-// Verify or Reject Evidence (T3)
+// Verify or Reject Evidence / Uploaded Document (T3 & College Admin)
 router.post('/tnp/evidence/:id/decide', authorizeRoles('tnp_officer', 'college_admin', 'mentor'), async (req, res) => {
   try {
     const { decision, note } = req.body; // 'Verified' | 'Rejected'
     const ev = await queryOne('SELECT * FROM evidence_items WHERE id = $1', [Number(req.params.id)]);
     if (!ev) return res.status(404).json({ error: 'Evidence not found.' });
+
+    if (req.user.collegeId && Number(ev.college_id) !== Number(req.user.collegeId)) {
+      return res.status(403).json({ error: 'Cross-tenant verification denied.' });
+    }
 
     await query('UPDATE evidence_items SET status = $1, verifier_note = $2, verified_by = $3 WHERE id = $4', [
       decision,
@@ -274,6 +278,21 @@ router.post('/tnp/evidence/:id/decide', authorizeRoles('tnp_officer', 'college_a
       req.user.name,
       ev.id,
     ]);
+
+    const st = await queryOne('SELECT user_id FROM student_profiles WHERE id = $1', [ev.student_id]);
+    if (st) {
+      await query(
+        `INSERT INTO notifications (user_id, college_id, title, message, category)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [
+          st.user_id,
+          ev.college_id,
+          `Document ${decision}: ${ev.title}`,
+          `${req.user.name} marked "${ev.title}" as ${decision}.${note ? ` Note: ${note}` : ''}`,
+          decision === 'Verified' ? 'success' : 'warning',
+        ]
+      );
+    }
 
     if (decision === 'Verified') {
       const linked = safeJsonParse(ev.linked_skills_json, []);
@@ -602,6 +621,22 @@ router.get('/college-admin/workspace', authorizeRoles('college_admin', 'main_adm
     );
     const auditLogs = await queryAll('SELECT * FROM audit_logs WHERE college_id = $1 ORDER BY id DESC LIMIT 50', [collegeId]);
     const fairness = await computeFairnessMetrics(collegeId);
+    const mockDrivesRaw = await queryAll('SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC', [collegeId]);
+    const mockRegs = await queryAll(
+      `SELECT mr.*, u.name AS student_name, sp.branch
+       FROM mock_registrations mr
+       JOIN student_profiles sp ON sp.id = mr.student_id
+       JOIN users u ON u.id = sp.user_id
+       WHERE mr.college_id = $1 ORDER BY mr.id DESC`,
+      [collegeId]
+    );
+    const mockDrives = mockDrivesRaw.map((md) => ({
+      ...md,
+      roundsCount: md.rounds_count || 3,
+      roundsConfig: safeJsonParse(md.rounds_config_json, ['Aptitude', 'Machine Test', 'Interview']),
+      registrations: mockRegs.filter((r) => r.mock_drive_id === md.id),
+      registeredCount: mockRegs.filter((r) => r.mock_drive_id === md.id).length,
+    }));
 
     res.json({
       ...kpiData,
@@ -612,7 +647,104 @@ router.get('/college-admin/workspace', authorizeRoles('college_admin', 'main_adm
       documents: documents.map((d) => ({ ...d, linkedSkills: safeJsonParse(d.linked_skills_json, []) })),
       auditLogs,
       fairness,
+      mockDrives,
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create Mock Drive with custom Number of Rounds (College Admin / T&P Officer)
+router.post('/college-admin/mock-drives', authorizeRoles('college_admin', 'tnp_officer', 'main_admin'), async (req, res) => {
+  try {
+    const collegeId = Number(req.body.collegeId) || req.user.collegeId || 1;
+    const {
+      title,
+      targetRole = 'Backend Developer',
+      roundsCount = 3,
+      rounds,
+      scheduledDate = '2026-12-20',
+      description = '',
+      retakePolicy = 'Allowed after 48h & 1 remediation task',
+    } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: 'Mock drive title is required.' });
+    }
+
+    const numRounds = Math.max(1, Math.min(8, Number(roundsCount) || 3));
+    const defaultNames = ['Aptitude & Reasoning', 'Machine Test (Coding/SQL)', 'Technical Interview', 'System Design', 'HR & Behavioral', 'Group Discussion', 'Case Study', 'Final Viva'];
+    const roundsConfig = Array.isArray(rounds) && rounds.length === numRounds
+      ? rounds.map((r, i) => String(r || defaultNames[i] || `Round ${i + 1}`).trim())
+      : Array.from({ length: numRounds }, (_, i) => defaultNames[i] || `Round ${i + 1}`);
+
+    const defaultAptitude = [
+      { q: `Which data structure guarantees O(log N) search/insert for ordered keys in ${targetRole} workloads?`, options: ['Hash Table', 'Balanced BST / B+ Tree', 'Linked List', 'Stack'], ans: 1, topic: 'DSA' },
+      { q: 'Which SQL clause filters groups after aggregation?', options: ['WHERE', 'GROUP BY', 'HAVING', 'ORDER BY'], ans: 2, topic: 'SQL' },
+      { q: 'Which HTTP status code indicates an unauthenticated request?', options: ['401', '403', '404', '409'], ans: 0, topic: 'Backend APIs' },
+      { q: 'What is the worst-case time complexity of Quicksort?', options: ['O(N)', 'O(N log N)', 'O(N^2)', 'O(log N)'], ans: 2, topic: 'DSA' },
+    ];
+    const defaultMachine = [
+      { id: 1, title: `${targetRole} Practical Coding / SQL Challenge`, marks: 10, prompt: `Implement a clean, production-safe function or SQL query tailored for ${targetRole}.`, starter: '// Write your solution here\n' },
+      { id: 2, title: 'Edge-Case Optimization Task', marks: 10, prompt: 'Optimize time and space complexity for large inputs (N = 100,000).', starter: '// Optimize here\n' },
+    ];
+    const defaultInterview = roundsConfig.map((rName, i) => `Round ${i + 1} (${rName}): Explain your architectural trade-offs and verification strategy for a ${targetRole} project.`);
+
+    const ins = await query(
+      `INSERT INTO mock_drives
+       (college_id, title, target_role, rounds_count, rounds_config_json, scheduled_date, description,
+        aptitude_questions_json, machine_questions_json, interview_questions_json, retake_policy, status, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',$12) RETURNING *`,
+      [
+        collegeId,
+        title.trim(),
+        targetRole.trim(),
+        numRounds,
+        JSON.stringify(roundsConfig),
+        scheduledDate,
+        description,
+        JSON.stringify(defaultAptitude),
+        JSON.stringify(defaultMachine),
+        JSON.stringify(defaultInterview),
+        retakePolicy,
+        req.user.id,
+      ]
+    );
+
+    await logAudit({
+      collegeId,
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: 'MOCK_DRIVE_CREATED',
+      targetType: 'mock_drive',
+      targetId: String(ins.rows[0].id),
+      details: { title, targetRole, roundsCount: numRounds, roundsConfig },
+    });
+
+    res.status(201).json({
+      mockDrive: {
+        ...ins.rows[0],
+        roundsCount: numRounds,
+        roundsConfig,
+        registeredCount: 0,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/college-admin/mock-drives/:id', authorizeRoles('college_admin', 'tnp_officer', 'main_admin'), async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const md = await queryOne('SELECT * FROM mock_drives WHERE id = $1', [id]);
+    if (!md) return res.status(404).json({ error: 'Mock drive not found.' });
+    if (req.user.role !== 'main_admin' && Number(md.college_id) !== Number(req.user.collegeId)) {
+      return res.status(403).json({ error: 'Cross-tenant delete denied.' });
+    }
+    await query('DELETE FROM mock_drives WHERE id = $1', [id]);
+    res.json({ message: 'Mock drive deleted.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

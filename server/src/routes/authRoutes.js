@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { query, queryAll, queryOne, safeJsonParse } from '../db/index.js';
 import { authenticate, PRIVILEGED_ROLES, signToken } from '../middleware/auth.js';
 import { logAudit } from '../services/auditService.js';
@@ -10,7 +11,8 @@ import { analyzeGitHubRepository } from '../services/githubService.js';
 
 const router = express.Router();
 
-const uploadDir = path.resolve('server/uploads');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const uploadDir = path.resolve(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 const upload = multer({ dest: uploadDir, limits: { fileSize: 10 * 1024 * 1024 } });
 

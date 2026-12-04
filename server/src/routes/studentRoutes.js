@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import PDFDocument from 'pdfkit';
 import { authenticate, authorizeRoles } from '../middleware/auth.js';
 import { query, queryAll, queryOne, safeJsonParse } from '../db/index.js';
@@ -12,9 +13,17 @@ import { logAudit } from '../services/auditService.js';
 const router = express.Router();
 router.use(authenticate, authorizeRoles('student'));
 
-const uploadDir = path.resolve('server/uploads');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const uploadDir = path.resolve(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-const upload = multer({ dest: uploadDir, limits: { fileSize: 10 * 1024 * 1024 } });
+const storage = multer.diskStorage({
+  destination: (_, __, cb) => cb(null, uploadDir),
+  filename: (_, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${Date.now()}-${safeName}`);
+  },
+});
+const upload = multer({ storage, limits: { fileSize: 15 * 1024 * 1024 } });
 
 const ROLE_REQUIREMENTS = {
   'Backend Developer': {
@@ -68,7 +77,9 @@ router.get('/dashboard', async (req, res) => {
     );
     const appeals = await queryAll('SELECT * FROM appeals WHERE student_id = $1 ORDER BY id DESC', [student.id]);
     const mockAttempts = await queryAll('SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC', [student.id]);
-    const mockDrives = await queryAll('SELECT * FROM mock_drives WHERE college_id = $1', [student.college_id]);
+    const mockDrives = await queryAll('SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC', [student.college_id]);
+    const mockRegs = await queryAll('SELECT mock_drive_id FROM mock_registrations WHERE student_id = $1', [student.id]);
+    const regSet = new Set(mockRegs.map((r) => r.mock_drive_id));
 
     const verifiedCount = skills.filter((s) => s.state === 'Verified').length;
     const expiredSkills = skills.filter((s) => s.state === 'Expired');
@@ -115,6 +126,15 @@ router.get('/dashboard', async (req, res) => {
         reasonCodes: safeJsonParse(m.reason_codes_json, []),
       })),
       mockDrivesCount: mockDrives.length,
+      mockDrives: mockDrives.map((d) => ({
+        id: d.id,
+        title: d.title,
+        target_role: d.target_role,
+        roundsCount: d.rounds_count || 3,
+        roundsConfig: safeJsonParse(d.rounds_config_json, ['Aptitude', 'Machine Test', 'Interview']),
+        scheduledDate: d.scheduled_date || '2026-12-20',
+        isRegistered: regSet.has(d.id),
+      })),
       roleCatalog: ROLE_REQUIREMENTS,
     });
   } catch (err) {
@@ -317,16 +337,50 @@ router.get('/resume/pdf', async (req, res) => {
   }
 });
 
-// S3 & S11. Evidence Centre & GitHub Repo Submission
-router.post('/evidence', async (req, res) => {
+// S3 & S11. Evidence Centre, Certificate/Resume/Document Upload & GitHub Repo Submission
+router.post('/evidence', upload.single('file'), async (req, res) => {
   try {
     const { student } = await getStudentContext(req.user.id);
     const { type, title, sourceUrl, qrCodeRef, linkedSkills = [], ndaDeclared = false } = req.body;
     if (!type || !title) return res.status(400).json({ error: 'Evidence type and title are required.' });
 
+    let parsedSkills = [];
+    if (Array.isArray(linkedSkills)) {
+      parsedSkills = linkedSkills;
+    } else if (typeof linkedSkills === 'string' && linkedSkills.trim()) {
+      const jsonTry = safeJsonParse(linkedSkills, null);
+      parsedSkills = Array.isArray(jsonTry)
+        ? jsonTry
+        : linkedSkills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+
     let githubAnalysis = null;
-    let finalSkills = linkedSkills;
-    let aiSuggestion = 'Submitted by student; awaiting T&P / Mentor verification.';
+    let finalSkills = parsedSkills;
+    const fileUrl = req.file ? `/uploads/${req.file.filename}` : null;
+    let aiSuggestion = req.file
+      ? `Uploaded file "${req.file.originalname}" (${Math.max(1, Math.round(req.file.size / 1024))} KB); awaiting College Admin / T&P verification.`
+      : 'Submitted by student; awaiting T&P / Mentor verification.';
+
+    if (type === 'resume' && req.file) {
+      let extractedText = student.resume_text || '';
+      try {
+        if (req.file.mimetype === 'application/pdf' || req.file.originalname.toLowerCase().endsWith('.pdf')) {
+          const pdfParse = (await import('pdf-parse')).default;
+          const parsed = await pdfParse(fs.readFileSync(req.file.path));
+          extractedText = (parsed.text || extractedText || `Uploaded PDF: ${req.file.originalname}`).slice(0, 12000);
+        } else if (req.file.mimetype.startsWith('text/')) {
+          extractedText = fs.readFileSync(req.file.path, 'utf-8').slice(0, 12000);
+        }
+      } catch {}
+      await query('UPDATE student_profiles SET resume_file_url = $1, resume_text = $2 WHERE id = $3', [
+        fileUrl,
+        extractedText,
+        student.id,
+      ]);
+    }
 
     if (type === 'github_repo' && sourceUrl) {
       githubAnalysis = await analyzeGitHubRepository(sourceUrl, student.github_username || req.user.name);
@@ -342,8 +396,8 @@ router.post('/evidence', async (req, res) => {
 
     const evRes = await query(
       `INSERT INTO evidence_items
-       (student_id, college_id, type, title, source_url, qr_code_ref, linked_skills_json, status, ai_suggestion, nda_declared, github_analysis_json)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'Pending',$8,$9,$10) RETURNING id`,
+       (student_id, college_id, type, title, source_url, qr_code_ref, file_url, linked_skills_json, status, ai_suggestion, nda_declared, github_analysis_json)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Pending',$9,$10,$11) RETURNING id`,
       [
         student.id,
         student.college_id,
@@ -351,9 +405,10 @@ router.post('/evidence', async (req, res) => {
         title,
         sourceUrl || null,
         qrCodeRef || null,
+        fileUrl,
         JSON.stringify(finalSkills),
         aiSuggestion,
-        Boolean(ndaDeclared),
+        ndaDeclared === true || ndaDeclared === 'true',
         JSON.stringify(githubAnalysis || {}),
       ]
     );
@@ -389,7 +444,7 @@ router.post('/evidence', async (req, res) => {
       details: { type, title, sourceUrl },
     });
 
-    res.status(201).json({ id: evRes.rows[0].id, githubAnalysis, message: 'Evidence submitted for verification.' });
+    res.status(201).json({ id: evRes.rows[0].id, fileUrl, githubAnalysis, message: 'Document / evidence uploaded and sent for verification.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -482,25 +537,74 @@ router.post('/learning-path/:id/submit', async (req, res) => {
   }
 });
 
-// S7 & S8. Mock Drives & Attempt Submission
+// S7 & S8. Mock Drives, Registration & Attempt Submission
 router.get('/mock-drives', async (req, res) => {
   try {
     const { student } = await getStudentContext(req.user.id);
     const drives = await queryAll('SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC', [student.college_id]);
+    const regs = await queryAll('SELECT * FROM mock_registrations WHERE college_id = $1', [student.college_id]);
     const attempts = await queryAll('SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC', [student.id]);
     res.json({
-      mockDrives: drives.map((d) => ({
-        ...d,
-        aptitudeQuestions: safeJsonParse(d.aptitude_questions_json, []),
-        machineQuestions: safeJsonParse(d.machine_questions_json, []),
-        interviewQuestions: safeJsonParse(d.interview_questions_json, []),
-      })),
+      mockDrives: drives.map((d) => {
+        const driveRegs = regs.filter((r) => r.mock_drive_id === d.id);
+        return {
+          ...d,
+          roundsCount: d.rounds_count || 3,
+          roundsConfig: safeJsonParse(d.rounds_config_json, ['Aptitude', 'Machine Test', 'Interview']),
+          scheduledDate: d.scheduled_date || '2026-12-20',
+          isRegistered: driveRegs.some((r) => r.student_id === student.id),
+          registeredCount: driveRegs.length,
+          aptitudeQuestions: safeJsonParse(d.aptitude_questions_json, []),
+          machineQuestions: safeJsonParse(d.machine_questions_json, []),
+          interviewQuestions: safeJsonParse(d.interview_questions_json, []),
+        };
+      }),
       attempts: attempts.map((a) => ({
         ...a,
         weakTopics: safeJsonParse(a.weak_topics_json, []),
         reasonCodes: safeJsonParse(a.reason_codes_json, []),
       })),
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/mock-drives/:id/register', async (req, res) => {
+  try {
+    const { student } = await getStudentContext(req.user.id);
+    const mockDriveId = Number(req.params.id);
+    const mockDrive = await queryOne('SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2', [
+      mockDriveId,
+      student.college_id,
+    ]);
+    if (!mockDrive) {
+      return res.status(404).json({ error: 'Mock drive not found for your college.' });
+    }
+
+    const existing = await queryOne(
+      'SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2',
+      [mockDriveId, student.id]
+    );
+    if (!existing) {
+      await query(
+        `INSERT INTO mock_registrations (mock_drive_id, student_id, college_id, status)
+         VALUES ($1,$2,$3,'registered')`,
+        [mockDriveId, student.id, student.college_id]
+      );
+      await logAudit({
+        collegeId: student.college_id,
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: 'student',
+        action: 'MOCK_DRIVE_REGISTERED',
+        targetType: 'mock_drive',
+        targetId: String(mockDriveId),
+        details: { title: mockDrive.title },
+      });
+    }
+
+    res.json({ registered: true, message: `Registered for "${mockDrive.title}" (${mockDrive.rounds_count || 3} rounds).` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
