@@ -42,6 +42,7 @@ export const STUDENT_NAV = [
   { id: 'gap', label: 'Target Role & Gap', icon: Target },
   { id: 'learning', label: 'Learning Path', icon: BookOpen },
   { id: 'mock', label: 'Mock Drive', icon: ClipboardCheck },
+  { id: 'mock_interview', label: 'AI Mock Interview', icon: Sparkles },
   { id: 'reports', label: 'My Reports', icon: BarChart3 },
   { id: 'drives', label: 'My Drives & Eligibility', icon: Building2 },
   { id: 'appeals', label: 'Appeals', icon: Scale },
@@ -90,6 +91,13 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const [aptAnswers, setAptAnswers] = useState<Record<number, number>>({});
   const [machineCode, setMachineCode] = useState('SELECT dept_id, emp_name, salary FROM (\n  SELECT *, DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rnk FROM employees\n) t WHERE rnk <= 2;');
   const [interviewAns, setInterviewAns] = useState<string[]>(['', '', '']);
+
+  // Resume-Based AI Mock Interview Tests (Scheduled by T&P Officer)
+  const [mockInterviewTests, setMockInterviewTests] = useState<any[]>([]);
+  const [miResumeFiles, setMiResumeFiles] = useState<Record<number, File | null>>({});
+  const [miResumeText, setMiResumeText] = useState('');
+  const [miAnswers, setMiAnswers] = useState<Record<number, string[]>>({});
+  const [miBusyId, setMiBusyId] = useState<number | null>(null);
 
   // Appeals
   const [appealReason, setAppealReason] = useState('');
@@ -151,9 +159,31 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     setChatHistory(res.messages || []);
   };
 
+  const loadMockInterviews = async () => {
+    try {
+      const res = await apiRequest('/api/student/mock-interviews');
+      setMockInterviewTests(res.tests || []);
+      if (!miResumeText && res.studentResumeText) {
+        setMiResumeText(res.studentResumeText);
+      }
+      const initAns: Record<number, string[]> = {};
+      for (const t of res.tests || []) {
+        if (t.submission?.answers?.length) {
+          initAns[t.id] = t.submission.answers;
+        } else if (t.submission?.questions?.length) {
+          initAns[t.id] = Array(t.submission.questions.length).fill('');
+        }
+      }
+      if (Object.keys(initAns).length) {
+        setMiAnswers((prev) => ({ ...initAns, ...prev }));
+      }
+    } catch {}
+  };
+
   useEffect(() => {
     loadDashboard();
     loadMockDrives();
+    loadMockInterviews();
     loadChat();
     return () => {
       callActiveRef.current = false;
@@ -1415,6 +1445,222 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* S7B. RESUME-BASED AI MOCK INTERVIEW TEST */}
+      {activePage === 'mock_interview' && (
+        <div className="space-y-5">
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-1">
+            <h3 className="text-base font-bold text-[#17151B] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#BF3B0B]" /> Resume-Based Mock Interview Tests
+            </h3>
+            <p className="text-xs text-[#6A6158]">
+              Upload your resume for any scheduled test below. Personalized interview questions are generated directly from your resume, and your answers are automatically checked and scored out of 100.
+            </p>
+          </div>
+
+          {mockInterviewTests.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-center text-xs text-[#6A6158]">
+              No mock interview tests have been scheduled for you yet. Check back once your T&amp;P Officer schedules one.
+            </div>
+          ) : (
+            mockInterviewTests.map((t: any) => {
+              const sub = t.submission;
+              const questions = sub?.questions || [];
+              const evalData = sub?.evaluation;
+              const currentAnswers = miAnswers[t.id] || Array(questions.length).fill('');
+              return (
+                <div key={t.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+                  <div className="flex flex-wrap justify-between items-start gap-3">
+                    <div>
+                      <div className="text-base font-bold text-[#17151B]">{t.title}</div>
+                      <div className="text-xs text-[#6A6158] mt-0.5">
+                        Role: <strong className="text-[#BF3B0B]">{t.target_role}</strong> • Scheduled: {t.scheduled_at} •{' '}
+                        {t.question_count} Questions • {t.duration_minutes} mins
+                      </div>
+                      {t.instructions && <div className="text-xs text-[#4A433C] mt-1">{t.instructions}</div>}
+                    </div>
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-bold ${
+                        sub?.status === 'evaluated'
+                          ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]'
+                          : questions.length > 0
+                          ? 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                          : 'bg-[#EAE3D5] text-[#4A433C]'
+                      }`}
+                    >
+                      {sub?.status === 'evaluated'
+                        ? `Scored: ${sub.total_score}/${sub.max_score}`
+                        : questions.length > 0
+                        ? 'Questions Ready'
+                        : 'Pending Resume Upload'}
+                    </span>
+                  </div>
+
+                  {/* Step 1: Upload / Confirm Resume & Generate Questions */}
+                  {sub?.status !== 'evaluated' && (
+                    <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-3">
+                      <div className="text-xs font-bold text-[#17151B]">
+                        Step 1: Upload Your Resume (PDF / TXT) or Paste Resume Summary
+                      </div>
+                      <input
+                        type="file"
+                        accept=".pdf,.txt,.md,.doc,.docx"
+                        onChange={(e) => setMiResumeFiles((p) => ({ ...p, [t.id]: e.target.files?.[0] || null }))}
+                        className="text-xs text-[#4A433C] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#F05A28] file:text-white cursor-pointer"
+                      />
+                      <textarea
+                        rows={3}
+                        value={miResumeText}
+                        onChange={(e) => setMiResumeText(e.target.value)}
+                        placeholder="Paste or edit your resume text / projects / skills here (or upload a PDF above)..."
+                        className="w-full p-2.5 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                      />
+                      <button
+                        type="button"
+                        disabled={miBusyId === t.id}
+                        onClick={async () => {
+                          setMiBusyId(t.id);
+                          try {
+                            const fd = new FormData();
+                            fd.append('resumeText', miResumeText);
+                            if (miResumeFiles[t.id]) fd.append('resume', miResumeFiles[t.id] as File);
+                            const res = await apiRequest(`/api/student/mock-interviews/${t.id}/start`, {
+                              method: 'POST',
+                              body: fd,
+                            });
+                            setMiAnswers((prev) => ({
+                              ...prev,
+                              [t.id]: Array((res.submission?.questions || []).length).fill(''),
+                            }));
+                            showToast('Personalized interview questions generated from your resume!');
+                            await loadMockInterviews();
+                          } catch (err: any) {
+                            showToast(err.message);
+                          } finally {
+                            setMiBusyId(null);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                      >
+                        {miBusyId === t.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        {questions.length > 0 ? 'Regenerate Questions from Updated Resume' : 'Upload Resume & Start Mock Interview'}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Step 2: Answer Generated Questions */}
+                  {questions.length > 0 && sub?.status !== 'evaluated' && (
+                    <div className="space-y-3">
+                      <div className="text-xs font-bold text-[#17151B]">
+                        Step 2: Answer All {questions.length} Resume-Tailored Questions
+                      </div>
+                      {questions.map((q: any, qIdx: number) => (
+                        <div key={q.id || qIdx} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2 py-0.5 rounded bg-[#F05A28]/12 text-[#BF3B0B] text-[10px] font-bold uppercase">
+                              {q.category || 'Technical'}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#6A6158]">{q.maxMarks || 20} Marks</span>
+                          </div>
+                          <div className="text-sm font-semibold text-[#17151B]">
+                            Q{qIdx + 1}. {q.question}
+                          </div>
+                          <textarea
+                            rows={3}
+                            placeholder="Write your detailed answer with architecture, trade-offs, and metrics..."
+                            value={currentAnswers[qIdx] || ''}
+                            onChange={(e) => {
+                              const nextArr = [...currentAnswers];
+                              nextArr[qIdx] = e.target.value;
+                              setMiAnswers((prev) => ({ ...prev, [t.id]: nextArr }));
+                            }}
+                            className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                          />
+                        </div>
+                      ))}
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={miBusyId === t.id}
+                          onClick={async () => {
+                            setMiBusyId(t.id);
+                            try {
+                              await apiRequest(`/api/student/mock-interviews/${t.id}/submit`, {
+                                method: 'POST',
+                                body: JSON.stringify({ answers: currentAnswers }),
+                              });
+                              showToast('Answers evaluated and scored!');
+                              await loadMockInterviews();
+                            } catch (err: any) {
+                              showToast(err.message);
+                            } finally {
+                              setMiBusyId(null);
+                            }
+                          }}
+                          className="px-5 py-2.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                        >
+                          {miBusyId === t.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Submit Answers for AI Evaluation &amp; Score
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 3: Evaluation & Score Report */}
+                  {sub?.status === 'evaluated' && evalData && (
+                    <div className="p-4 rounded-xl bg-[#1F7A4D]/10 border border-[#1F7A4D]/35 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold uppercase tracking-wider text-[#1F7A4D]">
+                            Mock Interview Result — {evalData.readinessVerdict}
+                          </div>
+                          <div className="text-2xl font-extrabold text-[#17151B]">
+                            {sub.total_score} / {sub.max_score}
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#17151B] leading-relaxed">{evalData.overallFeedback}</p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                          <div className="font-bold text-[#1F7A4D] mb-1">Strengths</div>
+                          <ul className="space-y-1 text-[#2D2824]">
+                            {(evalData.strengths || []).map((s: string, i: number) => (
+                              <li key={i}>• {s}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                          <div className="font-bold text-[#BF3B0B] mb-1">Areas to Improve</div>
+                          <ul className="space-y-1 text-[#2D2824]">
+                            {(evalData.improvements || []).map((s: string, i: number) => (
+                              <li key={i}>• {s}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-1">
+                        <div className="text-xs font-bold text-[#17151B]">Per-Question Breakdown</div>
+                        {(evalData.questionEvaluations || []).map((qe: any, idx: number) => (
+                          <div key={idx} className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] text-xs space-y-1">
+                            <div className="flex justify-between font-semibold text-[#17151B]">
+                              <span>Q{idx + 1}. {questions[idx]?.question}</span>
+                              <span className="text-[#1F7A4D] shrink-0 ml-2">{qe.score}/{qe.maxMarks}</span>
+                            </div>
+                            <div className="text-[#6A6158]">Your Answer: {sub.answers?.[idx] || '(blank)'}</div>
+                            <div className="text-[#BF3B0B]">Feedback: {qe.feedback}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 

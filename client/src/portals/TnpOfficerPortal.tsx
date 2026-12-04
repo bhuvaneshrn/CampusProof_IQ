@@ -21,6 +21,8 @@ import {
   Loader2,
   Eye,
   ExternalLink,
+  Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
@@ -40,6 +42,7 @@ export const TNP_NAV = [
   { id: 'mail', label: 'Bulk Mail', icon: Mail, group: 'HIRING' },
   { id: 'recruiters', label: 'Recruiter Access', icon: Building, group: 'HIRING' },
   { id: 'mock_setup', label: 'Mock Drive Setup', icon: ClipboardList, group: 'ASSESSMENT' },
+  { id: 'mock_interviews', label: 'AI Mock Interview', icon: Sparkles, group: 'ASSESSMENT' },
   { id: 'heatmap', label: 'Cohort Heatmap & Profiler', icon: Flame, group: 'INSIGHTS' },
   { id: 'fairness', label: 'Fairness Diagnostic', icon: BarChart2, group: 'INSIGHTS' },
   { id: 'reports', label: 'Reports & Exports', icon: FileSpreadsheet, group: 'INSIGHTS' },
@@ -76,6 +79,18 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   const [mailSubject, setMailSubject] = useState('Campus Hiring Drive Invitation — Class of 2026');
   const [mailBody, setMailBody] = useState('Dear Partner, review verified skill graphs and schedule your campus drive.');
 
+  // AI Resume-Based Mock Interview scheduling
+  const [miTitle, setMiTitle] = useState('');
+  const [miRole, setMiRole] = useState('Backend Developer');
+  const [miScheduledAt, setMiScheduledAt] = useState('2026-12-20 11:00 AM');
+  const [miQuestionCount, setMiQuestionCount] = useState(5);
+  const [miScope, setMiScope] = useState<'all' | 'selected'>('all');
+  const [miSelectedIds, setMiSelectedIds] = useState<number[]>([]);
+  const [miInstructions, setMiInstructions] = useState(
+    'Upload your latest resume to generate personalized interview questions and receive AI scoring.'
+  );
+  const [miSubmitting, setMiSubmitting] = useState(false);
+
   const showToast = (m: string) => {
     setToast(m);
     setTimeout(() => setToast(''), 4000);
@@ -102,7 +117,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
     );
   }
 
-  const { kpis, students, evidence, aiApprovals, policies, drives, appeals, mockDrives, bulkMails, recruiters, applications, auditLogs, fairness, cohortHeatmap, supportSignals } =
+  const { kpis, students, evidence, aiApprovals, policies, drives, appeals, mockDrives, mockInterviewTests = [], bulkMails, recruiters, applications, auditLogs, fairness, cohortHeatmap, supportSignals } =
     data;
 
   const decideEvidence = async (id: number, decision: string) => {
@@ -634,6 +649,231 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <div className="text-xs text-[#6A6158]">Retake Policy: {md.retake_policy}</div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* T8B. SCHEDULE AI RESUME-BASED MOCK INTERVIEW TEST */}
+      {activePage === 'mock_interviews' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setMiSubmitting(true);
+              try {
+                const res = await apiRequest('/api/tnp/mock-interviews', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    title: miTitle,
+                    targetRole: miRole,
+                    scheduledAt: miScheduledAt,
+                    questionCount: miQuestionCount,
+                    assignmentScope: miScope,
+                    assignedStudentIds: miScope === 'selected' ? miSelectedIds : [],
+                    instructions: miInstructions,
+                  }),
+                });
+                setMiTitle('');
+                setMiSelectedIds([]);
+                showToast(`Mock Interview scheduled & ${res.notifiedCount} student(s) notified!`);
+                load();
+              } catch (err: any) {
+                showToast(err.message);
+              } finally {
+                setMiSubmitting(false);
+              }
+            }}
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold text-[#17151B] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#BF3B0B]" /> Schedule Resume-Based AI Mock Interview Test
+              </h3>
+              <p className="text-xs text-[#6A6158] mt-0.5">
+                Assign to all students or any specific selected student(s). Assigned students upload their resume, Groq AI generates tailored questions from their resume, checks their answers, and scores them out of 100.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input
+                type="text"
+                required
+                placeholder="Test Title (e.g. Resume Technical Interview #1)"
+                value={miTitle}
+                onChange={(e) => setMiTitle(e.target.value)}
+                className="md:col-span-2 px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Target Role (e.g. Backend Developer)"
+                value={miRole}
+                onChange={(e) => setMiRole(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Scheduled Date & Time"
+                value={miScheduledAt}
+                onChange={(e) => setMiScheduledAt(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+              <div>
+                <label className="block text-[11px] text-[#6A6158] mb-1">Questions (3–8)</label>
+                <input
+                  type="number"
+                  min={3}
+                  max={8}
+                  value={miQuestionCount}
+                  onChange={(e) => setMiQuestionCount(Math.max(3, Math.min(8, Number(e.target.value) || 5)))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B] font-semibold"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-[11px] text-[#6A6158] mb-1">Instructions for Students</label>
+                <input
+                  type="text"
+                  value={miInstructions}
+                  onChange={(e) => setMiInstructions(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+                />
+              </div>
+            </div>
+
+            {/* Scope Selector: All vs Selected Student(s) */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-[#17151B]">Assign Mock Interview Test To:</div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMiScope('all')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    miScope === 'all' ? 'bg-[#F05A28] text-white' : 'bg-[#EAE3D5] text-[#4A433C]'
+                  }`}
+                >
+                  All College Students ({students.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMiScope('selected')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    miScope === 'selected' ? 'bg-[#F05A28] text-white' : 'bg-[#EAE3D5] text-[#4A433C]'
+                  }`}
+                >
+                  Selected Student(s) ({miSelectedIds.length} chosen)
+                </button>
+              </div>
+
+              {miScope === 'selected' && (
+                <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {students.map((st: any) => {
+                    const checked = miSelectedIds.includes(st.id);
+                    return (
+                      <label
+                        key={st.id}
+                        className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer ${
+                          checked ? 'bg-[#F05A28]/12 border-[#F05A28] text-[#17151B]' : 'bg-[#FFFAF4] border-[#DFD7C8] text-[#4A433C]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setMiSelectedIds((prev) =>
+                              prev.includes(st.id) ? prev.filter((x) => x !== st.id) : [...prev, st.id]
+                            )
+                          }
+                        />
+                        <span className="truncate font-medium">{st.name}</span>
+                        <span className="text-[10px] text-[#6A6158] ml-auto">{st.branch}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={miSubmitting}
+              className="px-5 py-2.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold cursor-pointer flex items-center gap-2"
+            >
+              {miSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Schedule Mock Interview Test
+            </button>
+          </form>
+
+          {/* Scheduled Mock Interview Tests & Student Groq Scores */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-bold text-[#17151B]">Scheduled AI Mock Interviews ({mockInterviewTests.length})</h3>
+            {mockInterviewTests.map((mt: any) => (
+              <div key={mt.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-[#17151B]">{mt.title}</div>
+                    <div className="text-xs text-[#6A6158] mt-0.5">
+                      Role: <strong className="text-[#BF3B0B]">{mt.target_role}</strong> • Scheduled: {mt.scheduled_at} •{' '}
+                      {mt.question_count} Questions • Scope:{' '}
+                      <strong className="text-[#1F7A4D]">
+                        {mt.assignment_scope === 'all'
+                          ? 'All College Students'
+                          : `${mt.assignedStudents?.length || 0} Selected Student(s)`}
+                      </strong>
+                    </div>
+                    {mt.assignment_scope === 'selected' && mt.assignedStudents?.length > 0 && (
+                      <div className="text-[11px] text-[#4A433C] mt-1">
+                        Assigned: {mt.assignedStudents.map((s: any) => `${s.name} (${s.branch})`).join(', ')}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={async () => {
+                      await apiRequest(`/api/tnp/mock-interviews/${mt.id}`, { method: 'DELETE' });
+                      showToast('Mock interview test deleted.');
+                      load();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600/12 hover:bg-rose-600 text-rose-700 hover:text-white text-xs flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                </div>
+
+                {mt.submissions?.length > 0 ? (
+                  <div className="pt-2 border-t border-[#DFD7C8] space-y-2">
+                    <div className="text-[11px] font-semibold text-[#17151B]">Student Submissions &amp; AI Scores:</div>
+                    {mt.submissions.map((sub: any) => (
+                      <div key={sub.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex flex-wrap justify-between items-center gap-2 text-xs">
+                        <div>
+                          <span className="font-bold text-[#17151B]">{sub.student_name}</span>{' '}
+                          <span className="text-[#6A6158]">({sub.branch})</span>
+                          {sub.evaluation?.readinessVerdict && (
+                            <span className="ml-2 px-2 py-0.5 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D] text-[10px] font-semibold">
+                              {sub.evaluation.readinessVerdict}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {sub.resume_file_url && (
+                            <a href={sub.resume_file_url} target="_blank" rel="noreferrer" className="text-[#BF3B0B] hover:underline flex items-center gap-1">
+                              <ExternalLink className="w-3 h-3" /> Resume
+                            </a>
+                          )}
+                          <span className="font-bold text-[#1F7A4D]">
+                            {sub.status === 'evaluated' ? `Score: ${sub.total_score}/${sub.max_score}` : 'In Progress'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[#6A6158] pt-1">Awaiting student resume uploads &amp; submissions.</div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
