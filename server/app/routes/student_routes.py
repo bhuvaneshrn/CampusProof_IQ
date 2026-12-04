@@ -17,7 +17,11 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import require_roles
 from ..db import query, query_all, query_one, safe_json_parse
-from ..services.ai import generate_resume_with_groq
+from ..services.ai import (
+    evaluate_mock_interview_answers,
+    generate_mock_interview_from_resume,
+    generate_resume_with_groq,
+)
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
 
@@ -641,6 +645,171 @@ async def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_us
         ],
     )
     return {"attempt": attempt_row, "weakTopics": weak_topics, "reasonCodes": reason_codes}
+
+
+# =====================================================================
+# RESUME-BASED AI MOCK INTERVIEW TESTS (SCHEDULED BY T&P OFFICER)
+# =====================================================================
+@router.get("/mock-interviews")
+async def list_student_mock_interviews(current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    tests = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
+    subs = query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
+    sub_by_test = {s["test_id"]: s for s in subs}
+
+    assigned = []
+    for t in tests:
+        assigned_ids = safe_json_parse(t.get("assigned_student_ids_json"), []) or []
+        if t.get("assignment_scope") == "all" or student["id"] in [int(x) for x in assigned_ids]:
+            sub = sub_by_test.get(t["id"])
+            assigned.append(
+                {
+                    **t,
+                    "assignedStudentIds": assigned_ids,
+                    "submission": {
+                        "id": sub["id"],
+                        "resume_text": sub.get("resume_text"),
+                        "resume_file_url": sub.get("resume_file_url"),
+                        "questions": safe_json_parse(sub.get("questions_json"), []),
+                        "answers": safe_json_parse(sub.get("answers_json"), []),
+                        "evaluation": safe_json_parse(sub.get("evaluation_json"), {}),
+                        "total_score": sub.get("total_score") or 0,
+                        "max_score": sub.get("max_score") or 100,
+                        "status": sub.get("status"),
+                        "provider": sub.get("provider"),
+                    }
+                    if sub
+                    else None,
+                }
+            )
+
+    return {
+        "tests": assigned,
+        "studentResumeText": student.get("resume_text") or "",
+        "studentResumeFileUrl": student.get("resume_file_url"),
+    }
+
+
+@router.post("/mock-interviews/{test_id}/start")
+async def start_student_mock_interview(
+    test_id: int,
+    resumeText: str = Form(""),
+    resume: Optional[UploadFile] = File(None),
+    current_user: dict = Depends(require_roles("student")),
+):
+    user, student, _ = _get_student_context(current_user["id"])
+    test = query_one("SELECT * FROM mock_interview_tests WHERE id = $1 AND college_id = $2", [test_id, student["college_id"]])
+    if not test:
+        raise HTTPException(status_code=404, detail="Mock interview test not found for your college.")
+
+    assigned_ids = safe_json_parse(test.get("assigned_student_ids_json"), []) or []
+    if test.get("assignment_scope") != "all" and student["id"] not in [int(x) for x in assigned_ids]:
+        raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
+
+    final_resume_text = resumeText.strip() or (student.get("resume_text") or "").strip()
+    file_url = student.get("resume_file_url")
+
+    if resume and resume.filename:
+        raw_bytes = await resume.read()
+        safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", resume.filename)
+        saved_name = f"{int(time.time() * 1000)}-{safe_name}"
+        (UPLOAD_DIR / saved_name).write_bytes(raw_bytes)
+        file_url = f"/uploads/{saved_name}"
+        extracted = _extract_file_text(raw_bytes, resume.filename, resume.content_type or "")
+        if extracted:
+            final_resume_text = extracted
+        query("UPDATE student_profiles SET resume_text = $1, resume_file_url = $2 WHERE id = $3", [final_resume_text, file_url, student["id"]])
+    elif resumeText.strip():
+        query("UPDATE student_profiles SET resume_text = $1 WHERE id = $2", [final_resume_text, student["id"]])
+
+    if not final_resume_text:
+        raise HTTPException(status_code=400, detail="Please upload your resume file or paste your resume text to generate the mock interview.")
+
+    skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
+    gen = await generate_mock_interview_from_resume(
+        student=student,
+        user=user,
+        skills=skills,
+        resume_text=final_resume_text,
+        target_role=test.get("target_role") or "Software Engineer",
+        question_count=int(test.get("question_count") or 5),
+    )
+    questions = gen["questions"]
+
+    existing_sub = query_one("SELECT id FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
+    if existing_sub:
+        sub_row = query_one(
+            """UPDATE mock_interview_submissions
+               SET resume_text = $1, resume_file_url = $2, questions_json = $3, answers_json = '[]',
+                   evaluation_json = '{}', total_score = 0, status = 'questions_generated', provider = $4
+               WHERE id = $5 RETURNING *""",
+            [final_resume_text, file_url, json.dumps(questions), gen["provider"], existing_sub["id"]],
+        )
+    else:
+        sub_row = query_one(
+            """INSERT INTO mock_interview_submissions
+               (test_id, student_id, college_id, resume_text, resume_file_url, questions_json, status, provider)
+               VALUES ($1,$2,$3,$4,$5,$6,'questions_generated',$7) RETURNING *""",
+            [test_id, student["id"], student["college_id"], final_resume_text, file_url, json.dumps(questions), gen["provider"]],
+        )
+
+    return {
+        "submission": {
+            "id": sub_row["id"],
+            "questions": questions,
+            "resume_file_url": file_url,
+            "status": "questions_generated",
+            "provider": gen["provider"],
+        }
+    }
+
+
+@router.post("/mock-interviews/{test_id}/submit")
+async def submit_student_mock_interview(test_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    user, student, _ = _get_student_context(current_user["id"])
+    test = query_one("SELECT * FROM mock_interview_tests WHERE id = $1 AND college_id = $2", [test_id, student["college_id"]])
+    if not test:
+        raise HTTPException(status_code=404, detail="Mock interview test not found.")
+
+    sub = query_one("SELECT * FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
+    if not sub:
+        raise HTTPException(status_code=400, detail="Start the mock interview by uploading your resume first.")
+
+    questions = safe_json_parse(sub.get("questions_json"), []) or []
+    answers = body.get("answers") or []
+    if not isinstance(answers, list):
+        answers = []
+
+    evaluation = await evaluate_mock_interview_answers(
+        student=student,
+        user=user,
+        target_role=test.get("target_role") or "Software Engineer",
+        resume_text=sub.get("resume_text") or student.get("resume_text") or "",
+        questions=questions,
+        answers=[str(a or "") for a in answers],
+    )
+
+    total_score = int(evaluation.get("overallScore") or 0)
+    query(
+        """UPDATE mock_interview_submissions
+           SET answers_json = $1, evaluation_json = $2, total_score = $3, max_score = 100,
+               status = 'evaluated', provider = $4, evaluated_at = CURRENT_TIMESTAMP
+           WHERE id = $5""",
+        [json.dumps(answers), json.dumps(evaluation), total_score, evaluation.get("provider"), sub["id"]],
+    )
+
+    log_audit(
+        "MOCK_INTERVIEW_EVALUATED",
+        college_id=student["college_id"],
+        actor_id=current_user["id"],
+        actor_name=current_user["name"],
+        actor_role="student",
+        target_type="mock_interview",
+        target_id=str(test_id),
+        details={"score": total_score, "verdict": evaluation.get("readinessVerdict")},
+    )
+
+    return {"evaluation": evaluation, "totalScore": total_score, "maxScore": 100}
 
 
 @router.post("/drives/{drive_id}/register")

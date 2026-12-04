@@ -394,3 +394,182 @@ async def synthesize_with_deepgram(text: str) -> Optional[str]:
             return f"data:audio/mp3;base64,{b64}"
     except Exception:
         return None
+
+
+async def generate_mock_interview_from_resume(
+    *,
+    student: dict,
+    user: dict,
+    skills: List[dict],
+    resume_text: str,
+    target_role: str = "Software Engineer",
+    question_count: int = 5,
+) -> dict:
+    interview_key = (os.getenv("GROQ_INTERVIEW_API_KEY") or "").strip()
+    api_key = interview_key or (os.getenv("GROQ_RESUME_API_KEY") or os.getenv("GROQ_CHAT_API_KEY") or "").strip()
+    model = (os.getenv("GROQ_INTERVIEW_MODEL") or os.getenv("GROQ_RESUME_MODEL") or "openai/gpt-oss-120b").strip()
+    q_cnt = max(3, min(8, int(question_count or 5)))
+    per_mark = round(100 / q_cnt)
+
+    if api_key:
+        try:
+            prompt = f"""You are a Senior Technical Interviewer conducting a resume-based Mock Interview for {target_role}.
+Generate {q_cnt} personalized, high-signal interview questions directly tailored to the student's uploaded resume, projects, and skills.
+Include a mix of Technical, Project Deep-Dive, System Design/Problem-Solving, and Behavioral questions.
+
+Student: {user.get('name')} ({student.get('branch')}, CGPA: {student.get('cgpa')})
+Target Role: {target_role}
+Skills on Profile: {', '.join(s['name'] for s in skills) or 'General CS'}
+Student Uploaded Resume Content:
+{(resume_text or '')[:6000]}
+
+Return valid JSON with exact keys:
+{{
+  "questions": [
+    {{
+      "id": 1,
+      "category": "Project Deep-Dive" | "Technical" | "System Design" | "Behavioral",
+      "question": string,
+      "expectedFocus": string,
+      "maxMarks": {per_mark}
+    }}
+  ]
+}}"""
+            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.35, True)
+            parsed = safe_json_parse(raw, None)
+            qs = (parsed or {}).get("questions") if isinstance(parsed, dict) else None
+            if isinstance(qs, list) and len(qs) >= 1:
+                cleaned_qs = []
+                for idx, q in enumerate(qs[:q_cnt], start=1):
+                    cleaned_qs.append({
+                        "id": idx,
+                        "category": q.get("category") or "Technical",
+                        "question": q.get("question") or f"Walk through your core {target_role} project from your resume.",
+                        "expectedFocus": q.get("expectedFocus") or "Clarity, architecture, trade-offs, and metrics.",
+                        "maxMarks": per_mark,
+                    })
+                # Adjust last question maxMarks so sum is exactly 100
+                if cleaned_qs:
+                    diff = 100 - sum(x["maxMarks"] for x in cleaned_qs)
+                    cleaned_qs[-1]["maxMarks"] += diff
+                provider_tag = "groq-interview-api" if interview_key else "groq-fallback-key"
+                return {"provider": provider_tag, "model": model, "questions": cleaned_qs}
+        except Exception as err:
+            print(f"[Groq Mock Interview Gen Fallback]: {err}")
+
+    top_skills = [s["name"] for s in skills[:3]] or ["Python", "SQL", "System Design"]
+    fallback_qs = [
+        {"id": 1, "category": "Project Deep-Dive", "question": f"Walk me through the most challenging project on your resume and explain how you applied {top_skills[0]} to solve a bottleneck.", "expectedFocus": "Architecture, ownership, and measurable impact.", "maxMarks": per_mark},
+        {"id": 2, "category": "Technical", "question": f"For a {target_role} role, how would you optimize performance and reliability when working with {top_skills[1] if len(top_skills) > 1 else 'databases'}?", "expectedFocus": "Indexing, caching, or complexity trade-offs.", "maxMarks": per_mark},
+        {"id": 3, "category": "System Design", "question": f"Design a scalable backend workflow relevant to your resume projects that handles 10x traffic spikes cleanly.", "expectedFocus": "API boundaries, database scaling, and failure handling.", "maxMarks": per_mark},
+        {"id": 4, "category": "Technical", "question": "Describe a tricky bug you encountered while building one of the projects in your resume and how you verified the fix.", "expectedFocus": "Root cause analysis, debugging, and testing.", "maxMarks": per_mark},
+        {"id": 5, "category": "Behavioral", "question": "Tell me about a time you had to learn a new technology quickly under a tight deadline. What was the outcome?", "expectedFocus": "STAR format, adaptability, and results.", "maxMarks": per_mark},
+    ][:q_cnt]
+    diff = 100 - sum(x["maxMarks"] for x in fallback_qs)
+    fallback_qs[-1]["maxMarks"] += diff
+    return {"provider": "deterministic-interview-builder", "model": "v1", "questions": fallback_qs}
+
+
+async def evaluate_mock_interview_answers(
+    *,
+    student: dict,
+    user: dict,
+    target_role: str,
+    resume_text: str,
+    questions: List[dict],
+    answers: List[str],
+) -> dict:
+    interview_key = (os.getenv("GROQ_INTERVIEW_API_KEY") or "").strip()
+    api_key = interview_key or (os.getenv("GROQ_RESUME_API_KEY") or os.getenv("GROQ_CHAT_API_KEY") or "").strip()
+    model = (os.getenv("GROQ_INTERVIEW_MODEL") or os.getenv("GROQ_RESUME_MODEL") or "openai/gpt-oss-120b").strip()
+
+    qa_pairs = []
+    for i, q in enumerate(questions):
+        ans_txt = answers[i] if i < len(answers) else ""
+        qa_pairs.append({
+            "id": q.get("id", i + 1),
+            "category": q.get("category", "Technical"),
+            "question": q.get("question", ""),
+            "expectedFocus": q.get("expectedFocus", ""),
+            "maxMarks": q.get("maxMarks", 20),
+            "studentAnswer": ans_txt,
+        })
+
+    if api_key:
+        try:
+            prompt = f"""You are a Senior Technical Interviewer grading a student's Mock Interview answers against their resume and {target_role} expectations.
+Grade fairly and constructively. Empty or 1-word answers must receive very low marks (0-3). Detailed, accurate answers with concrete examples/metrics receive high marks.
+
+Student: {user.get('name')} ({student.get('branch')}, CGPA: {student.get('cgpa')})
+Target Role: {target_role}
+Resume Excerpt: {(resume_text or '')[:2500]}
+
+Questions & Student Answers:
+{json.dumps(qa_pairs)}
+
+Return valid JSON with exact keys:
+{{
+  "overallScore": number,
+  "readinessVerdict": "Strong Hire" | "Interview Ready" | "Needs Practice",
+  "overallFeedback": string,
+  "strengths": string[],
+  "improvements": string[],
+  "questionEvaluations": [
+    {{ "id": number, "score": number, "maxMarks": number, "feedback": string }}
+  ]
+}}"""
+            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.25, True)
+            parsed = safe_json_parse(raw, None)
+            if isinstance(parsed, dict) and isinstance(parsed.get("questionEvaluations"), list):
+                q_evals = parsed["questionEvaluations"]
+                normalized_evals = []
+                for idx, e in enumerate(q_evals):
+                    mx = int(qa_pairs[idx]["maxMarks"]) if idx < len(qa_pairs) else int(e.get("maxMarks") or 20)
+                    raw_sc = int(round(float(e.get("score") or 0)))
+                    sc = max(0, min(mx, raw_sc))
+                    normalized_evals.append({
+                        "id": int(e.get("id") or (idx + 1)),
+                        "score": sc,
+                        "maxMarks": mx,
+                        "feedback": e.get("feedback") or "",
+                    })
+                total = max(0, min(100, sum(item["score"] for item in normalized_evals)))
+                provider_tag = "groq-interview-api" if interview_key else "groq-fallback-key"
+                return {
+                    "provider": provider_tag,
+                    "model": model,
+                    "overallScore": total,
+                    "maxScore": 100,
+                    "readinessVerdict": "Strong Hire" if total >= 80 else "Interview Ready" if total >= 60 else "Needs Practice",
+                    "overallFeedback": _clean_human_paragraphs(parsed.get("overallFeedback") or ""),
+                    "strengths": parsed.get("strengths") or [],
+                    "improvements": parsed.get("improvements") or [],
+                    "questionEvaluations": normalized_evals,
+                }
+        except Exception as err:
+            print(f"[Groq Mock Interview Eval Fallback]: {err}")
+
+    q_evals = []
+    total = 0
+    for item in qa_pairs:
+        words = len((item["studentAnswer"] or "").split())
+        mx = int(item["maxMarks"] or 20)
+        sc = round(mx * 0.85) if words >= 35 else round(mx * 0.6) if words >= 15 else round(mx * 0.25) if words >= 4 else 0
+        total += sc
+        q_evals.append({
+            "id": item["id"],
+            "score": sc,
+            "maxMarks": mx,
+            "feedback": "Strong structured answer." if words >= 35 else "Good start; add concrete architecture or performance metrics." if words >= 15 else "Too brief — elaborate with specific project examples.",
+        })
+    return {
+        "provider": "deterministic-evaluator",
+        "model": "v1",
+        "overallScore": total,
+        "maxScore": 100,
+        "readinessVerdict": "Strong Hire" if total >= 80 else "Interview Ready" if total >= 60 else "Needs Practice",
+        "overallFeedback": f"Scored {total}/100 across {len(qa_pairs)} resume-based questions.",
+        "strengths": ["Attempted resume-aligned technical & behavioral prompts"],
+        "improvements": ["Add measurable latency, scale, or complexity numbers when defending project decisions."],
+        "questionEvaluations": q_evals,
+    }

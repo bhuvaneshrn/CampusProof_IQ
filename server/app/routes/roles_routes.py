@@ -202,6 +202,44 @@ async def tnp_workspace(
                 factors.append("Mock readiness below 70% threshold")
             support_signals.append({"studentId": s["id"], "name": s["name"], "branch": s["branch"], "readiness": s["readiness_score"], "factors": factors})
 
+    mock_interview_tests_raw = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    mock_interview_subs = query_all(
+        """SELECT mis.*, u.name AS student_name, sp.branch, sp.roll_no
+           FROM mock_interview_submissions mis
+           JOIN student_profiles sp ON sp.id = mis.student_id
+           JOIN users u ON u.id = sp.user_id
+           WHERE mis.college_id = $1 ORDER BY mis.id DESC""",
+        [college_id],
+    )
+    student_lookup = {s["id"]: {"id": s["id"], "name": s["name"], "branch": s["branch"]} for s in students}
+    mock_interview_tests = []
+    for mt in mock_interview_tests_raw:
+        assigned_ids = safe_json_parse(mt.get("assigned_student_ids_json"), []) or []
+        subs = [
+            {
+                "id": sub["id"],
+                "student_id": sub["student_id"],
+                "student_name": sub["student_name"],
+                "branch": sub["branch"],
+                "roll_no": sub["roll_no"],
+                "total_score": sub.get("total_score") or 0,
+                "max_score": sub.get("max_score") or 100,
+                "status": sub.get("status"),
+                "evaluation": safe_json_parse(sub.get("evaluation_json"), {}),
+                "resume_file_url": sub.get("resume_file_url"),
+            }
+            for sub in mock_interview_subs
+            if sub["test_id"] == mt["id"]
+        ]
+        mock_interview_tests.append(
+            {
+                **mt,
+                "assignedStudentIds": assigned_ids,
+                "assignedStudents": [student_lookup[sid] for sid in assigned_ids if sid in student_lookup],
+                "submissions": subs,
+            }
+        )
+
     return {
         "kpis": kpi_data["kpis"],
         "branchBreakdown": kpi_data["branchBreakdown"],
@@ -226,6 +264,7 @@ async def tnp_workspace(
         ],
         "appeals": appeals,
         "mockDrives": mock_drives,
+        "mockInterviewTests": mock_interview_tests,
         "bulkMails": bulk_mails,
         "recruiters": recruiters,
         "applications": applications,
@@ -408,6 +447,69 @@ async def update_recruiter_status(recruiter_id: int, body: Dict[str, Any], curre
     status = body.get("status") or "active"
     query("UPDATE users SET status = $1 WHERE id = $2", [status, recruiter_id])
     return {"message": f"Recruiter status updated to {status}."}
+
+
+@router.post("/tnp/mock-interviews", status_code=201)
+async def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = current_user.get("collegeId") or 1
+    title = (body.get("title") or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Mock interview test title is required.")
+
+    target_role = (body.get("targetRole") or "Software Engineer").strip()
+    scheduled_at = (body.get("scheduledAt") or "2026-12-20 10:00 AM").strip()
+    duration_minutes = max(10, min(120, int(body.get("durationMinutes") or 25)))
+    question_count = max(3, min(8, int(body.get("questionCount") or 5)))
+    scope = "selected" if body.get("assignmentScope") == "selected" else "all"
+    assigned_ids = [int(x) for x in (body.get("assignedStudentIds") or [])] if scope == "selected" else []
+    if scope == "selected" and not assigned_ids:
+        raise HTTPException(status_code=400, detail="Please select at least one student when assigning to selected students.")
+
+    instructions = (body.get("instructions") or "Upload your latest resume so Groq AI can generate your personalized mock interview and score your answers.").strip()
+
+    row = query_one(
+        """INSERT INTO mock_interview_tests
+           (college_id, title, target_role, scheduled_at, duration_minutes, question_count, assignment_scope, assigned_student_ids_json, instructions, status, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'scheduled',$10) RETURNING *""",
+        [college_id, title, target_role, scheduled_at, duration_minutes, question_count, scope, json.dumps(assigned_ids), instructions, current_user["id"]],
+    )
+
+    if scope == "all":
+        notify_students = query_all("SELECT id, user_id FROM student_profiles WHERE college_id = $1", [college_id])
+    else:
+        notify_students = [
+            s for s in query_all("SELECT id, user_id FROM student_profiles WHERE college_id = $1", [college_id])
+            if s["id"] in assigned_ids
+        ]
+
+    for st in notify_students:
+        query(
+            "INSERT INTO notifications (user_id, college_id, title, message, category) VALUES ($1,$2,$3,$4,'info')",
+            [st["user_id"], college_id, f"Mock Interview Scheduled: {title}", f"{current_user['name']} scheduled a {question_count}-question resume-based mock interview for {target_role} ({scheduled_at})."],
+        )
+
+    log_audit(
+        "MOCK_INTERVIEW_SCHEDULED",
+        college_id=college_id,
+        actor_id=current_user["id"],
+        actor_name=current_user["name"],
+        actor_role=current_user["role"],
+        target_type="mock_interview",
+        target_id=str(row["id"]),
+        details={"title": title, "scope": scope, "assignedCount": len(notify_students)},
+    )
+    return {"test": row, "notifiedCount": len(notify_students)}
+
+
+@router.delete("/tnp/mock-interviews/{test_id}")
+async def delete_mock_interview(test_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    mt = query_one("SELECT * FROM mock_interview_tests WHERE id = $1", [test_id])
+    if not mt:
+        raise HTTPException(status_code=404, detail="Mock interview test not found.")
+    if current_user.get("collegeId") and int(mt["college_id"]) != int(current_user["collegeId"]):
+        raise HTTPException(status_code=403, detail="Cross-tenant delete denied.")
+    query("DELETE FROM mock_interview_tests WHERE id = $1", [test_id])
+    return {"message": "Mock interview test deleted."}
 
 
 @router.get("/reports/naac-pdf")

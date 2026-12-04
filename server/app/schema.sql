@@ -350,3 +350,37 @@ CREATE TABLE IF NOT EXISTS system_settings (
   value TEXT,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS mock_interview_tests (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  title TEXT NOT NULL,
+  target_role TEXT DEFAULT 'Software Engineer',
+  scheduled_at TEXT DEFAULT '2026-12-20 10:00 AM',
+  duration_minutes INTEGER DEFAULT 25,
+  question_count INTEGER DEFAULT 5,
+  assignment_scope TEXT DEFAULT 'all',
+  assigned_student_ids_json TEXT DEFAULT '[]',
+  instructions TEXT DEFAULT '',
+  status TEXT DEFAULT 'scheduled',
+  created_by INTEGER,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS mock_interview_submissions (
+  id SERIAL PRIMARY KEY,
+  test_id INTEGER REFERENCES mock_interview_tests(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  college_id INTEGER REFERENCES colleges(id),
+  resume_text TEXT,
+  resume_file_url TEXT,
+  questions_json TEXT DEFAULT '[]',
+  answers_json TEXT DEFAULT '[]',
+  evaluation_json TEXT DEFAULT '{}',
+  total_score INTEGER DEFAULT 0,
+  max_score INTEGER DEFAULT 100,
+  status TEXT DEFAULT 'questions_generated',
+  provider TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  evaluated_at TIMESTAMP
+);

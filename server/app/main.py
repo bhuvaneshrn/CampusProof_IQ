@@ -56,6 +56,7 @@ async def health():
         "apis": {
             "groqResume": bool((os.getenv("GROQ_RESUME_API_KEY") or "").strip()),
             "groqChat": bool((os.getenv("GROQ_CHAT_API_KEY") or "").strip()),
+            "groqInterview": bool((os.getenv("GROQ_INTERVIEW_API_KEY") or "").strip()),
             "deepgram": bool((os.getenv("DEEPGRAM_API_KEY") or "").strip()),
             "githubToken": bool((os.getenv("GITHUB_TOKEN") or "").strip()),
         },
