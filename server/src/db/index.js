@@ -61,6 +61,21 @@ export async function initDb() {
     await pool.query(stmt);
   }
 
+  // Safe idempotent column migrations for pre-existing Neon PostgreSQL databases
+  const mockMigrations = [
+    "ALTER TABLE mock_drives ADD COLUMN rounds_count INTEGER DEFAULT 3",
+    "ALTER TABLE mock_drives ADD COLUMN rounds_config_json TEXT DEFAULT '[\"Aptitude\",\"Machine Test\",\"Interview\"]'",
+    "ALTER TABLE mock_drives ADD COLUMN scheduled_date TEXT DEFAULT '2026-12-20'",
+    "ALTER TABLE mock_drives ADD COLUMN description TEXT DEFAULT ''",
+  ];
+  try {
+    await pool.query('SELECT rounds_count FROM mock_drives LIMIT 1');
+  } catch {
+    for (const m of mockMigrations) {
+      await pool.query(m).catch(() => {});
+    }
+  }
+
   return pool;
 }
 

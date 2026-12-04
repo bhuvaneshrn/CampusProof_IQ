@@ -132,6 +132,10 @@ CREATE TABLE IF NOT EXISTS mock_drives (
   college_id INTEGER REFERENCES colleges(id),
   title TEXT NOT NULL,
   target_role TEXT NOT NULL,
+  rounds_count INTEGER DEFAULT 3,
+  rounds_config_json TEXT DEFAULT '["Aptitude","Machine Test","Interview"]',
+  scheduled_date TEXT DEFAULT '2026-12-20',
+  description TEXT DEFAULT '',
   aptitude_questions_json TEXT DEFAULT '[]',
   machine_questions_json TEXT DEFAULT '[]',
   interview_questions_json TEXT DEFAULT '[]',
@@ -139,6 +143,15 @@ CREATE TABLE IF NOT EXISTS mock_drives (
   status TEXT DEFAULT 'published',
   created_by INTEGER,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS mock_registrations (
+  id SERIAL PRIMARY KEY,
+  mock_drive_id INTEGER REFERENCES mock_drives(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  college_id INTEGER REFERENCES colleges(id),
+  status TEXT DEFAULT 'registered',
+  registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS mock_attempts (
