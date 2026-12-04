@@ -1,3 +1,16 @@
+# Python virtual envs
+venv/
+.venv/
+
+# SQLite fallback database files (would otherwise get committed)
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploads (your doc's tree shows server/server/uploads/, which the current rule doesn't match)
+**/uploads/*
+!**/uploads/.gitkeep
+
 # Dependencies
 node_modules/
 client/node_modules/
