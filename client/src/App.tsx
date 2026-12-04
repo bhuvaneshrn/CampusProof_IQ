@@ -11,6 +11,7 @@ import {
 import { apiRequest, getToken, setToken } from './lib/api';
 import { AuthUser, GitHubAnalysis, NotificationItem } from './types';
 import { AuthScreen } from './components/AuthScreen';
+import { LandingPage } from './components/LandingPage';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { STUDENT_NAV, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
@@ -59,6 +60,8 @@ export function App() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [loginGhAnalysis, setLoginGhAnalysis] = useState<GitHubAnalysis | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
 
   useEffect(() => {
     const tok = getToken();
@@ -88,25 +91,42 @@ export function App() {
     setToken(null);
     setUser(null);
     setLoginGhAnalysis(null);
+    setShowAuth(false);
   };
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 text-sm">
+      <div className="min-h-screen bg-[#F3EFE7] flex items-center justify-center text-[#4A433C] text-sm">
         Initializing CampusProof IQ...
       </div>
     );
   }
 
   if (!user) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+    if (!showAuth) {
+      return (
+        <LandingPage
+          onGetStarted={(mode) => {
+            setAuthInitialMode(mode);
+            setShowAuth(true);
+          }}
+        />
+      );
+    }
+    return (
+      <AuthScreen
+        initialMode={authInitialMode}
+        onBackToLanding={() => setShowAuth(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
   }
 
   const navItems = getNavForRole(user.role);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
+    <div className="min-h-screen bg-[#F3EFE7] text-[#17151B] flex">
       <AccountSettingsModal
         user={user}
         open={settingsOpen}
@@ -116,23 +136,23 @@ export function App() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 border-r border-slate-800 flex flex-col transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-transform lg:static lg:translate-x-0 ${
           mobileMenu ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+        <div className="p-5 border-b border-[#DFD7C8] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 rounded-xl bg-[#F05A28] flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5 text-[#17151B]" />
             </div>
             <div>
-              <div className="text-sm font-extrabold text-white tracking-tight">CampusProof IQ</div>
-              <div className="text-[10px] text-indigo-400 uppercase font-semibold">
+              <div className="text-sm font-extrabold text-[#17151B] tracking-tight">CampusProof IQ</div>
+              <div className="text-[10px] text-[#BF3B0B] uppercase font-semibold">
                 {user.role.replace('_', ' ')}
               </div>
             </div>
           </div>
-          <button onClick={() => setMobileMenu(false)} className="lg:hidden text-slate-400">
+          <button onClick={() => setMobileMenu(false)} className="lg:hidden text-[#6A6158]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -146,7 +166,7 @@ export function App() {
             return (
               <React.Fragment key={item.id}>
                 {showGroup && (
-                  <div className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                  <div className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-[#7E746A] uppercase">
                     {item.group}
                   </div>
                 )}
@@ -157,8 +177,8 @@ export function App() {
                   }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
                     isActive
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      ? 'bg-[#F05A28] text-white shadow-sm'
+                      : 'text-[#4A433C] hover:bg-[#EAE3D5] hover:text-[#17151B]'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -169,17 +189,17 @@ export function App() {
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-800 space-y-1.5">
+        <div className="p-3 border-t border-[#DFD7C8] space-y-1.5">
           <button
             onClick={() => setSettingsOpen(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#4A433C] hover:bg-[#EAE3D5] cursor-pointer"
           >
-            <Settings className="w-4 h-4 text-indigo-400" />
+            <Settings className="w-4 h-4 text-[#BF3B0B]" />
             Portal Settings (Password)
           </button>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-300 hover:bg-rose-950/50 cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-700 hover:bg-rose-600/12 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             Sign Out
@@ -190,16 +210,16 @@ export function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar (Common to all 8 roles) */}
-        <header className="sticky top-0 z-30 h-16 px-4 lg:px-8 bg-slate-950/90 backdrop-blur border-b border-slate-800 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 px-4 lg:px-8 bg-[#FFFAF4]/95 backdrop-blur border-b border-[#DFD7C8] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <button onClick={() => setMobileMenu(true)} className="lg:hidden p-2 rounded-lg bg-slate-900 text-slate-300">
+            <button onClick={() => setMobileMenu(true)} className="lg:hidden p-2 rounded-lg bg-[#FFFAF4] text-[#4A433C]">
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <div className="text-sm font-bold text-white capitalize">
+              <div className="text-sm font-bold text-[#17151B] capitalize">
                 {navItems.find((n) => n.id === activePage)?.label || 'Dashboard'}
               </div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[11px] text-[#6A6158]">
                 {user.college ? `${user.college.code} — ${user.college.name}` : 'University / Platform Scope'}
               </div>
             </div>
@@ -209,7 +229,7 @@ export function App() {
             <div className="relative">
               <button
                 onClick={() => setNotifOpen(!notifOpen)}
-                className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white relative cursor-pointer"
+                className="p-2 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-[#4A433C] hover:text-[#17151B] relative cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
@@ -219,15 +239,15 @@ export function App() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-3 space-y-2 z-50">
-                  <div className="text-xs font-bold text-white px-1">Notifications</div>
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
+                  <div className="text-xs font-bold text-[#17151B] px-1">Notifications</div>
                   {notifications.length === 0 ? (
-                    <div className="text-xs text-slate-400 p-2">No new alerts.</div>
+                    <div className="text-xs text-[#6A6158] p-2">No new alerts.</div>
                   ) : (
                     notifications.slice(0, 5).map((n) => (
-                      <div key={n.id} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-                        <div className="font-semibold text-white">{n.title}</div>
-                        <div className="text-slate-400 text-[11px] mt-0.5">{n.message}</div>
+                      <div key={n.id} className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-xs">
+                        <div className="font-semibold text-[#17151B]">{n.title}</div>
+                        <div className="text-[#6A6158] text-[11px] mt-0.5">{n.message}</div>
                       </div>
                     ))
                   )}
@@ -237,9 +257,9 @@ export function App() {
 
             <button
               onClick={() => setSettingsOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 hover:border-indigo-500 flex items-center gap-2 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#2D2824] hover:border-[#F05A28] flex items-center gap-2 cursor-pointer"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="w-2 h-2 rounded-full bg-[#1F7A4D]" />
               <span className="hidden sm:inline font-medium">{user.name}</span>
             </button>
           </div>
@@ -248,13 +268,13 @@ export function App() {
         <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
           {/* Login-time GitHub Verification Banner if Student provided link at login */}
           {loginGhAnalysis && (
-            <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-700/60 flex flex-wrap justify-between items-center gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-[#1F7A4D]/10 border border-[#1F7A4D]/40 flex flex-wrap justify-between items-center gap-3 text-xs">
               <div className="space-y-1">
-                <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                <div className="font-bold text-[#1F7A4D] flex items-center gap-1.5">
                   <GitBranch className="w-4 h-4" />
                   Login GitHub Repo Linked & Analyzed: {loginGhAnalysis.fullName}
                 </div>
-                <div className="text-slate-200">
+                <div className="text-[#2D2824]">
                   Contributors: <strong>{loginGhAnalysis.totalMembers}</strong> • Top Committer on{' '}
                   <code>{loginGhAnalysis.defaultBranch}</code>: <strong>@{loginGhAnalysis.topMainBranchCommitter?.username}</strong> (
                   {loginGhAnalysis.topMainBranchCommitter?.mainBranchCommits} commits) • Languages:{' '}
@@ -266,7 +286,7 @@ export function App() {
                   setActivePage('projects');
                   setLoginGhAnalysis(null);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white font-semibold cursor-pointer"
               >
                 Open Full GitHub Analysis
               </button>
