@@ -1,6 +1,6 @@
 # CampusProof IQ — Agentic Placement Intelligence Platform
 
-Multi-tenant, evidence-verified EdTech & Campus Placement Intelligence platform built with **React + TypeScript + Vite + Tailwind CSS**, **Node.js + Express**, **Neon PostgreSQL**, **Groq AI** (separate Resume & Chat keys), **Deepgram Voice AI** (STT/TTS), and **GitHub REST API**.
+Multi-tenant, evidence-verified EdTech & Campus Placement Intelligence platform built with **React + TypeScript + Vite + Tailwind CSS**, **Python (FastAPI + Uvicorn)**, **Neon PostgreSQL**, **Groq AI** (separate Resume & Chat keys), **Deepgram Voice AI** (STT/TTS), and **GitHub REST API**.
 
 ---
 
@@ -8,12 +8,13 @@ Multi-tenant, evidence-verified EdTech & Campus Placement Intelligence platform 
 
 ### 1. Install Dependencies (first time only)
 ```bash
-npm run install:all
+pip install -r server/requirements.txt
+npm run install:client
 ```
 
 ### 2. Configure Environment (`server/.env`)
 Copy `server/.env.example` to `server/.env` and set your keys:
-- `DATABASE_URL` — Neon PostgreSQL connection string (leave blank to use built-in in-memory PostgreSQL `pg-mem`)
+- `DATABASE_URL` — Neon PostgreSQL connection string (leave blank to use built-in SQLite fallback)
 - `GROQ_RESUME_API_KEY` & `GROQ_RESUME_MODEL=openai/gpt-oss-120b`
 - `GROQ_CHAT_API_KEY` & `GROQ_CHAT_MODEL=openai/gpt-oss-20b`
 - `DEEPGRAM_API_KEY` — Deepgram Voice Consultant STT/TTS
@@ -21,16 +22,17 @@ Copy `server/.env.example` to `server/.env` and set your keys:
 
 ### 3. Verify APIs & Seed Neon PostgreSQL
 ```bash
-node server/check-apis.mjs
+python server/check_apis.py
 ```
 
-### 4. Run Both Backend & Frontend (Development Mode)
+### 4. Run Both Backend (Python) & Frontend (Development Mode)
 Open **two terminals** from the project root (`c:\Users\shyam\OneDrive\Desktop\edtech`):
 
-**Terminal 1 — Start Backend API (`http://localhost:5000`):**
+**Terminal 1 — Start Python FastAPI Backend (`http://localhost:5000`):**
 ```bash
-npm run dev:server
+python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000 --reload
 ```
+*(or `npm run dev:server`)*
 
 **Terminal 2 — Start Frontend Dev Server (`http://localhost:5173`):**
 ```bash
@@ -42,10 +44,10 @@ Then open **`http://localhost:5173`** in your browser.
 ---
 
 ### 5. Run Single-Port Production Mode (Optional)
-Build the React frontend and serve everything from Express on `http://localhost:5000`:
+Build the React frontend and serve everything directly from Python FastAPI on `http://localhost:5000`:
 ```bash
 npm run build
-npm start
+python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000
 ```
 
 ---
