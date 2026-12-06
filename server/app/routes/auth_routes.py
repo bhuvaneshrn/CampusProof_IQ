@@ -1,3 +1,6 @@
+import os
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile   # add Request
+from ..security import check_mfa, login_throttle, demo_mode
 import io
 import json
 import re
@@ -14,6 +17,8 @@ from ..auth import PRIVILEGED_ROLES, get_current_user, sign_token
 from ..db import query, query_all, query_one
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
+from functools import partial
+from anyio import from_thread
 
 router = APIRouter()
 
@@ -60,45 +65,63 @@ class ToggleMfaBody(BaseModel):
 
 
 @router.get("/colleges")
-async def get_colleges():
-    colleges = query_all("SELECT id, name, code, city, tier, status FROM colleges ORDER BY id ASC")
-    departments = query_all("SELECT id, college_id, name, code FROM departments ORDER BY id ASC")
-    return {"colleges": colleges, "departments": departments}
+def get_colleges():
+    """Public, rarely-changing list: cached in-process for 30 s and by the browser for 60 s."""
+    import time
+    from fastapi.responses import JSONResponse
+    now = time.monotonic()
+    if _COLLEGES_CACHE["data"] is None or now - _COLLEGES_CACHE["at"] > 30:
+        _COLLEGES_CACHE["data"] = {
+            "colleges": query_all("SELECT id, name, code, city, tier, status FROM colleges ORDER BY id ASC"),
+            "departments": query_all("SELECT id, college_id, name, code FROM departments ORDER BY id ASC"),
+        }
+        _COLLEGES_CACHE["at"] = now
+    return JSONResponse(content=_COLLEGES_CACHE["data"], headers={"Cache-Control": "public, max-age=60"})
 
 
 @router.post("/login")
-async def login(body: LoginBody):
+def login(body: LoginBody, request: Request):
     if not body.email or not body.password:
         raise HTTPException(status_code=400, detail="Email and password are required.")
 
+    key = f"{request.client.host if request.client else 'unknown'}:{body.email.strip().lower()}"
+    login_throttle.check(key)
+
     user = query_one("SELECT * FROM users WHERE LOWER(email) = LOWER($1)", [body.email.strip()])
-    if not user:
+    if not user or not _verify_password(body.password, user["password_hash"]):
+        login_throttle.fail(key)
         raise HTTPException(status_code=401, detail="Invalid email or password.")
     if user.get("status") != "active":
         raise HTTPException(status_code=403, detail="Account is disabled. Contact your administrator.")
 
-    if not _verify_password(body.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-
+    mfa_passed = False
     if user["role"] in PRIVILEGED_ROLES or user.get("mfa_enabled"):
         if not body.mfaCode:
-            return {
+            resp = {
                 "mfaRequired": True,
                 "role": user["role"],
                 "name": user["name"],
-                "demoOtpHint": "123456",
                 "message": "Privileged role requires MFA verification code.",
             }
-        code = str(body.mfaCode).strip()
-        if code != "123456" and len(code) != 6:
-            raise HTTPException(status_code=401, detail="Invalid MFA code. Use 123456 for demo verification.")
-
+            if demo_mode():
+                resp["demoOtpHint"] = os.getenv("DEMO_MFA_CODE")
+            return resp
+        result = check_mfa(user, body.mfaCode)
+        if result == "not_enrolled":
+            raise HTTPException(status_code=403, detail="MFA is not enrolled for this account. Contact your administrator.")
+        if result != "ok":
+            login_throttle.fail(key)
+            log_audit("LOGIN_MFA_FAILED", college_id=user.get("college_id"), actor_id=user["id"],
+                      actor_name=user["name"], actor_role=user["role"], target_type="user", target_id=str(user["id"]))
+            raise HTTPException(status_code=401, detail="Invalid MFA code.")
+        mfa_passed = True
+    login_throttle.reset(key)
     github_analysis = None
     gh_url = (body.githubProjectUrl or "").strip()
     if user["role"] == "student" and gh_url:
         profile = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [user["id"]])
         if profile:
-            github_analysis = await analyze_github_repository(gh_url, profile.get("github_username") or user["name"])
+            github_analysis = from_thread.run(partial(analyze_github_repository, gh_url, profile.get("github_username") or user["name"]))
             query(
                 "UPDATE student_profiles SET github_project_url = $1, github_username = COALESCE(github_username, $2), github_connected = TRUE WHERE id = $3",
                 [gh_url, github_analysis.get("ownerUsername"), profile["id"]],
@@ -135,7 +158,7 @@ async def login(body: LoginBody):
         actor_role=user["role"],
         target_type="user",
         target_id=str(user["id"]),
-        details={"mfaPassed": user["role"] in PRIVILEGED_ROLES, "githubLinked": bool(gh_url)},
+        details={"mfaPassed": mfa_passed, "githubLinked": bool(gh_url)},
     )
 
     return {
@@ -156,7 +179,7 @@ async def login(body: LoginBody):
 
 
 @router.post("/register", status_code=201)
-async def register(
+def register(
     name: str = Form(...),
     email: str = Form(...),
     password: str = Form(...),
@@ -193,7 +216,7 @@ async def register(
     file_resume_text = ""
     file_url = None
     if resume and resume.filename:
-        raw_bytes = await resume.read()
+        raw_bytes = from_thread.run(resume.read)
         safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", resume.filename)
         saved_name = f"{int(time.time() * 1000)}-{safe_name}"
         (UPLOAD_DIR / saved_name).write_bytes(raw_bytes)
@@ -204,7 +227,7 @@ async def register(
 
     gh_analysis = None
     if githubProjectUrl.strip():
-        gh_analysis = await analyze_github_repository(githubProjectUrl.strip(), githubUsername or name)
+        gh_analysis = from_thread.run(partial(analyze_github_repository, githubProjectUrl.strip(), githubUsername or name))
 
     try:
         cgpa_val = float(cgpa)
@@ -306,29 +329,13 @@ async def register(
 
 
 @router.get("/me")
-async def get_me(current_user: dict = Depends(get_current_user)):
-    user = query_one(
-        "SELECT id, name, email, role, college_id, university_id, department, status, mfa_enabled, phone, created_at FROM users WHERE id = $1",
-        [current_user["id"]],
-    )
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    college = query_one("SELECT id, name, code, city, tier FROM colleges WHERE id = $1", [user["college_id"]]) if user.get("college_id") else None
-    notifications = query_all("SELECT * FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT 20", [user["id"]])
-    return {
-        "user": {
-            **user,
-            "collegeId": user.get("college_id"),
-            "universityId": user.get("university_id"),
-            "mfaEnabled": bool(user.get("mfa_enabled")),
-            "college": college,
-        },
-        "notifications": notifications,
-    }
+def get_me(current_user: dict = Depends(get_current_user)):
+    from ..fastpaths import me_data
+    return me_data(current_user["id"])
 
 
 @router.post("/change-password")
-async def change_password(body: ChangePasswordBody, current_user: dict = Depends(get_current_user)):
+def change_password(body: ChangePasswordBody, current_user: dict = Depends(get_current_user)):
     if not body.currentPassword or not body.newPassword or len(body.newPassword) < 6:
         raise HTTPException(status_code=400, detail="Provide current password and a new password (min 6 characters).")
     user = query_one("SELECT * FROM users WHERE id = $1", [current_user["id"]])
@@ -349,12 +356,15 @@ async def change_password(body: ChangePasswordBody, current_user: dict = Depends
 
 
 @router.post("/toggle-mfa")
-async def toggle_mfa(body: ToggleMfaBody, current_user: dict = Depends(get_current_user)):
+def toggle_mfa(body: ToggleMfaBody, current_user: dict = Depends(get_current_user)):
     query("UPDATE users SET mfa_enabled = $1 WHERE id = $2", [bool(body.enabled), current_user["id"]])
     return {"mfaEnabled": bool(body.enabled)}
 
 
 @router.post("/notifications/{notif_id}/read")
-async def mark_notification_read(notif_id: int, current_user: dict = Depends(get_current_user)):
+def mark_notification_read(notif_id: int, current_user: dict = Depends(get_current_user)):
     query("UPDATE notifications SET is_read = TRUE WHERE id = $1 AND user_id = $2", [notif_id, current_user["id"]])
     return {"ok": True}
+
+
+_COLLEGES_CACHE = {"at": 0.0, "data": None}

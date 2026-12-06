@@ -24,6 +24,8 @@ from ..services.ai import (
 )
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
+from functools import partial
+from anyio import from_thread
 
 router = APIRouter()
 
@@ -70,106 +72,13 @@ def _extract_file_text(raw_bytes: bytes, filename: str, content_type: str = "") 
 
 
 @router.get("/dashboard")
-async def student_dashboard(current_user: dict = Depends(require_roles("student"))):
-    user, student, college = _get_student_context(current_user["id"])
-    if not student:
-        raise HTTPException(status_code=404, detail="Student profile not found.")
-
-    skills = query_all("SELECT * FROM skills WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    tasks = query_all("SELECT * FROM learning_tasks WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    drives = query_all(
-        """SELECT d.*, p.min_cgpa, p.max_backlogs, p.allowed_branches_json, p.min_verified_skills, p.version AS policy_version
-           FROM drives d
-           LEFT JOIN eligibility_policies p ON p.id = d.eligibility_policy_id
-           WHERE d.college_id = $1 AND d.status = 'approved'
-           ORDER BY d.drive_date ASC""",
-        [student["college_id"]],
-    )
-    applications = query_all(
-        """SELECT da.*, d.company_name, d.role_title, d.drive_date, d.room, d.package_lpa
-           FROM drive_applications da
-           JOIN drives d ON d.id = da.drive_id
-           WHERE da.student_id = $1 ORDER BY da.id DESC""",
-        [student["id"]],
-    )
-    appeals = query_all("SELECT * FROM appeals WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    mock_attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    mock_drives = query_all("SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
-    mock_regs = query_all("SELECT mock_drive_id FROM mock_registrations WHERE student_id = $1", [student["id"]])
-    reg_set = {r["mock_drive_id"] for r in mock_regs}
-
-    verified_count = sum(1 for s in skills if s.get("state") == "Verified")
-    expired_skills = [s for s in skills if s.get("state") == "Expired"]
-    target_roles = safe_json_parse(student.get("target_roles_json"), ["Backend Developer"])
-    pending_task = next((t for t in tasks if t.get("status") == "pending"), None)
-    next_deadline = (pending_task or {}).get("due_date") or (drives[0].get("drive_date") if drives else None) or "2026-12-18"
-
-    return {
-        "user": {"id": user["id"], "name": user["name"], "email": user["email"], "department": user.get("department")},
-        "college": college,
-        "profile": {
-            **student,
-            "targetRoles": target_roles,
-            "generatedResume": safe_json_parse(student.get("generated_resume_json"), None),
-            "consent": safe_json_parse(student.get("consent_json"), {}),
-        },
-        "summary": {
-            "verifiedSkillsCount": verified_count,
-            "totalSkillsCount": len(skills),
-            "openGapsCount": sum(1 for t in tasks if t.get("status") != "completed"),
-            "pendingAppealsCount": sum(1 for a in appeals if a.get("status") == "open"),
-            "expiringSkillsCount": len(expired_skills),
-            "nextDeadline": next_deadline,
-        },
-        "skills": skills,
-        "tasks": tasks,
-        "evidence": [
-            {
-                **e,
-                "linkedSkills": safe_json_parse(e.get("linked_skills_json"), []),
-                "githubAnalysis": safe_json_parse(e.get("github_analysis_json"), None),
-            }
-            for e in evidence
-        ],
-        "drives": [
-            {
-                **d,
-                "mustHaveSkills": safe_json_parse(d.get("must_have_skills_json"), []),
-                "preferredSkills": safe_json_parse(d.get("preferred_skills_json"), []),
-            }
-            for d in drives
-        ],
-        "recentInterviews": [a for a in applications if a.get("stage") in ("Interviewing", "Shortlisted", "Offered", "Joined")],
-        "applications": [{**a, "ruleResults": safe_json_parse(a.get("rule_results_json"), [])} for a in applications],
-        "appeals": appeals,
-        "mockAttempts": [
-            {
-                **m,
-                "weakTopics": safe_json_parse(m.get("weak_topics_json"), []),
-                "reasonCodes": safe_json_parse(m.get("reason_codes_json"), []),
-            }
-            for m in mock_attempts
-        ],
-        "mockDrivesCount": len(mock_drives),
-        "mockDrives": [
-            {
-                "id": d["id"],
-                "title": d["title"],
-                "target_role": d["target_role"],
-                "roundsCount": d.get("rounds_count") or 3,
-                "roundsConfig": safe_json_parse(d.get("rounds_config_json"), ["Aptitude", "Machine Test", "Interview"]),
-                "scheduledDate": d.get("scheduled_date") or "2026-12-20",
-                "isRegistered": d["id"] in reg_set,
-            }
-            for d in mock_drives
-        ],
-        "roleCatalog": ROLE_REQUIREMENTS,
-    }
+def student_dashboard(current_user: dict = Depends(require_roles("student"))):
+    from ..fastpaths import student_dashboard_data
+    return student_dashboard_data(current_user["id"], ROLE_REQUIREMENTS)
 
 
 @router.put("/profile")
-async def update_profile(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def update_profile(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     cgpa = float(body["cgpa"]) if body.get("cgpa") is not None else None
     backlogs = int(body["backlogs"]) if body.get("backlogs") is not None else None
@@ -210,7 +119,7 @@ async def update_profile(body: Dict[str, Any], current_user: dict = Depends(requ
 
 
 @router.post("/resume/upload")
-async def upload_resume(
+def upload_resume(
     resumeText: str = Form(""),
     resume: Optional[UploadFile] = File(None),
     current_user: dict = Depends(require_roles("student")),
@@ -220,7 +129,7 @@ async def upload_resume(
     file_url = student.get("resume_file_url")
 
     if resume and resume.filename:
-        raw_bytes = await resume.read()
+        raw_bytes = from_thread.run(resume.read)
         safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", resume.filename)
         saved_name = f"{int(time.time() * 1000)}-{safe_name}"
         (UPLOAD_DIR / saved_name).write_bytes(raw_bytes)
@@ -238,19 +147,12 @@ async def upload_resume(
 
 
 @router.post("/resume/generate")
-async def generate_resume(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def generate_resume(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     user, student, college = _get_student_context(current_user["id"])
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
 
-    result = await generate_resume_with_groq(
-        student={**student, "collegeName": (college or {}).get("name")},
-        user=user,
-        skills=skills,
-        evidence=evidence,
-        draft_resume_text=body.get("draftResumeText") or student.get("resume_text"),
-        target_role=body.get("targetRole"),
-    )
+    result = from_thread.run(partial(generate_resume_with_groq, student={**student, "collegeName": (college or {}).get("name")}, user=user, skills=skills, evidence=evidence, draft_resume_text=body.get("draftResumeText") or student.get("resume_text"), target_role=body.get("targetRole")))
 
     query("UPDATE student_profiles SET generated_resume_json = $1 WHERE id = $2", [json.dumps(result["resume"]), student["id"]])
     log_audit(
@@ -267,19 +169,13 @@ async def generate_resume(body: Dict[str, Any], current_user: dict = Depends(req
 
 
 @router.get("/resume/pdf")
-async def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
+def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
     user, student, college = _get_student_context(current_user["id"])
     resume = safe_json_parse(student.get("generated_resume_json"), None)
     if not resume or not resume.get("summary"):
         skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
         evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
-        gen = await generate_resume_with_groq(
-            student={**student, "collegeName": (college or {}).get("name")},
-            user=user,
-            skills=skills,
-            evidence=evidence,
-            draft_resume_text=student.get("resume_text"),
-        )
+        gen = from_thread.run(partial(generate_resume_with_groq, student={**student, "collegeName": (college or {}).get("name")}, user=user, skills=skills, evidence=evidence, draft_resume_text=student.get("resume_text")))
         resume = gen["resume"]
 
     buf = io.BytesIO()
@@ -328,13 +224,13 @@ async def download_resume_pdf(current_user: dict = Depends(require_roles("studen
 
 
 @router.post("/evidence", status_code=201)
-async def submit_evidence(request: Request, current_user: dict = Depends(require_roles("student"))):
+def submit_evidence(request: Request, current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
 
     content_type = (request.headers.get("content-type") or "").lower()
     uploaded_file: Optional[UploadFile] = None
     if "multipart/form-data" in content_type:
-        form = await request.form()
+        form = from_thread.run(request.form)
         ev_type = str(form.get("type") or "")
         title = str(form.get("title") or "")
         source_url = str(form.get("sourceUrl") or "") or None
@@ -345,7 +241,7 @@ async def submit_evidence(request: Request, current_user: dict = Depends(require
         if f_obj is not None and hasattr(f_obj, "filename") and f_obj.filename:
             uploaded_file = f_obj
     else:
-        body = await request.json()
+        body = from_thread.run(request.json)
         ev_type = str(body.get("type") or "")
         title = str(body.get("title") or "")
         source_url = body.get("sourceUrl") or None
@@ -372,7 +268,7 @@ async def submit_evidence(request: Request, current_user: dict = Depends(require
     ai_suggestion = "Submitted by student; awaiting T&P / Mentor verification."
 
     if uploaded_file is not None:
-        raw_bytes = await uploaded_file.read()
+        raw_bytes = from_thread.run(uploaded_file.read)
         safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", uploaded_file.filename)
         saved_name = f"{int(time.time() * 1000)}-{safe_name}"
         (UPLOAD_DIR / saved_name).write_bytes(raw_bytes)
@@ -386,7 +282,7 @@ async def submit_evidence(request: Request, current_user: dict = Depends(require
 
     if ev_type == "github_repo" and source_url:
         try:
-            github_analysis = await analyze_github_repository(source_url, student.get("github_username") or current_user["name"])
+            github_analysis = from_thread.run(partial(analyze_github_repository, source_url, student.get("github_username") or current_user["name"]))
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err))
         if not final_skills and github_analysis.get("mappedSkills"):
@@ -452,7 +348,7 @@ async def submit_evidence(request: Request, current_user: dict = Depends(require
 
 
 @router.post("/skills", status_code=201)
-async def add_skill(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def add_skill(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     name = (body.get("name") or "").strip()
     if not name:
@@ -467,21 +363,29 @@ async def add_skill(body: Dict[str, Any], current_user: dict = Depends(require_r
 
 
 @router.post("/skills/{skill_id}/reverify")
-async def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
-    query(
-        "UPDATE skills SET state = 'Evidence-linked', explanation = 'Re-verification requested by student.' WHERE id = $1 AND student_id = $2",
-        [skill_id, student["id"]],
-    )
-    query(
-        "INSERT INTO mentor_requests (student_id, college_id, request_type, title, status) VALUES ($1,$2,'attestation',$3,'pending')",
-        [student["id"], student["college_id"], f"Skill Re-Verification Request #{skill_id}"],
-    )
+def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("student"))):
+    student = query_one("SELECT id, college_id FROM student_profiles WHERE user_id = $1", [current_user["id"]])
+    skill = query_one("SELECT * FROM skills WHERE id = $1 AND student_id = $2", [skill_id, student["id"]])
+    if not skill:
+        raise HTTPException(status_code=404, detail="Skill not found.")
+    if skill.get("state") not in ("Claimed", "Expired"):
+        raise HTTPException(status_code=409, detail=f"Skill is '{skill.get('state')}'; re-verification applies to Claimed or Expired skills.")
+    name = skill["name"].lower()
+    has_evidence = any(name in [str(s).lower() for s in (safe_json_parse(e.get("linked_skills_json"), []) or [])]
+                       for e in query_all("SELECT linked_skills_json FROM evidence_items WHERE student_id = $1", [student["id"]]))
+    if not has_evidence:
+        raise HTTPException(status_code=400, detail="Attach evidence linked to this skill before requesting re-verification.")
+    query("UPDATE skills SET state = 'Evidence-linked', explanation = 'Re-verification requested by student.' WHERE id = $1 AND student_id = $2",
+          [skill_id, student["id"]])
+    query("INSERT INTO mentor_requests (student_id, college_id, request_type, title, status) VALUES ($1,$2,'attestation',$3,'pending')",
+          [student["id"], student["college_id"], f"Skill Re-Verification Request #{skill_id}"])
+    log_audit("SKILL_REVERIFICATION_REQUESTED", college_id=student["college_id"], actor_id=current_user["id"],
+              actor_name=current_user["name"], actor_role="student", target_type="skill", target_id=str(skill_id))
     return {"message": "Re-verification request queued for Mentor/T&P review."}
 
 
 @router.post("/learning-path/generate")
-async def generate_learning_path(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def generate_learning_path(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     target_role = body.get("targetRole") or "Backend Developer"
     reqs = ROLE_REQUIREMENTS.get(target_role) or ROLE_REQUIREMENTS["Backend Developer"]
@@ -512,7 +416,7 @@ async def generate_learning_path(body: Dict[str, Any], current_user: dict = Depe
 
 
 @router.post("/learning-path/{task_id}/submit")
-async def submit_learning_task(task_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def submit_learning_task(task_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     query(
         "UPDATE learning_tasks SET status = 'submitted', submission_url = $1, submission_note = $2 WHERE id = $3 AND student_id = $4",
@@ -522,39 +426,33 @@ async def submit_learning_task(task_id: int, body: Dict[str, Any], current_user:
 
 
 @router.get("/mock-drives")
-async def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
+def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
+    student = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [current_user["id"]])
     drives = query_all("SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
     regs = query_all("SELECT * FROM mock_registrations WHERE college_id = $1", [student["college_id"]])
     attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
     return {
         "mockDrives": [
-            {
-                **d,
+            public_mock_drive(d, {
                 "roundsCount": d.get("rounds_count") or 3,
                 "roundsConfig": safe_json_parse(d.get("rounds_config_json"), ["Aptitude", "Machine Test", "Interview"]),
                 "scheduledDate": d.get("scheduled_date") or "2026-12-20",
                 "isRegistered": any(r["mock_drive_id"] == d["id"] and r["student_id"] == student["id"] for r in regs),
                 "registeredCount": sum(1 for r in regs if r["mock_drive_id"] == d["id"]),
-                "aptitudeQuestions": safe_json_parse(d.get("aptitude_questions_json"), []),
                 "machineQuestions": safe_json_parse(d.get("machine_questions_json"), []),
                 "interviewQuestions": safe_json_parse(d.get("interview_questions_json"), []),
-            }
+            })
             for d in drives
         ],
         "attempts": [
-            {
-                **a,
-                "weakTopics": safe_json_parse(a.get("weak_topics_json"), []),
-                "reasonCodes": safe_json_parse(a.get("reason_codes_json"), []),
-            }
+            {**a, "weakTopics": safe_json_parse(a.get("weak_topics_json"), []), "reasonCodes": safe_json_parse(a.get("reason_codes_json"), [])}
             for a in attempts
         ],
     }
 
 
 @router.post("/mock-drives/{mock_drive_id}/register")
-async def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(require_roles("student"))):
+def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     mock_drive = query_one("SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2", [mock_drive_id, student["college_id"]])
     if not mock_drive:
@@ -581,9 +479,10 @@ async def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(r
 
 
 @router.post("/mock-drives/{mock_drive_id}/submit", status_code=201)
-async def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
-    mock_drive = query_one("SELECT * FROM mock_drives WHERE id = $1", [mock_drive_id])
+def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    student = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [current_user["id"]])
+    # FIX: a student could previously submit to ANOTHER college's mock drive (lookup was by id only)
+    mock_drive = query_one("SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2", [mock_drive_id, student["college_id"]])
     if not mock_drive:
         raise HTTPException(status_code=404, detail="Mock drive not found.")
 
@@ -611,14 +510,14 @@ async def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_us
 
     apt_score = round((correct / len(apt_questions)) * 30) if apt_questions else 20
     machine_len = len(machine_code.strip())
-    machine_score = 16 if machine_len > 40 else (11 if machine_len > 10 else 6)
+    machine_score = 16 if machine_len > 40 else (11 if machine_len > 10 else 6)      # KNOWN WEAKNESS (unchanged): length-based
     if machine_score < 14:
         if "Coding / SQL Optimization" not in weak_topics:
             weak_topics.append("Coding / SQL Optimization")
         reason_codes.append("MT-01: Solution lacked edge-case handling or full query logic")
 
     valid_inter = sum(1 for a in interview_answers if len(str(a or "").strip()) > 20) if isinstance(interview_answers, list) else 0
-    interview_score = min(20, 8 + valid_inter * 4)
+    interview_score = min(20, 8 + valid_inter * 4)                                      # KNOWN WEAKNESS (unchanged): length-based
     if interview_score < 15:
         if "Technical Articulation" not in weak_topics:
             weak_topics.append("Technical Articulation")
@@ -631,15 +530,8 @@ async def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_us
             reason_codes_json, answers_json, feedback)
            VALUES ($1,$2,$3,$4,$5,30,$6,20,$7,20,'Completed',$8,$9,$10,$11) RETURNING *""",
         [
-            mock_drive["id"],
-            student["id"],
-            student["college_id"],
-            mock_drive["target_role"],
-            apt_score,
-            machine_score,
-            interview_score,
-            json.dumps(weak_topics),
-            json.dumps(reason_codes),
+            mock_drive["id"], student["id"], student["college_id"], mock_drive["target_role"], apt_score, machine_score, interview_score,
+            json.dumps(weak_topics), json.dumps(reason_codes),
             json.dumps({"aptitudeAnswers": apt_answers, "machineCode": machine_code, "interviewAnswers": interview_answers}),
             f"Mock Drive completed: Aptitude {apt_score}/30, Machine {machine_score}/20, Interview {interview_score}/20.",
         ],
@@ -651,7 +543,7 @@ async def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_us
 # RESUME-BASED AI MOCK INTERVIEW TESTS (SCHEDULED BY T&P OFFICER)
 # =====================================================================
 @router.get("/mock-interviews")
-async def list_student_mock_interviews(current_user: dict = Depends(require_roles("student"))):
+def list_student_mock_interviews(current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     tests = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
     subs = query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
@@ -691,7 +583,7 @@ async def list_student_mock_interviews(current_user: dict = Depends(require_role
 
 
 @router.post("/mock-interviews/{test_id}/start")
-async def start_student_mock_interview(
+def start_student_mock_interview(
     test_id: int,
     resumeText: str = Form(""),
     resume: Optional[UploadFile] = File(None),
@@ -710,7 +602,7 @@ async def start_student_mock_interview(
     file_url = student.get("resume_file_url")
 
     if resume and resume.filename:
-        raw_bytes = await resume.read()
+        raw_bytes = from_thread.run(resume.read)
         safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", resume.filename)
         saved_name = f"{int(time.time() * 1000)}-{safe_name}"
         (UPLOAD_DIR / saved_name).write_bytes(raw_bytes)
@@ -726,14 +618,7 @@ async def start_student_mock_interview(
         raise HTTPException(status_code=400, detail="Please upload your resume file or paste your resume text to generate the mock interview.")
 
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
-    gen = await generate_mock_interview_from_resume(
-        student=student,
-        user=user,
-        skills=skills,
-        resume_text=final_resume_text,
-        target_role=test.get("target_role") or "Software Engineer",
-        question_count=int(test.get("question_count") or 5),
-    )
+    gen = from_thread.run(partial(generate_mock_interview_from_resume, student=student, user=user, skills=skills, resume_text=final_resume_text, target_role=test.get("target_role") or "Software Engineer", question_count=int(test.get("question_count") or 5)))
     questions = gen["questions"]
 
     existing_sub = query_one("SELECT id FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
@@ -765,7 +650,7 @@ async def start_student_mock_interview(
 
 
 @router.post("/mock-interviews/{test_id}/submit")
-async def submit_student_mock_interview(test_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def submit_student_mock_interview(test_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     user, student, _ = _get_student_context(current_user["id"])
     test = query_one("SELECT * FROM mock_interview_tests WHERE id = $1 AND college_id = $2", [test_id, student["college_id"]])
     if not test:
@@ -780,14 +665,7 @@ async def submit_student_mock_interview(test_id: int, body: Dict[str, Any], curr
     if not isinstance(answers, list):
         answers = []
 
-    evaluation = await evaluate_mock_interview_answers(
-        student=student,
-        user=user,
-        target_role=test.get("target_role") or "Software Engineer",
-        resume_text=sub.get("resume_text") or student.get("resume_text") or "",
-        questions=questions,
-        answers=[str(a or "") for a in answers],
-    )
+    evaluation = from_thread.run(partial(evaluate_mock_interview_answers, student=student, user=user, target_role=test.get("target_role") or "Software Engineer", resume_text=sub.get("resume_text") or student.get("resume_text") or "", questions=questions, answers=[str(a or "") for a in answers]))
 
     total_score = int(evaluation.get("overallScore") or 0)
     query(
@@ -813,7 +691,7 @@ async def submit_student_mock_interview(test_id: int, body: Dict[str, Any], curr
 
 
 @router.post("/drives/{drive_id}/register")
-async def register_campus_drive(drive_id: int, current_user: dict = Depends(require_roles("student"))):
+def register_campus_drive(drive_id: int, current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     drive = query_one("SELECT * FROM drives WHERE id = $1 AND college_id = $2", [drive_id, student["college_id"]])
     if not drive:
@@ -854,7 +732,7 @@ async def register_campus_drive(drive_id: int, current_user: dict = Depends(requ
 
 
 @router.post("/appeals", status_code=201)
-async def create_appeal(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def create_appeal(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     reason = (body.get("reason") or "").strip()
     if not reason:
@@ -869,26 +747,38 @@ async def create_appeal(body: Dict[str, Any], current_user: dict = Depends(requi
 
 
 @router.delete("/appeals/{appeal_id}")
-async def delete_appeal(appeal_id: int, current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
-    query("DELETE FROM appeals WHERE id = $1 AND student_id = $2", [appeal_id, student["id"]])
+def delete_appeal(appeal_id: int, current_user: dict = Depends(require_roles("student"))):
+    student = query_one("SELECT id, college_id FROM student_profiles WHERE user_id = $1", [current_user["id"]])
+    appeal = query_one("SELECT * FROM appeals WHERE id = $1 AND student_id = $2", [appeal_id, student["id"]])
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    if appeal.get("status") != "open":
+        raise HTTPException(status_code=409, detail=f"Appeal is already {appeal.get('status')} and cannot be withdrawn.")
+    query("UPDATE appeals SET status = 'withdrawn', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [appeal_id])   # keep the record
+    log_audit("APPEAL_WITHDRAWN", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user["name"],
+              actor_role="student", target_type="appeal", target_id=str(appeal_id))
     return {"message": "Appeal withdrawn."}
 
 
 @router.put("/projects/{project_id}/nda")
-async def update_project_nda(project_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
-    nda_val = bool(body["ndaDeclared"]) if body.get("ndaDeclared") is not None else None
-    scan_val = body.get("securityScanStatus") or None
-    query(
-        "UPDATE evidence_items SET nda_declared = COALESCE($1, nda_declared), security_scan_status = COALESCE($2, security_scan_status) WHERE id = $3 AND student_id = $4",
-        [nda_val, scan_val, project_id, student["id"]],
-    )
-    return {"message": "Project NDA & security status updated."}
+def update_project_nda(project_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    student = query_one("SELECT id, college_id FROM student_profiles WHERE user_id = $1", [current_user["id"]])
+    nda = body.get("ndaDeclared")
+    if not isinstance(nda, bool):
+        raise HTTPException(status_code=400, detail="ndaDeclared (true/false) is required.")
+    ev = query_one("SELECT id FROM evidence_items WHERE id = $1 AND student_id = $2", [project_id, student["id"]])
+    if not ev:
+        raise HTTPException(status_code=404, detail="Evidence not found.")
+    # securityScanStatus is NOT accepted from students any more: only the scanner service may write it.
+    query("UPDATE evidence_items SET nda_declared = $1 WHERE id = $2 AND student_id = $3", [nda, project_id, student["id"]])
+    log_audit("EVIDENCE_NDA_DECLARATION_CHANGED", college_id=student["college_id"], actor_id=current_user["id"],
+              actor_name=current_user["name"], actor_role="student", target_type="evidence", target_id=str(project_id),
+              details={"ndaDeclared": nda})
+    return {"message": "NDA declaration updated."}
 
 
 @router.put("/privacy")
-async def update_privacy(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+def update_privacy(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
     current = safe_json_parse(student.get("consent_json"), {}) or {}
     updated = {**current, **body, "updatedAt": datetime.now(timezone.utc).isoformat()}
@@ -911,20 +801,24 @@ async def update_privacy(body: Dict[str, Any], current_user: dict = Depends(requ
 
 
 @router.get("/privacy/export")
-async def export_privacy(current_user: dict = Depends(require_roles("student"))):
-    user, student, _ = _get_student_context(current_user["id"])
+def export_privacy(current_user: dict = Depends(require_roles("student"))):
+    from datetime import datetime, timezone
+    user = query_one("SELECT id, name, email, role, college_id, university_id, department, status, mfa_enabled, phone, created_at "
+                     "FROM users WHERE id = $1", [current_user["id"]])                    # NO password_hash
+    student = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [current_user["id"]])
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
     audit_logs = query_all(
-        "SELECT * FROM audit_logs WHERE college_id = $1 AND (actor_id = $2 OR target_id = $3) ORDER BY id DESC",
-        [student["college_id"], user["id"], str(student["id"])],
-    )
-    return {
-        "exportedAt": datetime.now(timezone.utc).isoformat(),
-        "dpdpCompliance": "India DPDP Act 2023 Data Principal Export",
-        "user": user,
-        "student": student,
-        "skills": skills,
-        "evidence": evidence,
-        "auditLogs": audit_logs,
-    }
+        "SELECT id, action, actor_role, target_type, target_id, details_json, created_at FROM audit_logs "
+        "WHERE college_id = $1 AND ((actor_id = $2 AND actor_role = 'student') OR (target_type = 'student' AND target_id = $3)) "
+        "ORDER BY id DESC", [student["college_id"], user["id"], str(student["id"])])      # no other tables' ids
+    return {"exportedAt": datetime.now(timezone.utc).isoformat(), "dpdpCompliance": "India DPDP Act 2023 Data Principal Export",
+            "user": user, "student": student, "skills": skills, "evidence": evidence, "auditLogs": audit_logs}
+
+
+def public_mock_drive(d: dict, extra: dict) -> dict:
+    item = {**d, **extra}
+    item.pop("aptitude_questions_json", None)                      # raw JSON column contains the answer key
+    item["aptitudeQuestions"] = [{k: v for k, v in q.items() if k != "ans"}
+                                 for q in (safe_json_parse(d.get("aptitude_questions_json"), []) or [])]
+    return item

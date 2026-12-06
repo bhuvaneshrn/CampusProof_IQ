@@ -13,7 +13,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from ..auth import require_roles
+from ..auth import get_tenant_row, require_roles, resolve_college_id
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse
 from ..services.audit import log_audit
 
@@ -130,11 +130,11 @@ def _compute_college_kpis(college_id: int) -> dict:
 
 
 @router.get("/tnp/workspace")
-async def tnp_workspace(
+def tnp_workspace(
     collegeId: Optional[int] = Query(None),
     current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "main_admin")),
 ):
-    college_id = current_user.get("collegeId") or collegeId or 1
+    college_id = resolve_college_id(current_user, collegeId)
     students = query_all(
         "SELECT sp.*, u.name, u.email, u.status AS user_status FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 ORDER BY sp.id ASC",
         [college_id],
@@ -276,7 +276,7 @@ async def tnp_workspace(
 
 
 @router.post("/tnp/evidence/{ev_id}/decide")
-async def decide_evidence(
+def decide_evidence(
     ev_id: int,
     body: Dict[str, Any],
     current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "mentor")),
@@ -326,32 +326,27 @@ async def decide_evidence(
 
 
 @router.post("/tnp/ai-approvals/{approval_id}/decide")
-async def decide_ai_approval(
-    approval_id: int,
-    body: Dict[str, Any],
-    current_user: dict = Depends(require_roles("tnp_officer", "college_admin")),
-):
+def decide_ai_approval(approval_id: int, body: Dict[str, Any],
+                             current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
     decision = body.get("decision") or "approved"
-    reason = body.get("reason") or ""
-    if decision == "overridden" and not reason:
-        raise HTTPException(status_code=400, detail="Override requires a recorded reason.")
-    query("UPDATE ai_approvals SET status = $1, officer_reason = $2, decided_by = $3 WHERE id = $4", [decision, reason or "Confirmed by T&P Officer", current_user["id"], approval_id])
-    log_audit(
-        f"AI_SUGGESTION_{str(decision).upper()}",
-        college_id=current_user.get("collegeId"),
-        actor_id=current_user["id"],
-        actor_name=current_user["name"],
-        actor_role=current_user["role"],
-        target_type="ai_approval",
-        target_id=str(approval_id),
-        details={"reason": reason},
-    )
+    reason = (body.get("reason") or "").strip()
+    if decision not in ("approved", "rejected", "overridden"):
+        raise HTTPException(status_code=400, detail="decision must be approved, rejected or overridden.")
+    if decision in ("rejected", "overridden") and not reason:
+        raise HTTPException(status_code=400, detail=f"A recorded reason is required to {decision[:-2] if decision == 'rejected' else 'override'}.")
+    item = get_tenant_row(current_user, "ai_approvals", approval_id)
+    if item.get("status") != "pending":
+        raise HTTPException(status_code=409, detail=f"Suggestion already {item.get('status')}.")
+    query("UPDATE ai_approvals SET status = $1, officer_reason = $2, decided_by = $3 WHERE id = $4 AND college_id = $5",
+          [decision, reason or "Confirmed by T&P Officer", current_user["id"], approval_id, item["college_id"]])
+    _audit(f"AI_SUGGESTION_{decision.upper()}", current_user, item["college_id"], "ai_approval", approval_id,
+           {"reason": reason, "type": item.get("suggestion_type")})
     return {"message": f"AI suggestion {decision}."}
 
 
 @router.post("/tnp/policies", status_code=201)
-async def create_policy(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def create_policy(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     row = query_one(
         """INSERT INTO eligibility_policies (college_id, name, version, min_cgpa, max_backlogs, allowed_branches_json, min_verified_skills, min_mock_score, created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
@@ -381,8 +376,8 @@ async def create_policy(body: Dict[str, Any], current_user: dict = Depends(requi
 
 
 @router.post("/tnp/drives", status_code=201)
-async def create_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def create_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     room = body.get("room") or "Auditorium A"
     drive_date = body.get("driveDate")
     conflict = query_one("SELECT company_name, role_title FROM drives WHERE college_id = $1 AND drive_date = $2 AND room = $3", [college_id, drive_date, room])
@@ -409,32 +404,37 @@ async def create_drive(body: Dict[str, Any], current_user: dict = Depends(requir
 
 
 @router.post("/tnp/drives/{drive_id}/approve")
-async def approve_drive(drive_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    query("UPDATE drives SET status = 'approved' WHERE id = $1", [drive_id])
+def approve_drive(drive_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    drive = get_tenant_row(current_user, "drives", drive_id)
+    if drive.get("status") != "pending_tnp":
+        raise HTTPException(status_code=409, detail=f"Drive is '{drive.get('status')}'; only pending_tnp drives can be approved.")
+    query("UPDATE drives SET status = 'approved' WHERE id = $1 AND college_id = $2", [drive_id, drive["college_id"]])
+    _audit("DRIVE_APPROVED", current_user, drive["college_id"], "drive", drive_id,
+           {"company": drive.get("company_name"), "role": drive.get("role_title")})
     return {"message": "Drive requirement approved and visible to eligible students."}
 
 
 @router.post("/tnp/appeals/{appeal_id}/decide")
-async def decide_appeal(appeal_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+def decide_appeal(appeal_id: int, body: Dict[str, Any],
+                        current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
     status = body.get("status") or "accepted"
-    reason = body.get("officerReason") or ""
-    query("UPDATE appeals SET status = $1, officer_reason = $2, reviewed_by = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4", [status, reason, current_user["id"], appeal_id])
-    log_audit(
-        f"APPEAL_{str(status).upper()}",
-        college_id=current_user.get("collegeId"),
-        actor_id=current_user["id"],
-        actor_name=current_user["name"],
-        actor_role=current_user["role"],
-        target_type="appeal",
-        target_id=str(appeal_id),
-        details={"officerReason": reason},
-    )
+    reason = (body.get("officerReason") or "").strip()
+    if status not in ("accepted", "rejected"):
+        raise HTTPException(status_code=400, detail="status must be accepted or rejected.")
+    if not reason:
+        raise HTTPException(status_code=400, detail="An officer reason is required to decide an appeal.")
+    appeal = get_tenant_row(current_user, "appeals", appeal_id)
+    if appeal.get("status") != "open":
+        raise HTTPException(status_code=409, detail=f"Appeal is already {appeal.get('status')}.")
+    query("UPDATE appeals SET status = $1, officer_reason = $2, reviewed_by = $3, updated_at = CURRENT_TIMESTAMP "
+          "WHERE id = $4 AND college_id = $5", [status, reason, current_user["id"], appeal_id, appeal["college_id"]])
+    _audit(f"APPEAL_{status.upper()}", current_user, appeal["college_id"], "appeal", appeal_id, {"officerReason": reason})
     return {"message": f"Appeal {status}."}
 
 
 @router.post("/tnp/bulk-mail", status_code=201)
-async def create_bulk_mail(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def create_bulk_mail(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     return query_one(
         """INSERT INTO bulk_mails (college_id, sender_id, template_name, subject, body, segment, recipient_count, status, sandbox_mode)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'sent',TRUE) RETURNING *""",
@@ -443,15 +443,23 @@ async def create_bulk_mail(body: Dict[str, Any], current_user: dict = Depends(re
 
 
 @router.post("/tnp/recruiters/{recruiter_id}/status")
-async def update_recruiter_status(recruiter_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+def update_recruiter_status(recruiter_id: int, body: Dict[str, Any],
+                                  current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
     status = body.get("status") or "active"
+    if status not in ("active", "disabled"):
+        raise HTTPException(status_code=400, detail="status must be active or disabled.")
+    college_id = resolve_college_id(current_user)
+    target = query_one("SELECT id, role, college_id FROM users WHERE id = $1", [recruiter_id])
+    if not target or target.get("role") != "recruiter" or target.get("college_id") != college_id:
+        raise HTTPException(status_code=404, detail="Recruiter not found.")
     query("UPDATE users SET status = $1 WHERE id = $2", [status, recruiter_id])
+    _audit("RECRUITER_STATUS_CHANGED", current_user, college_id, "user", recruiter_id, {"status": status})
     return {"message": f"Recruiter status updated to {status}."}
 
 
 @router.post("/tnp/mock-interviews", status_code=201)
-async def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     title = (body.get("title") or "").strip()
     if not title:
         raise HTTPException(status_code=400, detail="Mock interview test title is required.")
@@ -502,7 +510,7 @@ async def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Dep
 
 
 @router.delete("/tnp/mock-interviews/{test_id}")
-async def delete_mock_interview(test_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+def delete_mock_interview(test_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
     mt = query_one("SELECT * FROM mock_interview_tests WHERE id = $1", [test_id])
     if not mt:
         raise HTTPException(status_code=404, detail="Mock interview test not found.")
@@ -513,11 +521,11 @@ async def delete_mock_interview(test_id: int, current_user: dict = Depends(requi
 
 
 @router.get("/reports/naac-pdf")
-async def naac_pdf(
+def naac_pdf(
     collegeId: Optional[int] = Query(None),
     current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "university_admin", "main_admin")),
 ):
-    target_college_id = collegeId or current_user.get("collegeId") or 1
+    target_college_id = resolve_college_id(current_user, collegeId)
     data = _compute_college_kpis(target_college_id)
     college = data["college"] or {}
     k = data["kpis"]
@@ -556,8 +564,8 @@ async def naac_pdf(
 
 
 @router.get("/dept/workspace")
-async def dept_workspace(current_user: dict = Depends(require_roles("dept_coordinator", "tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def dept_workspace(current_user: dict = Depends(require_roles("dept_coordinator", "tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     dept = current_user.get("department") or "CSE"
     students = query_all(
         "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND ($2 = 'T&P Cell' OR sp.branch = $2) ORDER BY sp.id ASC",
@@ -589,11 +597,11 @@ async def dept_workspace(current_user: dict = Depends(require_roles("dept_coordi
 
 
 @router.get("/college-admin/workspace")
-async def college_admin_workspace(
+def college_admin_workspace(
     collegeId: Optional[int] = Query(None),
     current_user: dict = Depends(require_roles("college_admin", "main_admin")),
 ):
-    college_id = collegeId or current_user.get("collegeId") or 1
+    college_id = resolve_college_id(current_user, collegeId)
     kpi_data = _compute_college_kpis(college_id)
     users = query_all("SELECT id, name, email, role, department, status, mfa_enabled, created_at FROM users WHERE college_id = $1 ORDER BY id DESC", [college_id])
     departments = query_all("SELECT * FROM departments WHERE college_id = $1 ORDER BY id ASC", [college_id])
@@ -637,8 +645,8 @@ async def college_admin_workspace(
 
 
 @router.post("/college-admin/mock-drives", status_code=201)
-async def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
-    college_id = int(body["collegeId"]) if body.get("collegeId") else (current_user.get("collegeId") or 1)
+def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
+    college_id = resolve_college_id(current_user, body.get("collegeId"))
     title = (body.get("title") or "").strip()
     if not title:
         raise HTTPException(status_code=400, detail="Mock drive title is required.")
@@ -698,7 +706,7 @@ async def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(r
 
 
 @router.delete("/college-admin/mock-drives/{mock_id}")
-async def delete_mock_drive(mock_id: int, current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
+def delete_mock_drive(mock_id: int, current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
     md = query_one("SELECT * FROM mock_drives WHERE id = $1", [mock_id])
     if not md:
         raise HTTPException(status_code=404, detail="Mock drive not found.")
@@ -709,7 +717,7 @@ async def delete_mock_drive(mock_id: int, current_user: dict = Depends(require_r
 
 
 @router.post("/admin/users", status_code=201)
-async def create_admin_user(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "university_admin", "main_admin"))):
+def create_admin_user(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "university_admin", "main_admin"))):
     name = (body.get("name") or "").strip()
     email = (body.get("email") or "").strip().lower()
     password = body.get("password") or ""
@@ -756,7 +764,7 @@ async def create_admin_user(body: Dict[str, Any], current_user: dict = Depends(r
 
 
 @router.delete("/admin/users/{target_id}")
-async def delete_admin_user(target_id: int, current_user: dict = Depends(require_roles("college_admin", "university_admin", "main_admin"))):
+def delete_admin_user(target_id: int, current_user: dict = Depends(require_roles("college_admin", "university_admin", "main_admin"))):
     if target_id == int(current_user["id"]):
         raise HTTPException(status_code=400, detail="You cannot delete your own active admin account.")
     target = query_one("SELECT * FROM users WHERE id = $1", [target_id])
@@ -784,13 +792,13 @@ async def delete_admin_user(target_id: int, current_user: dict = Depends(require
 
 
 @router.post("/college-admin/departments", status_code=201)
-async def create_department(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def create_department(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    college_id = resolve_college_id(current_user)
     return query_one("INSERT INTO departments (college_id, name, code, hod_name) VALUES ($1,$2,$3,$4) RETURNING *", [college_id, body.get("name"), body.get("code"), body.get("hodName")])
 
 
 @router.get("/university/workspace")
-async def university_workspace(current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
+def university_workspace(current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
     university = query_one("SELECT * FROM universities ORDER BY id ASC LIMIT 1")
     colleges = query_all("SELECT * FROM colleges ORDER BY id ASC")
     summaries = [_compute_college_kpis(c["id"]) for c in colleges]
@@ -817,15 +825,15 @@ async def university_workspace(current_user: dict = Depends(require_roles("unive
 
 
 @router.put("/university/policies")
-async def update_university_policies(body: Dict[str, Any], current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
+def update_university_policies(body: Dict[str, Any], current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
     query("UPDATE universities SET policies_json = $1 WHERE id = 1", [json.dumps(body)])
     log_audit("UNIVERSITY_POLICIES_PUBLISHED", university_id=1, actor_id=current_user["id"], actor_name=current_user["name"], actor_role=current_user["role"], target_type="university", target_id="1", details=body)
     return {"message": "University standards published to all affiliated colleges."}
 
 
 @router.get("/mentor/workspace")
-async def mentor_workspace(current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def mentor_workspace(current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     requests = query_all(
         "SELECT mr.*, u.name AS student_name, sp.branch, sp.cgpa, sp.github_project_url FROM mentor_requests mr JOIN student_profiles sp ON sp.id = mr.student_id JOIN users u ON u.id = sp.user_id WHERE mr.college_id = $1 ORDER BY mr.id DESC",
         [college_id],
@@ -839,22 +847,33 @@ async def mentor_workspace(current_user: dict = Depends(require_roles("mentor", 
 
 
 @router.post("/mentor/requests/{req_id}/evaluate")
-async def evaluate_mentor_request(req_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
-    status = body.get("status") or "completed"
-    score = int(body["score"]) if body.get("score") is not None else None
-    notes = body.get("rubricNotes") or ""
+def evaluate_mentor_request(req_id: int, body: Dict[str, Any],
+                                  current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
+    req = get_tenant_row(current_user, "mentor_requests", req_id)
+    status = body.get("status")            # NOT defaulted: scheduling a viva must not mark the request completed
+    if status is not None and status not in ("pending", "scheduled", "completed", "rejected"):
+        raise HTTPException(status_code=400, detail="Invalid status.")
+    score = None
+    if body.get("score") is not None:
+        try:
+            score = int(body["score"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="score must be a whole number.")
+        if not 0 <= score <= 100:
+            raise HTTPException(status_code=400, detail="score must be between 0 and 100.")
+    notes = body.get("rubricNotes") if body.get("rubricNotes") else None     # blank must not wipe existing notes
     sched = body.get("scheduledAt") or None
-    query(
-        "UPDATE mentor_requests SET status = COALESCE($1, status), score = COALESCE($2, score), rubric_notes = COALESCE($3, rubric_notes), scheduled_at = COALESCE($4, scheduled_at) WHERE id = $5",
-        [status, score, notes, sched, req_id],
-    )
-    log_audit("MENTOR_EVALUATION_SUBMITTED", college_id=current_user.get("collegeId"), actor_id=current_user["id"], actor_name=current_user["name"], actor_role=current_user["role"], target_type="mentor_request", target_id=str(req_id), details={"status": status, "score": score, "rubricNotes": notes})
+    query("UPDATE mentor_requests SET status = COALESCE($1, status), score = COALESCE($2, score), "
+          "rubric_notes = COALESCE($3, rubric_notes), scheduled_at = COALESCE($4, scheduled_at) WHERE id = $5 AND college_id = $6",
+          [status, score, notes, sched, req_id, req["college_id"]])
+    _audit("MENTOR_EVALUATION_SUBMITTED", current_user, req["college_id"], "mentor_request", req_id,
+           {"status": status, "score": score, "rubricNotes": notes})
     return {"message": "Evaluation saved."}
 
 
 @router.get("/recruiter/workspace")
-async def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", "tnp_officer", "college_admin"))):
-    college_id = current_user.get("collegeId") or 1
+def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", "tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
     drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY id DESC", [college_id])
     students = query_all(
         "SELECT sp.id, sp.college_id, sp.branch, sp.batch_year, sp.cgpa, sp.backlogs, sp.github_username, sp.github_project_url, sp.placement_status, sp.consent_json, sp.target_roles_json, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
@@ -898,8 +917,8 @@ async def recruiter_workspace(current_user: dict = Depends(require_roles("recrui
 
 
 @router.post("/recruiter/requirements", status_code=201)
-async def create_recruiter_req(body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter"))):
-    college_id = current_user.get("collegeId") or 1
+def create_recruiter_req(body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter"))):
+    college_id = resolve_college_id(current_user)
     row = query_one(
         """INSERT INTO drives (college_id, recruiter_id, company_name, role_title, drive_date, package_lpa, location, status, must_have_skills_json, preferred_skills_json)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_tnp',$8,$9) RETURNING *""",
@@ -919,30 +938,65 @@ async def create_recruiter_req(body: Dict[str, Any], current_user: dict = Depend
 
 
 @router.post("/recruiter/shortlist", status_code=201)
-async def add_shortlist(body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter"))):
-    college_id = current_user.get("collegeId") or 1
-    drive_id = int(body["driveId"]) if body.get("driveId") else None
-    return query_one(
-        "INSERT INTO recruiter_shortlists (recruiter_id, student_id, college_id, drive_id, match_reasons_json, status, notes) VALUES ($1,$2,$3,$4,$5,'shortlisted',$6) RETURNING *",
-        [current_user["id"], int(body["studentId"]), college_id, drive_id, json.dumps(body.get("matchReasons") or []), body.get("notes") or ""],
-    )
+def add_shortlist(body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter"))):
+    college_id = resolve_college_id(current_user)
+    if body.get("studentId") is None:
+        raise HTTPException(status_code=400, detail="studentId is required.")
+    student = get_tenant_row(current_user, "student_profiles", body["studentId"])      # same college or 404
+    consent = safe_json_parse(student.get("consent_json"), {}) or {}
+    if consent.get("recruiterVisible") is not True:
+        raise HTTPException(status_code=403, detail="This student has not consented to recruiter visibility.")
+    drive_id = None
+    if body.get("driveId"):
+        drive = get_tenant_row(current_user, "drives", body["driveId"])
+        if drive.get("recruiter_id") != current_user["id"]:
+            raise HTTPException(status_code=404, detail="Not found.")
+        drive_id = drive["id"]
+    dup = query_one("SELECT * FROM recruiter_shortlists WHERE recruiter_id = $1 AND student_id = $2 AND COALESCE(drive_id, 0) = COALESCE($3, 0)",
+                    [current_user["id"], student["id"], drive_id])
+    if dup:
+        return dup
+    import json as _json
+    row = query_one("INSERT INTO recruiter_shortlists (recruiter_id, student_id, college_id, drive_id, match_reasons_json, status, notes) "
+                    "VALUES ($1,$2,$3,$4,$5,'shortlisted',$6) RETURNING *",
+                    [current_user["id"], student["id"], college_id, drive_id, _json.dumps(body.get("matchReasons") or []), body.get("notes") or ""])
+    _audit("RECRUITER_SHORTLISTED", current_user, college_id, "student", student["id"], {"driveId": drive_id})
+    return row
 
 
 @router.post("/recruiter/interviews/{app_id}/feedback")
-async def record_interview_feedback(app_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter", "tnp_officer"))):
-    pkg = float(body["offerPackageLpa"]) if body.get("offerPackageLpa") else None
-    query(
-        """UPDATE drive_applications
-           SET stage = COALESCE($1, stage), interview_feedback = COALESCE($2, interview_feedback),
-               offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status)
-           WHERE id = $5""",
-        [body.get("stage") or None, body.get("feedback") or None, pkg, body.get("offerStatus") or None, app_id],
-    )
+def record_interview_feedback(app_id: int, body: Dict[str, Any],
+                                    current_user: dict = Depends(require_roles("recruiter", "tnp_officer"))):
+    app = get_tenant_row(current_user, "drive_applications", app_id)
+    if current_user["role"] == "recruiter":
+        drive = query_one("SELECT recruiter_id FROM drives WHERE id = $1", [app["drive_id"]])
+        if not drive or drive.get("recruiter_id") != current_user["id"]:
+            raise HTTPException(status_code=404, detail="Not found.")
+    stage = body.get("stage") or None
+    if stage is not None and stage not in STAGES:          # if your UI sends other stage names, add them here
+        raise HTTPException(status_code=400, detail=f"stage must be one of: {', '.join(STAGES)}.")
+    offer_status = body.get("offerStatus") or None
+    if offer_status is not None and len(str(offer_status)) > 30:
+        raise HTTPException(status_code=400, detail="Invalid offerStatus.")
+    pkg = None
+    if body.get("offerPackageLpa"):
+        try:
+            pkg = float(body["offerPackageLpa"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="offerPackageLpa must be a number.")
+        if not 0 <= pkg <= 500:
+            raise HTTPException(status_code=400, detail="offerPackageLpa out of range.")
+    query("""UPDATE drive_applications SET stage = COALESCE($1, stage), interview_feedback = COALESCE($2, interview_feedback),
+             offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status)
+             WHERE id = $5 AND college_id = $6""",
+          [stage, body.get("feedback") or None, pkg, offer_status, app_id, app["college_id"]])
+    _audit("INTERVIEW_OUTCOME_RECORDED", current_user, app["college_id"], "drive_application", app_id,
+           {"stage": stage, "offerStatus": offer_status, "offerPackageLpa": pkg})
     return {"message": "Interview feedback / offer outcome recorded."}
 
 
 @router.get("/main-admin/workspace")
-async def main_admin_workspace(current_user: dict = Depends(require_roles("main_admin"))):
+def main_admin_workspace(current_user: dict = Depends(require_roles("main_admin"))):
     colleges = query_all("SELECT * FROM colleges ORDER BY id ASC")
     college_kpis = [_compute_college_kpis(c["id"]) for c in colleges]
     users = query_all("SELECT u.id, u.name, u.email, u.role, u.college_id, u.department, u.status, u.mfa_enabled, u.created_at, c.code AS college_code FROM users u LEFT JOIN colleges c ON c.id = u.college_id ORDER BY u.id DESC")
@@ -974,7 +1028,7 @@ async def main_admin_workspace(current_user: dict = Depends(require_roles("main_
 
 
 @router.post("/main-admin/colleges", status_code=201)
-async def create_college(body: Dict[str, Any], current_user: dict = Depends(require_roles("main_admin", "university_admin"))):
+def create_college(body: Dict[str, Any], current_user: dict = Depends(require_roles("main_admin", "university_admin"))):
     name = (body.get("name") or "").strip()
     code = (body.get("code") or "").strip().upper()
     if not name or not code:
@@ -985,3 +1039,11 @@ async def create_college(body: Dict[str, Any], current_user: dict = Depends(requ
     )
     query("INSERT INTO departments (college_id, name, code, hod_name) VALUES ($1,$2,$3,$4)", [col["id"], "Computer Science & Engineering", "CSE", "TBD"])
     return col
+
+
+def _audit(action, user, college_id, target_type, target_id, details=None):
+    log_audit(action, college_id=college_id, actor_id=user["id"], actor_name=user["name"], actor_role=user["role"],
+              target_type=target_type, target_id=str(target_id), details=details or {})
+
+
+STAGES = ("Registered", "Shortlisted", "Interviewing", "Offered", "Joined", "Rejected", "Withdrawn")
