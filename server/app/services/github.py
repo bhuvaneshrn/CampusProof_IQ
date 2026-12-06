@@ -1,3 +1,18 @@
+"""GitHub analysis (drop-in replacement for server/app/services/github.py).
+
+Fixes vs. previous version
+  * NO fabricated fallback. Previously any API failure (rate limit, private repo, typo) returned invented stars,
+    "Teammate A/B", 28 commits for the student and auto-mapped TypeScript/Python/SQL skills.
+  * The submitting student is never defaulted to the repo owner, and is only credited with a contribution
+    share if their declared username is actually in the contributor list.
+  * Skills are only auto-mapped (`mappedSkills`) when contribution is verified; otherwise they are
+    returned as `suggestedSkills` for a human to review.
+  * Strict owner/repo validation (no query/path smuggling into the api.github.com URL).
+  * `identityProof` is always "self-declared": a username string is NOT proof of account ownership.
+    Real proof needs GitHub OAuth or a challenge (gist/file) - see PATCH_NOTES.
+Return shape is unchanged; new keys: analysisFailed, contributionVerified, identityProof, suggestedSkills, unverifiedReason.
+Callers MUST check `analysisFailed` / `contributionVerified` before creating evidence or skills.
+"""
 import asyncio
 import os
 import re
@@ -7,25 +22,25 @@ from urllib.parse import quote
 
 import httpx
 
+_OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"
+_REPO = r"[A-Za-z0-9._-]{1,100}"
+_URL_RE = re.compile(rf"^https?://(?:www\.)?github\.com/({_OWNER})/({_REPO})(?:[/?#].*)?$", re.I)
+_SHORT_RE = re.compile(rf"^({_OWNER})/({_REPO})$")
+
 
 def parse_github_repo_url(raw: str) -> Optional[dict]:
     if not raw or not isinstance(raw, str):
         return None
-    cleaned = re.sub(r"\.git$", "", raw.strip(), flags=re.I).rstrip("/")
-    m = re.search(r"github\.com/([^/]+)/([^/?#]+)", cleaned, flags=re.I)
-    if m:
-        return {"owner": m.group(1), "repo": m.group(2)}
-    m2 = re.match(r"^([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+)$", cleaned)
-    if m2:
-        return {"owner": m2.group(1), "repo": m2.group(2)}
-    return None
+    cleaned = raw.strip()
+    cleaned = re.sub(r"\.git$", "", cleaned.rstrip("/"), flags=re.I)
+    m = _URL_RE.match(cleaned) or _SHORT_RE.match(cleaned)
+    if not m or m.group(2) in (".", ".."):
+        return None
+    return {"owner": m.group(1), "repo": re.sub(r"\.git$", "", m.group(2), flags=re.I)}
 
 
 async def _gh_fetch(client: httpx.AsyncClient, url: str):
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "CampusProof-IQ-Platform",
-    }
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "CampusProof-IQ-Platform"}
     token = (os.getenv("GITHUB_TOKEN") or "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -35,17 +50,32 @@ async def _gh_fetch(client: httpx.AsyncClient, url: str):
     return resp.json()
 
 
+def _failed(owner: str, repo: str, student: str, reason: str) -> dict:
+    return {
+        "live": False, "analysisFailed": True, "verified": False, "contributionVerified": False,
+        "identityProof": "self-declared", "unverifiedReason": reason, "fallbackReason": reason,
+        "repoUrl": f"https://github.com/{owner}/{repo}", "fullName": f"{owner}/{repo}", "ownerUsername": owner,
+        "studentUsername": student, "defaultBranch": None,
+        "description": "Repository could not be analysed. No evidence or skills were derived from it.",
+        "stars": None, "forks": None, "openIssues": None, "totalMembers": None, "languages": [],
+        "studentLanguagesUsed": [], "nameWiseCommits": [], "topMainBranchCommitter": None,
+        "studentContributionPercent": None, "mappedSkills": [], "suggestedSkills": [], "complexityRating": None,
+        "overview": f"Analysis unavailable ({reason}). Retry later or ask a mentor to attest this project manually.",
+        "analyzedAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 async def analyze_github_repository(repo_input: str, student_github_username: str = "") -> dict:
     parsed = parse_github_repo_url(repo_input)
     if not parsed:
         raise ValueError("Invalid GitHub repository link. Please provide https://github.com/owner/repo or owner/repo.")
-
-    owner = parsed["owner"]
-    repo = parsed["repo"]
+    owner, repo = parsed["owner"], parsed["repo"]
+    gh_user = (student_github_username or "").strip()
 
     try:
         async with httpx.AsyncClient() as client:
-            repo_data = await _gh_fetch(client, f"https://api.github.com/repos/{owner}/{repo}")
+            base = f"https://api.github.com/repos/{quote(owner)}/{quote(repo)}"
+            repo_data = await _gh_fetch(client, base)
             default_branch = repo_data.get("default_branch") or "main"
 
             async def safe_fetch(url: str, default):
@@ -55,175 +85,74 @@ async def analyze_github_repository(repo_input: str, student_github_username: st
                     return default
 
             contributors_raw, languages_raw, main_commits_raw = await asyncio.gather(
-                safe_fetch(f"https://api.github.com/repos/{owner}/{repo}/contributors?per_page=100", []),
-                safe_fetch(f"https://api.github.com/repos/{owner}/{repo}/languages", {}),
-                safe_fetch(
-                    f"https://api.github.com/repos/{owner}/{repo}/commits?sha={quote(default_branch)}&per_page=100",
-                    [],
-                ),
+                safe_fetch(f"{base}/contributors?per_page=100", []),
+                safe_fetch(f"{base}/languages", {}),
+                safe_fetch(f"{base}/commits?sha={quote(default_branch)}&per_page=100", []),
             )
-
-        contributors = contributors_raw if isinstance(contributors_raw, list) else []
-        total_members = len(contributors) or 1
-
-        lang_entries = list((languages_raw or {}).items())
-        total_bytes = sum(int(b or 0) for _, b in lang_entries) or 1
-        languages = [
-            {
-                "name": name,
-                "bytes": int(b),
-                "percentage": round((int(b) / total_bytes) * 100, 1),
-            }
-            for name, b in lang_entries
-        ]
-
-        main_commit_map = {}
-        if isinstance(main_commits_raw, list):
-            for c in main_commits_raw:
-                author_obj = c.get("author") or {}
-                commit_author = (c.get("commit") or {}).get("author") or {}
-                login = author_obj.get("login") or commit_author.get("name") or owner
-                author_name = commit_author.get("name") or login
-                key = login.lower()
-                prev = main_commit_map.get(key) or {
-                    "name": author_name,
-                    "username": login,
-                    "avatarUrl": author_obj.get("avatar_url") or "",
-                    "mainBranchCommits": 0,
-                }
-                prev["mainBranchCommits"] += 1
-                main_commit_map[key] = prev
-
-        name_wise_commits = []
-        for c in contributors:
-            login = c.get("login") or ""
-            key = login.lower()
-            main_info = main_commit_map.get(key)
-            name_wise_commits.append(
-                {
-                    "name": (main_info or {}).get("name") or login,
-                    "username": login,
-                    "avatarUrl": c.get("avatar_url") or "",
-                    "totalCommits": c.get("contributions") or 0,
-                    "mainBranchCommits": main_info["mainBranchCommits"] if main_info else (c.get("contributions") or 0),
-                }
-            )
-
-        seen_keys = {x["username"].lower() for x in name_wise_commits}
-        for key, info in main_commit_map.items():
-            if key not in seen_keys:
-                name_wise_commits.append(
-                    {
-                        "name": info["name"],
-                        "username": info["username"],
-                        "avatarUrl": info["avatarUrl"],
-                        "totalCommits": info["mainBranchCommits"],
-                        "mainBranchCommits": info["mainBranchCommits"],
-                    }
-                )
-
-        name_wise_commits.sort(key=lambda a: (a["mainBranchCommits"], a["totalCommits"]), reverse=True)
-
-        top_committer = name_wise_commits[0] if name_wise_commits else {
-            "name": owner,
-            "username": owner,
-            "mainBranchCommits": 1,
-            "totalCommits": 1,
-        }
-
-        total_commits_sampled = sum(c["totalCommits"] for c in name_wise_commits)
-        target_user = (student_github_username or owner).lower()
-        student_entry = next(
-            (
-                c
-                for c in name_wise_commits
-                if c["username"].lower() == target_user or c["name"].lower() == target_user
-            ),
-            None,
-        )
-        if student_entry and total_commits_sampled:
-            student_share = round((student_entry["totalCommits"] / total_commits_sampled) * 100)
-        else:
-            student_share = 100 if total_members == 1 else round(100 / total_members)
-
-        mapped_skills = [l["name"] for l in languages[:6]]
-        for t in (repo_data.get("topics") or [])[:4]:
-            if t not in mapped_skills:
-                mapped_skills.append(t)
-
-        primary_lang = languages[0]["name"] if languages else "software"
-        desc = repo_data.get("description") or ""
-        desc_part = f': "{desc}".' if desc else "."
-        stack_str = ", ".join(f"{l['name']} ({l['percentage']}%)" for l in languages) or "General Code"
-        overview = (
-            f"{repo_data.get('full_name')} is a {primary_lang} project{desc_part} "
-            f"Maintained on branch '{default_branch}' with {total_members} contributor(s) and {total_commits_sampled} total recorded commits. "
-            f"Top contributor on '{default_branch}' is {top_committer['name']} (@{top_committer['username']}) with {top_committer['mainBranchCommits']} commits. "
-            f"Primary stack: {stack_str}."
-        )
-
-        complexity = "High" if total_commits_sampled > 40 else ("Moderate-High" if total_commits_sampled > 12 else "Standard")
-
-        return {
-            "live": True,
-            "repoUrl": repo_data.get("html_url"),
-            "fullName": repo_data.get("full_name"),
-            "ownerUsername": (repo_data.get("owner") or {}).get("login") or owner,
-            "studentUsername": student_github_username or owner,
-            "defaultBranch": default_branch,
-            "description": desc or "Verified technical project repository.",
-            "stars": repo_data.get("stargazers_count") or 0,
-            "forks": repo_data.get("forks_count") or 0,
-            "openIssues": repo_data.get("open_issues_count") or 0,
-            "totalMembers": total_members,
-            "languages": languages,
-            "studentLanguagesUsed": [l["name"] for l in languages],
-            "nameWiseCommits": name_wise_commits,
-            "topMainBranchCommitter": top_committer,
-            "studentContributionPercent": student_share,
-            "mappedSkills": mapped_skills,
-            "complexityRating": complexity,
-            "overview": overview,
-            "analyzedAt": datetime.now(timezone.utc).isoformat(),
-        }
     except Exception as err:
-        stu_name = student_github_username or owner
-        return {
-            "live": False,
-            "fallbackReason": str(err),
-            "repoUrl": f"https://github.com/{owner}/{repo}",
-            "fullName": f"{owner}/{repo}",
-            "ownerUsername": owner,
-            "studentUsername": stu_name,
-            "defaultBranch": "main",
-            "description": f"Repository snapshot for {owner}/{repo} (GitHub API fallback: {err})",
-            "stars": 14,
-            "forks": 3,
-            "openIssues": 1,
-            "totalMembers": 3,
-            "languages": [
-                {"name": "TypeScript", "bytes": 48200, "percentage": 52.4},
-                {"name": "Python", "bytes": 28400, "percentage": 30.9},
-                {"name": "SQL", "bytes": 15300, "percentage": 16.7},
-            ],
-            "studentLanguagesUsed": ["TypeScript", "Python", "SQL"],
-            "nameWiseCommits": [
-                {"name": stu_name, "username": stu_name, "totalCommits": 34, "mainBranchCommits": 28},
-                {"name": "Teammate A", "username": "dev-partner-1", "totalCommits": 18, "mainBranchCommits": 14},
-                {"name": "Teammate B", "username": "dev-partner-2", "totalCommits": 9, "mainBranchCommits": 6},
-            ],
-            "topMainBranchCommitter": {
-                "name": stu_name,
-                "username": stu_name,
-                "totalCommits": 34,
-                "mainBranchCommits": 28,
-            },
-            "studentContributionPercent": 56,
-            "mappedSkills": ["TypeScript", "Python", "SQL", "REST API"],
-            "complexityRating": "Moderate-High",
-            "overview": (
-                f"Snapshot analysis for {owner}/{repo}: 3 contributors collaborated on the 'main' branch. "
-                f"Top committer on 'main' is @{stu_name} (28 commits). Languages detected: TypeScript (52.4%), Python (30.9%), SQL (16.7%)."
-            ),
-            "analyzedAt": datetime.now(timezone.utc).isoformat(),
-        }
+        return _failed(owner, repo, gh_user, str(err))
+
+    contributors = contributors_raw if isinstance(contributors_raw, list) else []
+    total_members = len(contributors) or 1
+    lang_entries = list((languages_raw or {}).items())
+    total_bytes = sum(int(b or 0) for _, b in lang_entries) or 1
+    languages = [{"name": n, "bytes": int(b), "percentage": round((int(b) / total_bytes) * 100, 1)} for n, b in lang_entries]
+
+    main_commit_map = {}
+    if isinstance(main_commits_raw, list):
+        for c in main_commits_raw:
+            author_obj = c.get("author") or {}
+            commit_author = (c.get("commit") or {}).get("author") or {}
+            login = author_obj.get("login") or commit_author.get("name") or owner
+            key = login.lower()
+            prev = main_commit_map.get(key) or {"name": commit_author.get("name") or login, "username": login,
+                                                "avatarUrl": author_obj.get("avatar_url") or "", "mainBranchCommits": 0}
+            prev["mainBranchCommits"] += 1
+            main_commit_map[key] = prev
+
+    rows = []
+    for c in contributors:
+        login = c.get("login") or ""
+        info = main_commit_map.get(login.lower())
+        rows.append({"name": (info or {}).get("name") or login, "username": login, "avatarUrl": c.get("avatar_url") or "",
+                     "totalCommits": c.get("contributions") or 0,
+                     "mainBranchCommits": info["mainBranchCommits"] if info else (c.get("contributions") or 0)})
+    seen = {r["username"].lower() for r in rows}
+    for key, info in main_commit_map.items():
+        if key not in seen:
+            rows.append({"name": info["name"], "username": info["username"], "avatarUrl": info["avatarUrl"],
+                         "totalCommits": info["mainBranchCommits"], "mainBranchCommits": info["mainBranchCommits"]})
+    rows.sort(key=lambda a: (a["mainBranchCommits"], a["totalCommits"]), reverse=True)
+    top = rows[0] if rows else None
+
+    total_sampled = sum(r["totalCommits"] for r in rows)
+    student_entry = next((r for r in rows if gh_user and r["username"].lower() == gh_user.lower()), None)
+    contribution_verified = student_entry is not None
+    share = round(student_entry["totalCommits"] / total_sampled * 100) if (student_entry and total_sampled) else None
+
+    skills = [l["name"] for l in languages[:6]]
+    for t in (repo_data.get("topics") or [])[:4]:
+        if t not in skills:
+            skills.append(t)
+
+    desc = repo_data.get("description") or ""
+    stack = ", ".join(f"{l['name']} ({l['percentage']}%)" for l in languages) or "General Code"
+    overview = (f"{repo_data.get('full_name')} has {total_members} contributor(s) and {total_sampled} recorded commits on "
+                f"'{default_branch}'. " + (f"Top committer: {top['name']} (@{top['username']}). " if top else "")
+                + f"Stack: {stack}. "
+                + (f"Declared GitHub user @{gh_user} IS a listed contributor ({share}% of commits)." if contribution_verified
+                   else "The submitting student is NOT verified as a contributor to this repository; no skills were auto-linked."))
+    return {
+        "live": True, "analysisFailed": False, "verified": False, "contributionVerified": contribution_verified,
+        "identityProof": "self-declared", "unverifiedReason": None if contribution_verified else "declared GitHub username not found among contributors",
+        "repoUrl": repo_data.get("html_url"), "fullName": repo_data.get("full_name"),
+        "ownerUsername": (repo_data.get("owner") or {}).get("login") or owner, "studentUsername": gh_user,
+        "defaultBranch": default_branch, "description": desc or "Technical project repository.",
+        "stars": repo_data.get("stargazers_count") or 0, "forks": repo_data.get("forks_count") or 0,
+        "openIssues": repo_data.get("open_issues_count") or 0, "totalMembers": total_members, "languages": languages,
+        "studentLanguagesUsed": [l["name"] for l in languages] if contribution_verified else [],
+        "nameWiseCommits": rows, "topMainBranchCommitter": top, "studentContributionPercent": share,
+        "mappedSkills": skills if contribution_verified else [], "suggestedSkills": skills,
+        "complexityRating": "High" if total_sampled > 40 else ("Moderate-High" if total_sampled > 12 else "Standard"),
+        "overview": overview, "analyzedAt": datetime.now(timezone.utc).isoformat(),
+    }

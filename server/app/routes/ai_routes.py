@@ -13,6 +13,8 @@ from ..services.ai import (
 )
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
+from functools import partial
+from anyio import from_thread
 
 router = APIRouter()
 
@@ -27,11 +29,11 @@ class ChatBody(BaseModel):
 
 
 @router.post("/github/analyze")
-async def github_analyze(body: GitHubAnalyzeBody, current_user: dict = Depends(get_current_user)):
+def github_analyze(body: GitHubAnalyzeBody, current_user: dict = Depends(get_current_user)):
     if not body.repoUrl:
         raise HTTPException(status_code=400, detail="GitHub repository URL or owner/repo is required.")
     try:
-        analysis = await analyze_github_repository(body.repoUrl, body.studentUsername or "")
+        analysis = from_thread.run(partial(analyze_github_repository, body.repoUrl, body.studentUsername or ""))
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -54,7 +56,7 @@ async def github_analyze(body: GitHubAnalyzeBody, current_user: dict = Depends(g
 
 
 @router.get("/student-overview/{student_id}")
-async def student_overview(
+def student_overview(
     student_id: int,
     current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "dept_coordinator", "mentor", "main_admin")),
 ):
@@ -87,21 +89,12 @@ async def student_overview(
         [student["college_id"], str(student_id)],
     )
 
-    ai_overview = await generate_student_overview_with_groq(
-        student=student,
-        user=user,
-        skills=skills,
-        evidence=evidence,
-        mock_attempts=mock_attempts,
-        drive_apps=drive_apps,
-    )
+    ai_overview = from_thread.run(partial(generate_student_overview_with_groq, student=student, user=user, skills=skills, evidence=evidence, mock_attempts=mock_attempts, drive_apps=drive_apps))
 
     github_analysis = None
     if student.get("github_project_url"):
         try:
-            github_analysis = await analyze_github_repository(
-                student["github_project_url"], student.get("github_username") or user["name"]
-            )
+            github_analysis = from_thread.run(partial(analyze_github_repository, student["github_project_url"], student.get("github_username") or user["name"]))
         except Exception:
             github_analysis = None
 
@@ -140,7 +133,7 @@ async def student_overview(
 
 
 @router.get("/chat/history")
-async def chat_history(mode: str = Query("chatbot"), current_user: dict = Depends(get_current_user)):
+def chat_history(mode: str = Query("chatbot"), current_user: dict = Depends(get_current_user)):
     session_type = "consultant" if mode == "consultant" else "chatbot"
     messages = query_all(
         "SELECT id, role, content, created_at FROM chat_messages WHERE user_id = $1 AND session_type = $2 ORDER BY id ASC LIMIT 50",
@@ -150,7 +143,7 @@ async def chat_history(mode: str = Query("chatbot"), current_user: dict = Depend
 
 
 @router.post("/chat")
-async def chat_post(body: ChatBody, current_user: dict = Depends(get_current_user)):
+def chat_post(body: ChatBody, current_user: dict = Depends(get_current_user)):
     msg = (body.message or "").strip()
     if not msg:
         raise HTTPException(status_code=400, detail="Message is required.")
@@ -172,15 +165,7 @@ async def chat_post(body: ChatBody, current_user: dict = Depends(get_current_use
         [current_user["id"], "chatbot", "user", msg],
     )
 
-    result = await chat_with_groq_consultant(
-        user=current_user,
-        student=student,
-        skills=skills,
-        mock_attempts=mock_attempts,
-        message=msg,
-        history=list(reversed(history)),
-        mode="chatbot",
-    )
+    result = from_thread.run(partial(chat_with_groq_consultant, user=current_user, student=student, skills=skills, mock_attempts=mock_attempts, message=msg, history=list(reversed(history)), mode="chatbot"))
 
     query(
         "INSERT INTO chat_messages (user_id, session_type, role, content) VALUES ($1,$2,$3,$4)",
@@ -190,7 +175,7 @@ async def chat_post(body: ChatBody, current_user: dict = Depends(get_current_use
 
 
 @router.post("/consultant/voice")
-async def consultant_voice(
+def consultant_voice(
     transcript: str = Form(""),
     greeting: str = Form("false"),
     audio: Optional[UploadFile] = File(None),
@@ -218,7 +203,7 @@ async def consultant_voice(
             f"I can see your {verified_cnt} verified skills right here. "
             f"Ask me anything about your study plan, mock drives, or placements{focus_hint} — I'm listening."
         )
-        audio_data_url = await synthesize_with_deepgram(greeting_text)
+        audio_data_url = from_thread.run(partial(synthesize_with_deepgram, greeting_text))
         return {
             "transcript": "",
             "sttProvider": "call-greeting",
@@ -228,9 +213,9 @@ async def consultant_voice(
         }
 
     if audio and audio.filename:
-        raw_bytes = await audio.read()
+        raw_bytes = from_thread.run(audio.read)
         if raw_bytes:
-            dg_res = await transcribe_with_deepgram(raw_bytes, audio.content_type or "audio/webm")
+            dg_res = from_thread.run(partial(transcribe_with_deepgram, raw_bytes, audio.content_type or "audio/webm"))
             if dg_res.get("transcript"):
                 final_transcript = dg_res["transcript"].strip()
                 stt_provider = dg_res["provider"]
@@ -241,7 +226,7 @@ async def consultant_voice(
                     "sttProvider": dg_res.get("provider"),
                     "chatProvider": "ed-voice-call",
                     "reply": no_speech,
-                    "audioDataUrl": await synthesize_with_deepgram(no_speech),
+                    "audioDataUrl": from_thread.run(partial(synthesize_with_deepgram, no_speech)),
                 }
 
     if not final_transcript:
@@ -257,22 +242,14 @@ async def consultant_voice(
         [current_user["id"], "consultant", "user", final_transcript],
     )
 
-    groq_res = await chat_with_groq_consultant(
-        user=current_user,
-        student=student,
-        skills=skills,
-        mock_attempts=mock_attempts,
-        message=final_transcript,
-        history=list(reversed(history)),
-        mode="consultant",
-    )
+    groq_res = from_thread.run(partial(chat_with_groq_consultant, user=current_user, student=student, skills=skills, mock_attempts=mock_attempts, message=final_transcript, history=list(reversed(history)), mode="consultant"))
 
     query(
         "INSERT INTO chat_messages (user_id, session_type, role, content) VALUES ($1,$2,$3,$4)",
         [current_user["id"], "consultant", "assistant", groq_res["reply"]],
     )
 
-    audio_data_url = await synthesize_with_deepgram(groq_res["reply"])
+    audio_data_url = from_thread.run(partial(synthesize_with_deepgram, groq_res["reply"]))
     return {
         "transcript": final_transcript,
         "sttProvider": stt_provider,
