@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   status TEXT DEFAULT 'active',
   mfa_enabled BOOLEAN DEFAULT FALSE,
+  mfa_secret TEXT,
+  mfa_last_step BIGINT,
+  session_version INTEGER NOT NULL DEFAULT 0,
   phone TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

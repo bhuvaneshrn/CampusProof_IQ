@@ -103,17 +103,18 @@ def ensure_audit_schema(force: bool = False) -> None:
     with _schema_lock:
         if _schema_ready and not force:
             return
-        for col in ("chain_key INTEGER", "seq INTEGER", "ts TEXT", "student_id INTEGER", "hash_version INTEGER"):
-            _try(f"ALTER TABLE audit_logs ADD COLUMN {col}")
-        _try("CREATE UNIQUE INDEX IF NOT EXISTS audit_chain_seq_uq ON audit_logs (chain_key, seq)")
-        _try("CREATE INDEX IF NOT EXISTS audit_student_idx ON audit_logs (college_id, student_id)")
         if _is_postgres():
-            _try("""CREATE OR REPLACE FUNCTION audit_logs_immutable() RETURNS trigger AS $fn$
-                    BEGIN RAISE EXCEPTION 'audit_logs is append-only'; END; $fn$ LANGUAGE plpgsql""")
-            _try("DROP TRIGGER IF EXISTS audit_logs_no_change ON audit_logs")
-            _try("CREATE TRIGGER audit_logs_no_change BEFORE UPDATE OR DELETE ON audit_logs "
-                 "FOR EACH ROW EXECUTE FUNCTION audit_logs_immutable()")
+            trigger = query_one(
+                """SELECT 1 FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass
+                   AND tgname = 'audit_logs_no_change' AND tgenabled IN ('O', 'A')"""
+            )
+            if not trigger:
+                raise AuditError("The PostgreSQL append-only audit trigger is missing or disabled.")
         else:
+            for col in ("chain_key INTEGER", "seq INTEGER", "ts TEXT", "student_id INTEGER", "hash_version INTEGER"):
+                _try(f"ALTER TABLE audit_logs ADD COLUMN {col}")
+            _try("CREATE UNIQUE INDEX IF NOT EXISTS audit_chain_seq_uq ON audit_logs (chain_key, seq)")
+            _try("CREATE INDEX IF NOT EXISTS audit_student_idx ON audit_logs (college_id, student_id)")
             _try("CREATE TRIGGER IF NOT EXISTS audit_logs_no_update BEFORE UPDATE ON audit_logs "
                  "BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END")
             _try("CREATE TRIGGER IF NOT EXISTS audit_logs_no_delete BEFORE DELETE ON audit_logs "

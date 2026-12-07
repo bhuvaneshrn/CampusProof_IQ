@@ -32,10 +32,25 @@ export const GitHubInspector: React.FC<Props> = ({
     setLoading(true);
     setError('');
     try {
-      const res = await apiRequest<GitHubAnalysis>('/api/ai/github/analyze', {
+      const res = await apiRequest<GitHubAnalysis | { jobId: string }>('/api/ai/github/analyze', {
         method: 'POST',
+        headers: { Prefer: 'respond-async' },
         body: JSON.stringify({ repoUrl: target, studentUsername: usernameHint }),
       });
+      if ('jobId' in res) {
+        const deadline = Date.now() + 240_000;
+        while (Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          const job = await apiRequest<{ status: 'pending' } | { status: 'complete'; analysis: GitHubAnalysis }>(
+            '/api/ai/github/jobs/' + res.jobId,
+          );
+          if (job.status === 'complete') {
+            setData(job.analysis);
+            return;
+          }
+        }
+        throw new Error('Repository analysis timed out. Please try again.');
+      }
       setData(res);
     } catch (err: any) {
       setError(err.message || 'Failed to analyze repository');

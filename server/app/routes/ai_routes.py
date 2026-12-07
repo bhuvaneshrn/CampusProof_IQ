@@ -1,10 +1,18 @@
+import os
+from functools import partial
 from typing import Optional
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from anyio import from_thread
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse
+from kombu.exceptions import OperationalError
 from pydantic import BaseModel
+from redis import RedisError
 
 from ..auth import get_current_user, require_roles
 from ..db import query, query_all, query_one, safe_json_parse
+from ..redis_store import redis_client
 from ..services.ai import (
     chat_with_groq_consultant,
     generate_student_overview_with_groq,
@@ -12,9 +20,8 @@ from ..services.ai import (
     transcribe_with_deepgram,
 )
 from ..services.audit import log_audit
-from ..services.github import analyze_github_repository
-from functools import partial
-from anyio import from_thread
+from ..services.github import analyze_github_repository, record_github_verification
+from ..worker import JOB_TTL_SECONDS, analyze_repository, queue
 
 router = APIRouter()
 
@@ -29,30 +36,60 @@ class ChatBody(BaseModel):
 
 
 @router.post("/github/analyze")
-def github_analyze(body: GitHubAnalyzeBody, current_user: dict = Depends(get_current_user)):
+def github_analyze(
+    body: GitHubAnalyzeBody,
+    current_user: dict = Depends(get_current_user),
+    prefer: str = Header(""),
+):
     if not body.repoUrl:
         raise HTTPException(status_code=400, detail="GitHub repository URL or owner/repo is required.")
+    if prefer.lower() == "respond-async" and os.getenv("CELERY_BROKER_URL"):
+        client = redis_client()
+        if client is None:
+            raise HTTPException(status_code=503, detail="Analysis queue is temporarily unavailable.")
+        job_id = str(uuid4())
+        try:
+            client.set(f"campusproof:jobs:{job_id}", current_user["id"], ex=JOB_TTL_SECONDS)
+            analyze_repository.apply_async(
+                args=[body.repoUrl, body.studentUsername or "", current_user["id"]],
+                task_id=job_id,
+                expires=JOB_TTL_SECONDS,
+            )
+        except (RedisError, OperationalError):
+            raise HTTPException(status_code=503, detail="Analysis queue is temporarily unavailable.")
+        return JSONResponse({"jobId": job_id}, status_code=202, headers={"Cache-Control": "no-store"})
     try:
         analysis = from_thread.run(partial(analyze_github_repository, body.repoUrl, body.studentUsername or ""))
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    log_audit(
-        "GITHUB_REPO_VERIFIED",
-        college_id=current_user.get("collegeId"),
-        university_id=current_user.get("universityId"),
-        actor_id=current_user["id"],
-        actor_name=current_user["name"],
-        actor_role=current_user["role"],
-        target_type="github_repo",
-        target_id=analysis["fullName"],
-        details={
-            "totalMembers": analysis["totalMembers"],
-            "topMainCommitter": (analysis.get("topMainBranchCommitter") or {}).get("username"),
-            "live": analysis["live"],
-        },
-    )
+    record_github_verification(analysis, current_user)
     return analysis
+
+
+@router.get("/github/jobs/{job_id}")
+def github_job(job_id: UUID, current_user: dict = Depends(get_current_user)):
+    client = redis_client()
+    if client is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    try:
+        key = f"campusproof:jobs:{job_id}"
+        if client.get(key) != str(current_user["id"]):
+            raise HTTPException(status_code=404, detail="Job not found or expired.")
+        task = queue.AsyncResult(str(job_id))
+        if not task.ready():
+            return JSONResponse({"status": "pending"}, headers={"Cache-Control": "no-store"})
+        if not task.successful():
+            raise HTTPException(status_code=502, detail="GitHub analysis could not be completed.")
+        result = task.result
+        if "error" in result:
+            raise HTTPException(status_code=result["status"], detail=result["error"])
+        return JSONResponse(
+            {"status": "complete", "analysis": result["analysis"]},
+            headers={"Cache-Control": "no-store"},
+        )
+    except RedisError:
+        raise HTTPException(status_code=503, detail="Analysis queue is temporarily unavailable.")
 
 
 @router.get("/student-overview/{student_id}")

@@ -15,11 +15,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 load_dotenv()
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(message)s"
-)
-
 PROD = (
     os.getenv("APP_ENV") or "development"
 ).strip().lower() == "production"
@@ -32,12 +27,21 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 # APPLICATION IMPORTS
 # --------------------------------------------------
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from .observability import configure_logging, observe_request, registry
+from .redis_store import redis_client
+from .mfa import cipher
 
-from .db import get_db_mode, init_db
+configure_logging()
+log = logging.getLogger("campusproof.api")
+
+from .db import get_db_mode, init_db, query_one
+
 from .routes import (
     ai_routes,
     audit_routes,
@@ -48,6 +52,18 @@ from .routes import (
 )
 from .seed import seed_if_empty
 from .services.audit import ensure_audit_schema
+
+
+migration_config = Config(str(BASE_DIR / "alembic.ini"))
+migration_head = ScriptDirectory.from_config(migration_config).get_current_head()
+
+
+def check_database():
+    if get_db_mode() == "neon-postgres":
+        if not query_one("SELECT 1 FROM alembic_version WHERE version_num = $1", [migration_head]):
+            raise RuntimeError("Apply Alembic migrations before starting the API.")
+    else:
+        query_one("SELECT 1")
 
 
 # --------------------------------------------------
@@ -66,18 +82,20 @@ async def lifespan(app: FastAPI):
     else:
         init_db()
 
+    check_database()
+
     # Initialize append-only audit schema.
     ensure_audit_schema()
 
-    print(
-        f"[CampusProof IQ] Python FastAPI server running "
-        f"on http://localhost:{os.getenv('PORT', '5000')} "
-        f"(DB mode: {get_db_mode()})"
-    )
-
+    if os.getenv("CELERY_BROKER_URL") and not (redis_client() and os.getenv("CELERY_RESULT_BACKEND")):
+        raise RuntimeError("Queued analysis requires REDIS_URL and CELERY_RESULT_BACKEND.")
+    if PROD:
+        cipher()
+        if redis_client() is None:
+            raise RuntimeError("REDIS_URL is required in production.")
+    log.info("API started", extra={"fields": {"database_mode": get_db_mode()}})
     yield
-
-    print("[CampusProof IQ] Application shutting down.")
+    log.info("API stopping")
 
 
 # --------------------------------------------------
@@ -105,6 +123,8 @@ ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+app.middleware("http")(observe_request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -174,6 +194,23 @@ def health():
     }
 
 
+@app.get("/api/ready", include_in_schema=False)
+def readiness():
+    try:
+        check_database()
+        client = redis_client()
+        if client is not None:
+            client.ping()
+    except Exception:
+        return JSONResponse({"ok": False}, status_code=503)
+    return {"ok": True}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
+
 # --------------------------------------------------
 # API ROUTERS
 # --------------------------------------------------
@@ -207,43 +244,3 @@ app.include_router(
     roles_routes.router,
     prefix="/api"
 )
-
-
-# --------------------------------------------------
-# PRODUCTION FRONTEND SERVING
-# --------------------------------------------------
-
-CLIENT_DIST = BASE_DIR.parent / "client" / "dist"
-
-if CLIENT_DIST.exists():
-
-    assets_dir = CLIENT_DIST / "assets"
-
-    if assets_dir.exists():
-
-        app.mount(
-            "/assets",
-            StaticFiles(directory=str(assets_dir)),
-            name="assets"
-        )
-
-    @app.get("/{full_path:path}")
-    def serve_spa(full_path: str):
-
-        if (
-            full_path.startswith("api/")
-            or full_path.startswith("uploads/")
-        ):
-            raise HTTPException(
-                status_code=404,
-                detail="Not Found"
-            )
-
-        candidate = CLIENT_DIST / full_path
-
-        if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
-
-        return FileResponse(
-            str(CLIENT_DIST / "index.html")
-        )

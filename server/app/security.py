@@ -78,7 +78,49 @@ class LoginThrottle:
         self._fails.pop(key, None)
 
 
-login_throttle = LoginThrottle()
+class SharedLoginThrottle(LoginThrottle):
+    def _redis(self, key):
+        from .redis_store import redis_client
+        return redis_client(), "campusproof:login:" + hashlib.sha256(key.encode()).hexdigest()
+
+    def check(self, key):
+        from redis import RedisError
+        client, name = self._redis(key)
+        if client is None:
+            return super().check(key)
+        try:
+            failures = int(client.get(name) or 0)
+        except RedisError:
+            raise HTTPException(503, "Authentication is temporarily unavailable.")
+        if failures >= self.max:
+            raise HTTPException(429, "Too many failed attempts. Try again later.")
+
+    def fail(self, key):
+        from redis import RedisError
+        client, name = self._redis(key)
+        if client is None:
+            return super().fail(key)
+        try:
+            client.eval(
+                "local count = redis.call('INCR', KEYS[1]); "
+                "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return count",
+                1, name, self.window,
+            )
+        except RedisError:
+            raise HTTPException(503, "Authentication is temporarily unavailable.")
+
+    def reset(self, key):
+        from redis import RedisError
+        client, name = self._redis(key)
+        if client is None:
+            return super().reset(key)
+        try:
+            client.delete(name)
+        except RedisError:
+            raise HTTPException(503, "Authentication is temporarily unavailable.")
+
+
+login_throttle = SharedLoginThrottle()
 
 
 # ---------------------------------------------------------------- uploads

@@ -44,8 +44,9 @@ export const AuthScreen: React.FC<Props> = ({
   const [departments, setDepartments] = useState<{ id: number; college_id: number; name: string; code: string }[]>([]);
 
   // Login state
-  const [email, setEmail] = useState('rahul.sharma@vppcoe.edu');
-  const [password, setPassword] = useState('Student@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [demoAccountsEnabled, setDemoAccountsEnabled] = useState(false);
   const [loginGithubUrl, setLoginGithubUrl] = useState('');
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
@@ -68,10 +69,11 @@ export const AuthScreen: React.FC<Props> = ({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    apiRequest<{ colleges: CollegeInfo[]; departments: any[] }>('/api/auth/colleges')
+    apiRequest<{ colleges: CollegeInfo[]; departments: any[]; demoAccountsEnabled?: boolean }>('/api/auth/colleges')
       .then((res) => {
         setColleges(res.colleges || []);
         setDepartments(res.departments || []);
+        setDemoAccountsEnabled(Boolean(res.demoAccountsEnabled));
         if (res.colleges?.[0]) setRegCollegeId(String(res.colleges[0].id));
       })
       .catch(() => {});
@@ -93,7 +95,7 @@ export const AuthScreen: React.FC<Props> = ({
       });
       if (res.mfaRequired) {
         setMfaRequired(true);
-        setMfaCode('123456');
+        setMfaCode(res.demoOtpHint || '');
         setLoading(false);
         return;
       }
@@ -277,17 +279,16 @@ export const AuthScreen: React.FC<Props> = ({
                 {mfaRequired && (
                   <div className="p-4 rounded-xl bg-[#F05A28]/10 border border-[#F05A28]/40 space-y-2">
                     <div className="text-xs font-semibold text-[#BF3B0B] flex items-center gap-1.5">
-                      <KeyRound className="w-4 h-4" /> Privileged Role MFA Verification Required
+                      <KeyRound className="w-4 h-4" /> Authenticator Verification Required
                     </div>
-                    <p className="text-[11px] text-[#BF3B0B]">
-                      Demo MFA code pre-filled: <strong>123456</strong>
-                    </p>
                     <input
                       type="text"
                       required
                       value={mfaCode}
                       onChange={(e) => setMfaCode(e.target.value)}
-                      placeholder="Enter 6-digit MFA code (123456)"
+                      placeholder="Enter 6-digit authenticator code"
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
                       className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#F05A28] text-sm text-[#17151B]"
                     />
                   </div>
@@ -303,35 +304,36 @@ export const AuthScreen: React.FC<Props> = ({
                 </button>
               </form>
 
-              {/* Quick Demo Switcher */}
-              <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2.5">
-                <div className="text-xs font-semibold text-[#4A433C] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#BF3B0B]" />
-                  1-Click Demo Credentials (Click any role to auto-fill)
+              {demoAccountsEnabled && (
+                <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2.5">
+                  <div className="text-xs font-semibold text-[#4A433C] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#BF3B0B]" />
+                    1-Click Demo Credentials (Click any role to auto-fill)
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {DEMO_ACCOUNTS.map((acc) => (
+                      <button
+                        key={acc.email}
+                        type="button"
+                        onClick={() => {
+                          setEmail(acc.email);
+                          setPassword(acc.pass);
+                          setMfaRequired(false);
+                          setError('');
+                        }}
+                        className={`text-left px-2.5 py-2 rounded-xl border text-xs transition cursor-pointer ${
+                          email === acc.email
+                            ? 'bg-[#F05A28]/12 border-[#F05A28] text-[#BF3B0B]'
+                            : 'bg-[#F3EFE7] border-[#DFD7C8] text-[#4A433C] hover:border-[#B9AC98]'
+                        }`}
+                      >
+                        <div className="font-semibold truncate">{acc.label}</div>
+                        <div className="text-[10px] text-[#6A6158] truncate">{acc.email}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword(acc.pass);
-                        setMfaRequired(false);
-                        setError('');
-                      }}
-                      className={`text-left px-2.5 py-2 rounded-xl border text-xs transition cursor-pointer ${
-                        email === acc.email
-                          ? 'bg-[#F05A28]/12 border-[#F05A28] text-[#BF3B0B]'
-                          : 'bg-[#F3EFE7] border-[#DFD7C8] text-[#4A433C] hover:border-[#B9AC98]'
-                      }`}
-                    >
-                      <div className="font-semibold truncate">{acc.label}</div>
-                      <div className="text-[10px] text-[#6A6158] truncate">{acc.email}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
           ) : (
             <form onSubmit={handleRegister} className="p-6 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3.5">

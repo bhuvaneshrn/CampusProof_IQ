@@ -7,12 +7,12 @@ from conftest import ROOT
 
 DDL = [
  "CREATE TABLE audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, college_id INTEGER, university_id INTEGER, actor_id INTEGER, actor_name TEXT, actor_role TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, details_json TEXT DEFAULT '{}', policy_version TEXT, prev_hash TEXT, entry_hash TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
- "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, college_id INTEGER, university_id INTEGER, department TEXT, email TEXT, name TEXT, status TEXT)",
+ "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, college_id INTEGER, university_id INTEGER, department TEXT, email TEXT, name TEXT, status TEXT, session_version INTEGER DEFAULT 0, mfa_enabled BOOLEAN DEFAULT FALSE)",
  "CREATE TABLE colleges (id INTEGER PRIMARY KEY, university_id INTEGER)",
  "CREATE TABLE student_profiles (id INTEGER PRIMARY KEY, college_id INTEGER, user_id INTEGER)",
 ]
 
-def build_env(monkeypatch):
+def build_env(monkeypatch, tmp_path):
     monkeypatch.setenv("JWT_SECRET", "x" * 40); monkeypatch.setenv("AUTH_CACHE_TTL_SECONDS", "0"); monkeypatch.delenv("APP_ENV", raising=False); monkeypatch.delenv("AUDIT_STRICT", raising=False)
     for k in list(sys.modules):
         if k == "app" or k.startswith("app."): del sys.modules[k]
@@ -37,15 +37,16 @@ def build_env(monkeypatch):
         sys.modules[name] = m; spec.loader.exec_module(m); return m
     auth = load("app.auth", "app/auth.py")
     audit = load("app.services.audit", "app/services/audit.py")
-    audit.FAILURE_LOG = ROOT / "tests" / "_audit_failures_test.log"
+    audit.FAILURE_LOG = tmp_path / "_audit_failures_test.log"
     routes = load("app.routes.audit_routes", "app/routes/audit_routes.py")
     for d in DDL: db.query(d)
     return types.SimpleNamespace(db=db, auth=auth, audit=audit, routes=routes, conn=conn)
 
 @pytest.fixture
-def env(monkeypatch):
-    e = build_env(monkeypatch); yield e
-    p = ROOT / "tests" / "_audit_failures_test.log"; p.exists() and p.unlink()
+def env(monkeypatch, tmp_path):
+    e = build_env(monkeypatch, tmp_path)
+    yield e
+    e.conn.close()
 
 def log(e, college, action="X", **kw): return e.audit.log_audit(action, college_id=college, actor_id=1, actor_name="A", actor_role="tnp_officer", **kw)
 
@@ -138,7 +139,7 @@ def seed_users(env):
     q = env.db.query
     q("INSERT INTO colleges VALUES (1, 1), (2, 1)")
     for uid, role, col in [(1, "tnp_officer", 1), (2, "tnp_officer", 2), (3, "main_admin", None), (4, "student", 1), (5, "recruiter", 1)]:
-        q("INSERT INTO users VALUES ($1,$2,$3,1,'CSE',$4,$5,'active')", [uid, role, col, f"u{uid}@x.io", f"U{uid}"])
+        q("INSERT INTO users (id, role, college_id, university_id, department, email, name, status) VALUES ($1,$2,$3,1,'CSE',$4,$5,'active')", [uid, role, col, f"u{uid}@x.io", f"U{uid}"])
     q("INSERT INTO student_profiles VALUES (10, 1, 4)"); q("INSERT INTO student_profiles VALUES (11, 2, 99)")
 
 def client(env):
