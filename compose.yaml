@@ -1,0 +1,92 @@
+x-backend: &backend
+  image: campusproof-backend:local
+  build: ./server
+  environment:
+    APP_ENV: production
+    DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY in .env}
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+    CELERY_RESULT_BACKEND: redis://redis:6379/2
+    GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    GROQ_RESUME_API_KEY: ${GROQ_RESUME_API_KEY:-}
+    GROQ_CHAT_API_KEY: ${GROQ_CHAT_API_KEY:-}
+    GROQ_INTERVIEW_API_KEY: ${GROQ_INTERVIEW_API_KEY:-}
+    GROQ_RESUME_MODEL: ${GROQ_RESUME_MODEL:-}
+    GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-}
+    GROQ_INTERVIEW_MODEL: ${GROQ_INTERVIEW_MODEL:-}
+    DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/ready', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.worker:queue", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker:queue inspect ping --destination celery@$$HOSTNAME --timeout 3"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    build: ./client
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - monitoring-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  uploads:
+  monitoring-data:

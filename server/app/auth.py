@@ -56,7 +56,7 @@ def _load_secret() -> str:
 JWT_SECRET = _load_secret()
 
 
-def sign_token(user: dict) -> str:
+def sign_token(user: dict, *, mfa_verified: bool = False) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "id": user["id"],
@@ -67,6 +67,8 @@ def sign_token(user: dict) -> str:
         "email": user["email"],
         "name": user["name"],
         "iat": now,
+        "sv": user.get("session_version") or 0,
+        "mfa": mfa_verified,
         "exp": now + timedelta(hours=24),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
@@ -97,6 +99,8 @@ def invalidate_user(user_id: Any = None) -> None:
 
 
 def _auth_cache_ttl() -> float:
+    if os.getenv("REDIS_URL") or APP_ENV == "production":
+        return 0.0
     try:
         return max(0.0, float(os.getenv("AUTH_CACHE_TTL_SECONDS") or 5))
     except ValueError:
@@ -115,7 +119,7 @@ def load_active_user(user_id: Any) -> dict:
             if hit and hit[0] > now:
                 return dict(hit[1])
     row = query_one(
-        "SELECT id, role, college_id, university_id, department, email, name, status FROM users WHERE id = $1",
+        "SELECT id, role, college_id, university_id, department, email, name, status, session_version, mfa_enabled FROM users WHERE id = $1",
         [user_id],
     )
     if not row or row.get("status") != "active":
@@ -129,6 +133,8 @@ def load_active_user(user_id: Any) -> dict:
         "department": row.get("department"),
         "email": row["email"],
         "name": row["name"],
+        "_session_version": row.get("session_version") or 0,
+        "_mfa_enabled": bool(row.get("mfa_enabled")),
     }
     if ttl > 0:
         with _USER_CACHE_LOCK:
@@ -140,7 +146,13 @@ def load_active_user(user_id: Any) -> dict:
 
 def get_current_user(request: Request) -> dict:
     """Token proves identity only."""
-    return load_active_user(decode_token(request).get("id"))
+    claims = decode_token(request)
+    user = load_active_user(claims.get("id"))
+    if claims.get("sv", 0) != user["_session_version"]:
+        raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
+    if APP_ENV == "production" and (user["role"] in PRIVILEGED_ROLES or user["_mfa_enabled"]) and not claims.get("mfa"):
+        raise HTTPException(status_code=401, detail="MFA verification required. Sign in again.")
+    return {key: value for key, value in user.items() if not key.startswith("_")}
 
 
 def require_roles(*roles: str) -> Callable:

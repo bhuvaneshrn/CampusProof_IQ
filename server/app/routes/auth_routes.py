@@ -1,24 +1,26 @@
-import os
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile   # add Request
-from ..security import check_mfa, login_throttle, demo_mode
 import io
 import json
+import os
 import re
 import time
+from functools import partial
 from pathlib import Path
 from typing import Optional
 
 import bcrypt
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from anyio import from_thread
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from pypdf import PdfReader
 
-from ..auth import PRIVILEGED_ROLES, get_current_user, sign_token
+from ..auth import APP_ENV, PRIVILEGED_ROLES, decode_token, get_current_user, invalidate_user, sign_token
 from ..db import query, query_all, query_one
+from ..mfa import begin_enrollment, consume_login_code, encrypt_secret, verify_enrollment
+from ..redis_store import cache_get, cache_set
+from ..security import demo_mode, login_throttle
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
-from functools import partial
-from anyio import from_thread
 
 router = APIRouter()
 
@@ -60,23 +62,30 @@ class ChangePasswordBody(BaseModel):
     newPassword: str
 
 
-class ToggleMfaBody(BaseModel):
+class MfaPassword(BaseModel):
+    password: str
+
+
+class ToggleMfaBody(MfaPassword):
     enabled: bool
+    code: str
+    enrollmentToken: str = ""
 
 
 @router.get("/colleges")
 def get_colleges():
-    """Public, rarely-changing list: cached in-process for 30 s and by the browser for 60 s."""
-    import time
-    from fastapi.responses import JSONResponse
-    now = time.monotonic()
-    if _COLLEGES_CACHE["data"] is None or now - _COLLEGES_CACHE["at"] > 30:
-        _COLLEGES_CACHE["data"] = {
+    data = cache_get("colleges:v1")
+    if data is None:
+        data = {
             "colleges": query_all("SELECT id, name, code, city, tier, status FROM colleges ORDER BY id ASC"),
             "departments": query_all("SELECT id, college_id, name, code FROM departments ORDER BY id ASC"),
         }
-        _COLLEGES_CACHE["at"] = now
-    return JSONResponse(content=_COLLEGES_CACHE["data"], headers={"Cache-Control": "public, max-age=60"})
+        cache_set("colleges:v1", data, 30)
+    demo_accounts = APP_ENV != "production" and (os.getenv("SEED_DEMO_DATA") or "").strip().lower() == "true"
+    return JSONResponse(
+        content={**data, "demoAccountsEnabled": demo_accounts},
+        headers={"Cache-Control": "public, max-age=60"},
+    )
 
 
 @router.post("/login")
@@ -84,7 +93,7 @@ def login(body: LoginBody, request: Request):
     if not body.email or not body.password:
         raise HTTPException(status_code=400, detail="Email and password are required.")
 
-    key = f"{request.client.host if request.client else 'unknown'}:{body.email.strip().lower()}"
+    key = "account:" + body.email.strip().lower()
     login_throttle.check(key)
 
     user = query_one("SELECT * FROM users WHERE LOWER(email) = LOWER($1)", [body.email.strip()])
@@ -105,8 +114,8 @@ def login(body: LoginBody, request: Request):
             }
             if demo_mode():
                 resp["demoOtpHint"] = os.getenv("DEMO_MFA_CODE")
-            return resp
-        result = check_mfa(user, body.mfaCode)
+            return JSONResponse(resp, headers={"Cache-Control": "no-store"})
+        result = consume_login_code(user, body.mfaCode)
         if result == "not_enrolled":
             raise HTTPException(status_code=403, detail="MFA is not enrolled for this account. Contact your administrator.")
         if result != "ok":
@@ -146,7 +155,7 @@ def login(body: LoginBody, request: Request):
                     ],
                 )
 
-    token = sign_token(user)
+    token = sign_token(user, mfa_verified=mfa_passed)
     college = query_one("SELECT id, name, code, city FROM colleges WHERE id = $1", [user["college_id"]]) if user.get("college_id") else None
 
     log_audit(
@@ -335,13 +344,22 @@ def get_me(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/change-password")
-def change_password(body: ChangePasswordBody, current_user: dict = Depends(get_current_user)):
+def change_password(body: ChangePasswordBody, request: Request, current_user: dict = Depends(get_current_user)):
     if not body.currentPassword or not body.newPassword or len(body.newPassword) < 6:
         raise HTTPException(status_code=400, detail="Provide current password and a new password (min 6 characters).")
     user = query_one("SELECT * FROM users WHERE id = $1", [current_user["id"]])
     if not _verify_password(body.currentPassword, user["password_hash"]):
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
-    query("UPDATE users SET password_hash = $1 WHERE id = $2", [_hash_password(body.newPassword), current_user["id"]])
+    if len(body.newPassword.encode()) > 72:
+        raise HTTPException(400, "Password must be at most 72 UTF-8 bytes.")
+    updated = query_one(
+        "UPDATE users SET password_hash = $1, session_version = session_version + 1 "
+        "WHERE id = $2 AND session_version = $3 RETURNING *",
+        [_hash_password(body.newPassword), user["id"], user["session_version"]],
+    )
+    if not updated:
+        raise HTTPException(409, "Account settings changed. Sign in again.")
+    invalidate_user(user["id"])
     log_audit(
         "PASSWORD_CHANGED",
         college_id=user.get("college_id"),
@@ -352,19 +370,63 @@ def change_password(body: ChangePasswordBody, current_user: dict = Depends(get_c
         target_type="user",
         target_id=str(user["id"]),
     )
-    return {"message": "Password updated successfully."}
+    return {"message": "Password updated successfully.", "token": sign_token(updated, mfa_verified=bool(decode_token(request).get("mfa")))}
+
+
+def verify_settings_password(current_user, password):
+    user = query_one("SELECT * FROM users WHERE id = $1", [current_user["id"]])
+    key = "mfa-settings:" + str(current_user["id"])
+    login_throttle.check(key)
+    if not user or not _verify_password(password, user["password_hash"]):
+        login_throttle.fail(key)
+        raise HTTPException(401, "Current password is incorrect.")
+    return user, key
+
+
+@router.post("/mfa/setup")
+def setup_mfa(body: MfaPassword, current_user: dict = Depends(get_current_user)):
+    user, _ = verify_settings_password(current_user, body.password)
+    if user["mfa_enabled"] and user["mfa_secret"]:
+        raise HTTPException(409, "An authenticator is already enrolled.")
+    return JSONResponse(begin_enrollment(user), headers={"Cache-Control": "no-store"})
 
 
 @router.post("/toggle-mfa")
 def toggle_mfa(body: ToggleMfaBody, current_user: dict = Depends(get_current_user)):
-    query("UPDATE users SET mfa_enabled = $1 WHERE id = $2", [bool(body.enabled), current_user["id"]])
-    return {"mfaEnabled": bool(body.enabled)}
+    user, key = verify_settings_password(current_user, body.password)
+    if body.enabled:
+        if user["mfa_enabled"] and user["mfa_secret"]:
+            raise HTTPException(409, "An authenticator is already enrolled.")
+        secret, step = verify_enrollment(user, body.enrollmentToken, body.code)
+        if step is None:
+            login_throttle.fail(key)
+            raise HTTPException(401, "Invalid authenticator code.")
+        stored = encrypt_secret(secret)
+    else:
+        if user["role"] in PRIVILEGED_ROLES:
+            raise HTTPException(403, "This role requires MFA.")
+        if consume_login_code(user, body.code) != "ok":
+            login_throttle.fail(key)
+            raise HTTPException(401, "Invalid authenticator code.")
+        stored, step = None, None
+    updated = query_one(
+        """UPDATE users SET mfa_enabled = $1, mfa_secret = $2, mfa_last_step = $3,
+                              session_version = session_version + 1
+           WHERE id = $4 AND session_version = $5 AND status = 'active' RETURNING *""",
+        [body.enabled, stored, step, user["id"], user["session_version"]],
+    )
+    if not updated:
+        raise HTTPException(409, "Account settings changed. Sign in again.")
+    invalidate_user(user["id"])
+    login_throttle.reset(key)
+    log_audit("MFA_ENABLED" if body.enabled else "MFA_DISABLED",
+              college_id=user.get("college_id"), university_id=user.get("university_id"),
+              actor_id=user["id"], actor_name=user["name"], actor_role=user["role"],
+              target_type="user", target_id=str(user["id"]))
+    return {"mfaEnabled": body.enabled, "token": sign_token(updated, mfa_verified=body.enabled)}
 
 
 @router.post("/notifications/{notif_id}/read")
 def mark_notification_read(notif_id: int, current_user: dict = Depends(get_current_user)):
     query("UPDATE notifications SET is_read = TRUE WHERE id = $1 AND user_id = $2", [notif_id, current_user["id"]])
     return {"ok": True}
-
-
-_COLLEGES_CACHE = {"at": 0.0, "data": None}

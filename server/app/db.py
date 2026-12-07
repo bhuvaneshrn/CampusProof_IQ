@@ -239,34 +239,11 @@ def init_db():
             log.warning("[DB] No DATABASE_URL found. Starting built-in SQLite database (NON-PERSISTENT).")
             _init_sqlite("sqlite-demo")
 
-        schema_sql = (Path(__file__).resolve().parent / "schema.sql").read_text(encoding="utf-8")
-        if _pg_pool is not None:
-            _execute_pg(schema_sql, [])
-        else:
-            for stmt in [s.strip() for s in schema_sql.split(";") if s.strip()]:
-                query(stmt)
-
-        mock_migrations = [
-            "ALTER TABLE mock_drives ADD COLUMN rounds_count INTEGER DEFAULT 3",
-            'ALTER TABLE mock_drives ADD COLUMN rounds_config_json TEXT DEFAULT \'["Aptitude","Machine Test","Interview"]\'',
-            "ALTER TABLE mock_drives ADD COLUMN scheduled_date TEXT DEFAULT '2026-12-20'",
-            "ALTER TABLE mock_drives ADD COLUMN description TEXT DEFAULT ''",
-        ]
-        try:
-            query("SELECT rounds_count FROM mock_drives LIMIT 1")
-        except Exception:
-            for m in mock_migrations:
-                try:
-                    query(m)
-                except Exception:
-                    pass
-
-        # Performance indexes are a schema change: NOT applied automatically. See db_indexes.sql / PATCH_NOTES_5.
-        if (os.getenv("APPLY_PERF_INDEXES") or "").lower() == "true":
-            idx = (Path(__file__).resolve().parent.parent / "db_indexes.sql")
-            if idx.exists():
-                for stmt in [s.strip() for s in idx.read_text(encoding="utf-8").split(";") if s.strip() and not s.strip().startswith("--")]:
-                    query(stmt)
+        if _sqlite_conn is not None:
+            schema_sql = (Path(__file__).resolve().parent / "schema.sql").read_text(encoding="utf-8")
+            for statement in schema_sql.split(";"):
+                if statement.strip():
+                    query(statement)
 
         interval = _env_int("DB_KEEPALIVE_SECONDS", 0)
         if interval > 0 and _pg_pool is not None and not _keepalive_started:
@@ -296,9 +273,15 @@ def query(sql: str, params: Optional[List[Any]] = None) -> List[dict]:
         sq_sql, sq_params = _translate_pg_to_sqlite(sql, param_tuple)
         t0 = time.perf_counter()
         cur = _sqlite_conn.cursor()
-        cur.execute(sq_sql, sq_params)
-        _sqlite_conn.commit()
-        rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+        try:
+            cur.execute(sq_sql, sq_params)
+            rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+            _sqlite_conn.commit()
+        except Exception:
+            _sqlite_conn.rollback()
+            raise
+        finally:
+            cur.close()
         perf.record_db(0.0, (time.perf_counter() - t0) * 1000, sql)
         return rows
 

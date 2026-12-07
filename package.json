@@ -7,6 +7,8 @@
     "install:server": "pip install -r server/requirements.txt",
     "install:client": "npm install --prefix client",
     "dev:server": "python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000 --reload",
+    "start:client": "npm run start --prefix client",
+    "test:e2e": "npm run test:e2e --prefix client",
     "dev:client": "npm run dev --prefix client",
     "build": "npm run build --prefix client",
     "start": "python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000",

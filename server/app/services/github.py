@@ -156,3 +156,23 @@ async def analyze_github_repository(repo_input: str, student_github_username: st
         "complexityRating": "High" if total_sampled > 40 else ("Moderate-High" if total_sampled > 12 else "Standard"),
         "overview": overview, "analyzedAt": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def record_github_verification(analysis, current_user):
+    from .audit import log_audit
+
+    log_audit(
+        "GITHUB_REPO_VERIFIED",
+        college_id=current_user.get("collegeId"),
+        university_id=current_user.get("universityId"),
+        actor_id=current_user["id"],
+        actor_name=current_user["name"],
+        actor_role=current_user["role"],
+        target_type="github_repo",
+        target_id=analysis["fullName"],
+        details={
+            "totalMembers": analysis["totalMembers"],
+            "topMainCommitter": (analysis.get("topMainBranchCommitter") or {}).get("username"),
+            "live": analysis["live"],
+        },
+    )

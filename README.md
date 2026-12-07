@@ -1,83 +1,67 @@
-# CampusProof IQ — Agentic Placement Intelligence Platform
+# CampusProof IQ
 
-Multi-tenant, evidence-verified EdTech & Campus Placement Intelligence platform built with **React + TypeScript + Vite + Tailwind CSS**, **Python (FastAPI + Uvicorn)**, **Neon PostgreSQL**, **Groq AI** (separate Resume & Chat keys), **Deepgram Voice AI** (STT/TTS), and **GitHub REST API**.
+CampusProof IQ is a campus placement platform for students, placement teams, administrators, mentors, and recruiters. It uses Next.js, TypeScript, Tailwind CSS v4, FastAPI, and PostgreSQL. It can run against Neon PostgreSQL or a standard PostgreSQL instance.
 
----
+## Docker deployment
 
-## Project at a glance
+1. Copy [.env.example](.env.example) to `.env` at the repository root and fill in `DATABASE_URL`, `JWT_SECRET`, and `MFA_ENCRYPTION_KEY`. For Neon, set `MIGRATION_DATABASE_URL` to the direct connection when the runtime uses a pooled endpoint. The migration credentials need permission to create and alter schema objects.
+2. Generate independent signing and encryption keys with these commands and store the outputs in `.env`.
 
-CampusProof IQ helps students prepare for campus placements and gives training and placement teams a way to review readiness. Students can build profiles, submit skills evidence, connect GitHub repositories, and practice mock interviews. Staff use role-specific dashboards to review evidence, manage mock drives, and track eligibility and readiness.
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(48))"
+   python -c "import secrets,base64; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+   ```
 
-| Path | What it contains |
-| --- | --- |
-| `client/src/portals/` | React and TypeScript dashboards for students, placement officers, administrators, mentors, and recruiters |
-| `server/app/routes/` | FastAPI routes for accounts, student activity, role-specific workflows, and files |
-| `server/app/services/` | GitHub evidence inspection, AI-assisted resume and interview features, and audit records |
-| `server/app/schema.sql` | PostgreSQL schema for institutions, profiles, evidence, and placement workflows |
-| `server/test/` | Backend tests for routes, tenancy, audit behavior, and performance |
+3. Set the integration keys you use. Groq reads `GROQ_RESUME_API_KEY`, `GROQ_CHAT_API_KEY`, and optionally `GROQ_INTERVIEW_API_KEY`. Voice uses `DEEPGRAM_API_KEY`. GitHub accepts `GITHUB_TOKEN` for authenticated API limits.
+4. Start the services.
 
-## Quick Start Commands
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
 
-### 1. Install Dependencies (first time only)
+If your existing settings are in `server/.env`, add `MFA_ENCRYPTION_KEY` there and use `docker compose --env-file server/.env up --build -d`. Apply the same `--env-file server/.env` option to subsequent Compose commands.
+
+Open http://localhost:3000. The migration container upgrades PostgreSQL before the API starts. The web and worker services start after the API is ready. Redis uses separate logical databases for cache and authentication state, the Celery broker, and task results. Named volumes persist Redis and uploads. Only the web port is published by default, bound to loopback. For remote access, route HTTPS traffic to that port through your host's reverse proxy.
+
+Before upgrading an existing deployment, take a database backup and retain its upload files. The baseline adopts existing tables and adds the known missing columns, performance indexes, and audit trigger. Index creation can lock writes while building. Run migrations during a planned deployment window for large databases. The revisions are forward-only. Restore a backup if an earlier database state is needed. Move existing uploaded files from `server/uploads` to the Compose upload volume if the old deployment stored them locally.
+
+### Privileged MFA enrollment
+
+Accounts with a privileged role require an authenticator. For an existing active account, an operator runs the enrollment command in a private terminal and confirms a code from the account holder's authenticator.
+
 ```bash
-pip install -r server/requirements.txt
-npm run install:client
+docker compose exec api python -m app.enroll_mfa admin@example.com
 ```
 
-### 2. Configure Environment (`server/.env`)
-Copy `server/.env.example` to `server/.env` and set your keys:
-- `DATABASE_URL` — Neon PostgreSQL connection string (leave blank to use built-in SQLite fallback)
-- `GROQ_RESUME_API_KEY` & `GROQ_RESUME_MODEL=openai/gpt-oss-120b`
-- `GROQ_CHAT_API_KEY` & `GROQ_CHAT_MODEL=openai/gpt-oss-20b`
-- `DEEPGRAM_API_KEY` — Deepgram Voice Consultant STT/TTS
-- `GITHUB_TOKEN` — Optional GitHub PAT for higher API rate limits
+The setup URI contains a secret. Treat it like a password. Use the subsequent code to sign in because enrollment consumes the confirmation code. Other users can enable or disable MFA from Account Settings with their password and an authenticator code. Store the encryption key durably because existing enrollments depend on it.
 
-### 3. Verify APIs & Seed Neon PostgreSQL
+## Local development
+
 ```bash
-python server/check_apis.py
+python -m pip install -r server/requirements.txt pytest
+npm ci --prefix client
 ```
 
-### 4. Run Both Backend (Python) & Frontend (Development Mode)
-Open **two terminals** from the project root (`c:\Users\shyam\OneDrive\Desktop\edtech`):
+Copy `.env.example` to `server/.env`. For PostgreSQL, run `python -m alembic -c server/alembic.ini upgrade head` before starting the API. With an empty `DATABASE_URL`, development uses a temporary SQLite database. Set `SEED_DEMO_DATA=true` for demo accounts and use `DEMO_MODE=true` with a locally chosen `DEMO_MFA_CODE` only when testing the demo's privileged login.
 
-**Terminal 1 — Start Python FastAPI Backend (`http://localhost:5000`):**
+Run `npm run dev:server` and `npm run dev:client` in separate terminals and open http://localhost:5173. Next.js forwards relative API requests to port 5000. To use a different backend, set `API_ORIGIN` before launching Next.js or building its production output.
+
+For local queued analysis, set `REDIS_URL`, `CELERY_BROKER_URL`, and `CELERY_RESULT_BACKEND` in `server/.env` to your Redis instance and start the worker from `server` with `celery -A app.worker:queue worker --loglevel=INFO`. For a Windows local worker use `--pool=solo`. The GitHub Inspector queues jobs when the broker is configured, then polls the owner-scoped status endpoint. Existing API clients can still request synchronous analysis. Login and registration GitHub linking, Groq, and interactive Deepgram calls keep their current request/response behavior.
+
+## Tests and monitoring
+
 ```bash
-python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000 --reload
-```
-*(or `npm run dev:server`)*
-
-**Terminal 2 — Start Frontend Dev Server (`http://localhost:5173`):**
-```bash
-npm run dev:client
-```
-
-Then open **`http://localhost:5173`** in your browser.
-
----
-
-### 5. Run Single-Port Production Mode (Optional)
-Build the React frontend and serve everything directly from Python FastAPI on `http://localhost:5000`:
-```bash
-npm run build
-python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000
+python -m pytest server/test
+npx --prefix client playwright install chromium
+npm run test:e2e
 ```
 
----
+Playwright runs Next.js and a disposable, seeded FastAPI instance. It checks same-origin API routing, student sign-in, session restoration, and invalid credentials. The separate PostgreSQL performance suite uses `pgserver` when installed. It also accepts `CAMPUSPROOF_TEST_PG_URL` for an explicitly disposable PostgreSQL database. The suite resets the public schema in that database.
 
-## Demo Login Credentials (Privileged MFA OTP: `123456`)
+```bash
+docker compose --profile monitoring up -d
+docker compose logs -f api worker
+```
 
-| Role | Email | Password | MFA |
-| :--- | :--- | :--- | :--- |
-| **Main Admin (Platform)** | `mainadmin@campusproof.edu` | `Admin@123` | `123456` |
-| **University Admin (MTU)** | `univadmin@mtu.edu` | `Univ@123` | `123456` |
-| **College Admin (VPPCOE)** | `collegeadmin@vppcoe.edu` | `College@123` | `123456` |
-| **College Admin (SPIT)** | `collegeadmin@spit.edu` | `College@123` | `123456` |
-| **T&P Officer (VPPCOE)** | `tnp@vppcoe.edu` | `Tnp@123` | `123456` |
-| **T&P Officer (SPIT)** | `tnp@spit.edu` | `Tnp@123` | `123456` |
-| **Department Coordinator** | `dept@vppcoe.edu` | `Dept@123` | None |
-| **Mentor / Assessor** | `mentor@vppcoe.edu` | `Mentor@123` | None |
-| **Recruiter** | `recruiter@techcorp.io` | `Recruiter@123` | None |
-| **Student (VPPCOE - Rahul)** | `rahul.sharma@vppcoe.edu` | `Student@123` | Self-Register Supported |
-| **Student (SPIT - Aditya)** | `aditya.joshi@spit.edu` | `Student@123` | Self-Register Supported |
-
-See `CampusProof_IQ_Documentation_and_Credentials.pdf` for full architecture, database schema, and role/page documentation.
+Prometheus at http://localhost:9090 scrapes internal API metrics. Query `campusproof_http_requests_total` and `campusproof_http_duration_seconds_bucket` for traffic and latency by route template. `/api/health` reports liveness and `/api/ready` checks PostgreSQL migration state and configured Redis connectivity. JSON request logs include a request ID, route template, status, and duration. Check worker health with `docker compose ps`.

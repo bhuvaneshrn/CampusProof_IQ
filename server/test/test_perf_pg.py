@@ -1,5 +1,5 @@
 """Real-PostgreSQL tests (skipped automatically if the `pgserver` package is not installed: pip install pgserver)."""
-import importlib.util, json, logging, re, shutil, sys, threading, time, types
+import importlib.util, json, logging, os, re, shutil, sys, threading, time, types
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -7,13 +7,20 @@ import pytest
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from conftest import ROOT
+from alembic import command
+from alembic.config import Config
 
 psycopg2 = pytest.importorskip("psycopg2")
-pgserver = pytest.importorskip("pgserver")
+
 
 
 @pytest.fixture(scope="session")
 def pg_uri(tmp_path_factory):
+    disposable_url = os.getenv("CAMPUSPROOF_TEST_PG_URL")
+    if disposable_url:
+        yield disposable_url
+        return
+    pgserver = pytest.importorskip("pgserver")
     srv = pgserver.get_server(str(tmp_path_factory.mktemp("pgdata")), cleanup_mode="stop")
     yield srv.get_uri()
     srv.cleanup()
@@ -25,7 +32,7 @@ def build(pg_uri, tmp_path, monkeypatch, init=True, database_url=None, **overrid
     pkg_dir = tmp_path / "app"; (pkg_dir / "services").mkdir(parents=True)
     for rel in ("perf.py", "db.py", "fastpaths.py", "auth.py", "services/audit.py"):
         shutil.copy(ROOT / "app" / rel, pkg_dir / rel)
-    shutil.copy(ROOT / "tests" / "pg_schema.sql", pkg_dir / "schema.sql")
+    shutil.copy(ROOT / "app" / "schema.sql", pkg_dir / "schema.sql")
     base = {"DATABASE_URL": database_url or pg_uri, "DB_POOL_MIN": "4", "DB_POOL_MAX": "8", "DB_ACQUIRE_TIMEOUT": "10",
             "JWT_SECRET": "x" * 40, "AUTH_CACHE_TTL_SECONDS": "0"}
     base.update(overrides)
@@ -44,7 +51,10 @@ def build(pg_uri, tmp_path, monkeypatch, init=True, database_url=None, **overrid
     audit = load("app.services.audit", "services/audit.py")
     audit.FAILURE_LOG = tmp_path / "audit_failures.log"
     e = SimpleNamespace(perf=perf, db=db, fast=fast, audit=audit, uri=pg_uri)
-    if init: db.init_db()
+    if init:
+        monkeypatch.setenv("MIGRATION_DATABASE_URL", pg_uri)
+        command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
+        db.init_db()
     return e
 
 @pytest.fixture
@@ -274,8 +284,8 @@ def test_audit_triggers_chain_and_tamper_detection_on_real_postgres(env):
     env.db.query("DROP TRIGGER audit_logs_no_change ON audit_logs")                    # attacker with DB-owner rights
     env.db.query("UPDATE audit_logs SET details_json = '{\"i\":999}' WHERE seq = 5")
     r = env.audit.verify_chain(1); assert (r["ok"], r["firstBadSeq"], r["reason"]) == (False, 5, "hash_mismatch")
-    env.audit.ensure_audit_schema(force=True)                                            # app restart re-creates the trigger
-    with pytest.raises(Exception, match="append-only"): env.db.query("DELETE FROM audit_logs")
+    with pytest.raises(env.audit.AuditError, match="append-only"):
+        env.audit.ensure_audit_schema(force=True)
 
 def test_audit_concurrent_writers_on_real_postgres(env):
     errs = []

@@ -111,7 +111,7 @@ def tree(tmp_path):
     (tmp_path / "tools").mkdir(); r = tmp_path / "app" / "routes"; r.mkdir(parents=True)
     for f in ("apply_fixes.py", "apply_perf.py"): shutil.copy(ROOT / "tools" / f, tmp_path / "tools")
     shutil.copy(ROOT / "app/routes/perf_routes_fixes.py", r)
-    (r / "student_routes.py").write_text(STUDENT); (r / "auth_routes.py").write_text(AUTH); (r / "conv_routes.py").write_text(CONV)
+    (r / "student_routes.py").write_text(STUDENT); (r / "auth_routes.py").write_text(AUTH); (r / "conv_routes.py").write_text(CONV, encoding="utf-8")
     return tmp_path
 
 def run_tool(tree, *a): return subprocess.run([sys.executable, "tools/apply_perf.py", *a], cwd=tree, capture_output=True, text=True)
