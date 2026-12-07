@@ -4,6 +4,18 @@ Multi-tenant, evidence-verified EdTech & Campus Placement Intelligence platform 
 
 ---
 
+## Project at a glance
+
+CampusProof IQ helps students prepare for campus placements and gives training and placement teams a way to review readiness. Students can build profiles, submit skills evidence, connect GitHub repositories, and practice mock interviews. Staff use role-specific dashboards to review evidence, manage mock drives, and track eligibility and readiness.
+
+| Path | What it contains |
+| --- | --- |
+| `client/src/portals/` | React and TypeScript dashboards for students, placement officers, administrators, mentors, and recruiters |
+| `server/app/routes/` | FastAPI routes for accounts, student activity, role-specific workflows, and files |
+| `server/app/services/` | GitHub evidence inspection, AI-assisted resume and interview features, and audit records |
+| `server/app/schema.sql` | PostgreSQL schema for institutions, profiles, evidence, and placement workflows |
+| `server/test/` | Backend tests for routes, tenancy, audit behavior, and performance |
+
 ## Quick Start Commands
 
 ### 1. Install Dependencies (first time only)
