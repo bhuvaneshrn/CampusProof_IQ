@@ -185,12 +185,13 @@ async def http_exception_handler(
 # HEALTH CHECK
 # --------------------------------------------------
 
-@app.get("/api/health")
-def health():
-
+@app.get("/")
+def root():
     return {
-        "ok": True,
-        "platform": "CampusProof IQ",
+        "status": "running",
+        "application": "CampusProof IQ API",
+        "health": "/api/health",
+        "docs": "/docs"
     }
 
 
