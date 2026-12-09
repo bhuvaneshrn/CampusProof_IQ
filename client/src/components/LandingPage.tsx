@@ -6,7 +6,7 @@ interface Props {
 }
 
 // Matches the video's own background so the clip melts into the page.
-const STAGE_BG = '#F1F2F5';
+const STAGE_BG = '#11161B';
 const EXIT_MS = 700;
 const END_HOLD_MS = 450;
 
@@ -184,7 +184,7 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
           <button
             type="button"
             onClick={finishIntro}
-            className="group px-4 py-2 rounded-full bg-[#17151B] hover:bg-brand text-white text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors duration-200 cursor-pointer"
+            className="button-secondary group px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors duration-200 cursor-pointer"
           >
             Skip
             <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />

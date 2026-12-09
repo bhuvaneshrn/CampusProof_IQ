@@ -178,7 +178,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
         ].map(([label, val, sub]) => (
           <div key={label} className="glass-card rounded-2xl p-4">
             <div className="text-[11px] text-[#6A6158] font-medium">{label}</div>
-            <div className="text-2xl font-extrabold text-[#17151B] mt-1">{val}</div>
+            <div className="dashboard-metric text-[#17151B] mt-1">{val}</div>
             <div className="text-[11px] text-brand-ink mt-1">{sub}</div>
           </div>
         ))}
@@ -199,7 +199,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                 <defs>
                   <linearGradient id="funnelGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#FB923C" stopOpacity={0.55} />
+                    <stop offset="100%" stopColor="var(--brand)" stopOpacity={0.55} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#DFD7C8" />
@@ -222,8 +222,8 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
               <AreaChart data={data?.monthlyComparison || []}>
                 <defs>
                   <linearGradient id="appsGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#38BDF8" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="#38BDF8" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="var(--highlight)" stopOpacity={0.45} />
+                    <stop offset="95%" stopColor="var(--highlight)" stopOpacity={0.02} />
                   </linearGradient>
                   <linearGradient id="selGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="var(--brand-accent)" stopOpacity={0.5} />
@@ -235,7 +235,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Legend />
-                <Area type="monotone" dataKey="applications" name="Applications" stroke="#38BDF8" fill="url(#appsGrad)" strokeWidth={2} />
+                <Area type="monotone" dataKey="applications" name="Applications" stroke="var(--highlight)" fill="url(#appsGrad)" strokeWidth={2} />
                 <Area type="monotone" dataKey="selections" name="Selections" stroke="var(--brand-accent)" fill="url(#selGrad)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>

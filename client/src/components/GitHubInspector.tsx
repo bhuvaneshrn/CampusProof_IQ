@@ -11,7 +11,7 @@ interface Props {
   compact?: boolean;
 }
 
-const COLORS = ['var(--brand)', 'var(--brand-accent)', '#17151B', 'var(--brand)', '#6A6158', 'var(--brand-ink)'];
+const COLORS = ['var(--brand)', 'var(--brand-accent)', 'var(--highlight)', 'var(--brand)', 'var(--status-neutral)', 'var(--brand-ink)'];
 
 export const GitHubInspector: React.FC<Props> = ({
   initialUrl = 'https://github.com/expressjs/express',

@@ -134,21 +134,21 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Affiliated Colleges</div>
-              <div className="text-2xl font-extrabold text-[#17151B] mt-1">{totals.collegesCount}</div>
+              <div className="dashboard-metric text-[#17151B] mt-1">{totals.collegesCount}</div>
               <div className="text-[11px] text-brand-ink mt-0.5">{university?.name}</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Total Students</div>
-              <div className="text-2xl font-extrabold text-[#17151B] mt-1">{totals.totalStudents}</div>
+              <div className="dashboard-metric text-[#17151B] mt-1">{totals.totalStudents}</div>
             </div>
             <div className="p-4 rounded-2xl bg-brand-accent/10 border border-brand-accent/35">
               <div className="text-xs text-brand-accent-ink">Total Placed</div>
-              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">{totals.totalPlaced}</div>
+              <div className="dashboard-metric text-brand-accent-ink mt-1">{totals.totalPlaced}</div>
               <div className="text-[11px] text-[#6A6158]">Rate: {totals.overallPlacementRate}%</div>
             </div>
             <div className="p-4 rounded-2xl bg-brand/10 border border-brand/35">
               <div className="text-xs text-brand-ink">Total Unplaced</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">{totals.totalUnplaced}</div>
+              <div className="dashboard-metric text-brand-ink mt-1">{totals.totalUnplaced}</div>
               <div className="text-[11px] text-[#6A6158]">Active remediation cohorts</div>
             </div>
           </div>
@@ -205,7 +205,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                       </p>
                     </div>
                     <div className="text-right">
-                      <div className="text-2xl font-extrabold text-brand-accent-ink">{c.kpis.placementRate}%</div>
+                      <div className="dashboard-metric text-brand-accent-ink">{c.kpis.placementRate}%</div>
                       <div className="text-[11px] text-[#6A6158]">Placement Rate</div>
                     </div>
                   </div>

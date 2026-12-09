@@ -153,7 +153,7 @@ export const AuthScreen: React.FC<Props> = ({
               PVPPCOE T.P.O. • Agentic Placement Intelligence
             </div>
           </div>
-          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#FFFAF4]">
+          <h1 className="text-[28px] font-bold tracking-tight text-[#FFFAF4]">
             CampusProof <span className="text-brand">IQ</span>
           </h1>
           <p className="text-[#D8D1C7] mt-3 text-sm leading-relaxed">

@@ -77,7 +77,7 @@ export const TicketDetail: React.FC<{ ticketId: number; onBack: () => void; onCh
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="text-xs text-brand-ink font-semibold flex items-center gap-1 cursor-pointer">
+      <button onClick={onBack} className="button-secondary text-xs text-brand-ink font-semibold flex items-center gap-1 cursor-pointer">
         <ArrowLeft className="w-3.5 h-3.5" /> Back to tickets
       </button>
 

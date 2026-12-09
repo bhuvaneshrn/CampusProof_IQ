@@ -74,14 +74,14 @@ const NeonTpoLogo: React.FC<{ active?: boolean }> = ({ active }) => (
   <span
     className={`relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-[#070B14] border ${
       active
-        ? 'border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.85),0_0_28px_color-mix(in_srgb,var(--brand)_55%,transparent)]'
-        : 'border-cyan-400/70 shadow-[0_0_10px_rgba(34,211,238,0.55)]'
+        ? 'border-cyan-400 shadow-[0_0_16px_rgba(91,155,243,0.85),0_0_28px_color-mix(in_srgb,var(--brand)_55%,transparent)]'
+        : 'border-cyan-400/70 shadow-[0_0_10px_rgba(91,155,243,0.55)]'
     }`}
   >
     <svg viewBox="0 0 36 36" className="w-6 h-6">
       <defs>
         <linearGradient id="tpoNeonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#22D3EE" />
+          <stop offset="0%" stopColor="var(--accent)" />
           <stop offset="50%" stopColor="var(--brand)" />
           <stop offset="100%" stopColor="#34D399" />
         </linearGradient>
@@ -92,9 +92,9 @@ const NeonTpoLogo: React.FC<{ active?: boolean }> = ({ active }) => (
         y="21.5"
         textAnchor="middle"
         fontSize="9.5"
-        fontWeight="900"
+        fontWeight="700"
         fill="url(#tpoNeonGrad)"
-        fontFamily="Inter, sans-serif"
+        fontFamily="Roboto, Arial, sans-serif"
         letterSpacing="0.5"
       >
         TPO
@@ -602,7 +602,7 @@ export const VoiceCommandWidget: React.FC<Props> = ({
         title='Click to open TPO Assistant (or say "Hey TP" / "Bye TP")'
         className={`px-3.5 py-2 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-bold cursor-pointer transition border ${
           listening && awake
-            ? 'bg-[#090F1D] text-cyan-200 border-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.45)]'
+            ? 'bg-[#090F1D] text-cyan-200 border-cyan-400 shadow-[0_0_20px_rgba(91,155,243,0.45)]'
             : 'bg-[#17151B] dark:bg-[#0B1221] text-white border-cyan-400/40 hover:scale-105'
         }`}
       >

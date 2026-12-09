@@ -905,26 +905,26 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="glass-card p-4 rounded-2xl border border-brand/35">
               <div className="text-xs text-brand-ink">Readiness &amp; Officer-Verified Skills</div>
-              <div className="text-2xl font-extrabold text-[#17151B] mt-1">
+              <div className="dashboard-metric text-[#17151B] mt-1">
                 {summary.readinessScore ?? profile.readiness_score}% <span className="text-sm font-normal text-[#6A6158]">({summary.verifiedSkillsCount} verified / {summary.evidenceLinkedSkillsCount ?? 0} linked)</span>
               </div>
               <div className="text-[11px] text-[#6A6158] mt-1">Verified Docs: {summary.verifiedEvidenceCount ?? 0} • Target: {profile.targetRoles?.[0]}</div>
             </div>
             <div className="glass-card p-4 rounded-2xl">
               <div className="text-xs text-[#6A6158]">Open Learning Gaps</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">{summary.openGapsCount}</div>
+              <div className="dashboard-metric text-brand-ink mt-1">{summary.openGapsCount}</div>
               <div className="text-[11px] text-[#6A6158] mt-1">
                 {data?.learningGaps ? `${data.learningGaps.missingSkillsCount} missing + ${data.learningGaps.weakEvidenceSkillsCount} weak evidence` : `Next deadline: ${summary.nextDeadline}`}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Pending Appeals</div>
-              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">{summary.pendingAppealsCount}</div>
+              <div className="dashboard-metric text-brand-accent-ink mt-1">{summary.pendingAppealsCount}</div>
               <div className="text-[11px] text-[#6A6158] mt-1">Policy-versioned reviews</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Expiring / Expired Skills</div>
-              <div className="text-2xl font-extrabold text-rose-700 mt-1">{summary.expiringSkillsCount}</div>
+              <div className="dashboard-metric text-rose-700 mt-1">{summary.expiringSkillsCount}</div>
               <div className="text-[11px] text-[#6A6158] mt-1">
                 GitHub Consent: {profile.consent?.githubReadOnly ? 'Active (Read-Only)' : 'Revoked'}
               </div>
@@ -2246,7 +2246,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <Legend />
                   <Line type="monotone" dataKey="aptitude_score" name="Aptitude (/30)" stroke="var(--brand)" strokeWidth={2.5} dot={{ r: 4 }} />
                   <Line type="monotone" dataKey="machine_score" name="Machine Test (/20)" stroke="var(--brand-accent)" strokeWidth={2.5} dot={{ r: 4 }} />
-                  <Line type="monotone" dataKey="interview_score" name="AI Interview (/20)" stroke="#38BDF8" strokeWidth={2.5} dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="interview_score" name="AI Interview (/20)" stroke="var(--highlight)" strokeWidth={2.5} dot={{ r: 4 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

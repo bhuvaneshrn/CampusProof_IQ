@@ -113,7 +113,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               </div>
 
               {/* Groq AI Executive Overview */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-[#FFFAF4] to-[#F3EFE7] border border-brand/30 space-y-3">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-[#212B36] to-[#11161B] border border-brand/30 space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> Groq AI Executive Assessment
                 </div>
@@ -161,7 +161,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                           {(data.aiOverview?.skillBreakdown || []).map((entry: any, idx: number) => (
                             <Cell
                               key={idx}
-                              fill={entry.state === 'Verified' ? 'var(--brand-accent)' : entry.state === 'Evidence-linked' ? 'var(--brand)' : '#9A8F84'}
+                              fill={entry.state === 'Verified' ? 'var(--brand-accent)' : entry.state === 'Evidence-linked' ? 'var(--brand)' : 'var(--status-neutral)'}
                             />
                           ))}
                         </Bar>

@@ -329,7 +329,7 @@ export function App() {
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <div className="text-sm font-bold text-[#17151B] capitalize">
+              <div className="page-heading text-sm font-bold text-[#17151B] capitalize">
                 {navItems.find((n) => n.id === activePage)?.label || 'Dashboard'}
               </div>
               <div className="text-[11px] text-[#6A6158]">

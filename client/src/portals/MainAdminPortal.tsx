@@ -78,7 +78,7 @@ const Stat: React.FC<{ label: string; value: React.ReactNode; onClick?: () => vo
     className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-left enabled:cursor-pointer enabled:hover:border-brand"
   >
     <div className="text-xs text-[#6A6158]">{label}</div>
-    <div className="text-2xl font-bold text-[#17151B] mt-1">{value}</div>
+    <div className="dashboard-metric text-[#17151B] mt-1">{value}</div>
   </button>
 );
 
