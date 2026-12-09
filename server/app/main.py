@@ -58,6 +58,7 @@ from .routes import (
     audit_routes,
     auth_routes,
     branding_routes,
+    browser_checks_routes,
     files_routes,
     placement_ops_routes,
     roles_routes,
@@ -72,7 +73,7 @@ if PROD:
     migration_config = Config(str(BASE_DIR / "alembic.ini"))
     migration_head = ScriptDirectory.from_config(migration_config).get_current_head()
 else:
-    migration_head = os.getenv("EXPECTED_MIGRATION_HEAD", "0008")
+    migration_head = os.getenv("EXPECTED_MIGRATION_HEAD", "0009")
 
 
 def check_database():
@@ -300,3 +301,4 @@ app.include_router(admin_routes.router, prefix="/api")
 app.include_router(support_routes.router, prefix="/api")
 app.include_router(branding_routes.router, prefix="/api")
 app.include_router(placement_ops_routes.router, prefix="/api")
+app.include_router(browser_checks_routes.router, prefix="/api")

@@ -8,5 +8,11 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  // Browser extensions (password managers, reading tools) add attributes to <html> and <body> before React loads.
+  // This ignores attribute differences on these two tags only; mismatches anywhere else are still reported.
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body suppressHydrationWarning>{children}</body>
+    </html>
+  );
 }

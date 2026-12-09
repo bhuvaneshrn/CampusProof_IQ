@@ -38,7 +38,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
         <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#FFFAF4]/95 backdrop-blur border-b border-[#DFD7C8]">
           <div>
             <h2 className="text-lg font-bold text-[#17151B] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#BF3B0B]" />
+              <Sparkles className="w-5 h-5 text-brand-ink" />
               Student Full Overview & Groq Skill Percentage Analysis
             </h2>
             <p className="text-xs text-[#6A6158]">
@@ -56,7 +56,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
         <div className="p-6 space-y-6">
           {loading && (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-[#6A6158]">
-              <Loader2 className="w-8 h-8 animate-spin text-[#BF3B0B]" />
+              <Loader2 className="w-8 h-8 animate-spin text-brand-ink" />
               <span className="text-sm">Generating Groq AI Overview & Skill Percentages...</span>
             </div>
           )}
@@ -75,7 +75,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     {data.user?.email} • Roll: {data.student?.roll_no}
                   </div>
                   <div className="flex flex-wrap gap-2 mt-3 text-xs">
-                    <span className="px-2.5 py-1 rounded-full bg-[#F05A28]/12 text-[#BF3B0B] border border-[#F05A28]/30">
+                    <span className="px-2.5 py-1 rounded-full bg-brand/12 text-brand-ink border border-brand/30">
                       {data.college?.code} — {data.student?.branch}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-[#EAE3D5] text-[#2D2824]">
@@ -84,8 +84,8 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     <span
                       className={`px-2.5 py-1 rounded-full border ${
                         data.student?.placement_status === 'placed'
-                          ? 'bg-[#1F7A4D]/12 text-[#1F7A4D] border-[#1F7A4D]/35'
-                          : 'bg-[#F05A28]/12 text-[#BF3B0B] border-[#F05A28]/30'
+                          ? 'bg-brand-accent/12 text-brand-accent-ink border-brand-accent/35'
+                          : 'bg-brand/12 text-brand-ink border-brand/30'
                       }`}
                     >
                       {data.student?.placement_status?.toUpperCase()}
@@ -93,8 +93,8 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     </span>
                   </div>
                 </div>
-                <div className="p-4 rounded-xl bg-[#F05A28]/10 border border-[#F05A28]/35">
-                  <div className="text-xs text-[#BF3B0B]">Readiness Score</div>
+                <div className="p-4 rounded-xl bg-brand/10 border border-brand/35">
+                  <div className="text-xs text-brand-ink">Readiness Score</div>
                   <div className="text-3xl font-extrabold text-[#17151B] mt-1">
                     {data.aiOverview?.overallReadinessPct == null ? '—' : `${data.aiOverview.overallReadinessPct}%`}
                   </div>
@@ -108,19 +108,19 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                   <div className="text-sm font-semibold text-[#17151B] mt-1 truncate">
                     @{data.student?.github_username || 'Not linked'}
                   </div>
-                  <div className="text-xs text-[#1F7A4D] mt-1">LeetCode Solved: {data.student?.leetcode_solved || 0}</div>
+                  <div className="text-xs text-brand-accent-ink mt-1">LeetCode Solved: {data.student?.leetcode_solved || 0}</div>
                 </div>
               </div>
 
               {/* Groq AI Executive Overview */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-[#FFFAF4] to-[#F3EFE7] border border-[#F05A28]/30 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#BF3B0B] flex items-center gap-1.5">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-[#FFFAF4] to-[#F3EFE7] border border-brand/30 space-y-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> Groq AI Executive Assessment
                 </div>
                 <p className="text-sm text-[#2D2824] leading-relaxed">{data.aiOverview?.executiveSummary}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                   <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
-                    <div className="text-xs font-semibold text-[#1F7A4D] mb-1.5 flex items-center gap-1">
+                    <div className="text-xs font-semibold text-brand-accent-ink mb-1.5 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Verified Strengths
                     </div>
                     <ul className="text-xs text-[#4A433C] space-y-1">
@@ -130,7 +130,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     </ul>
                   </div>
                   <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
-                    <div className="text-xs font-semibold text-[#BF3B0B] mb-1.5 flex items-center gap-1">
+                    <div className="text-xs font-semibold text-brand-ink mb-1.5 flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5" /> Risks & Recommended Action
                     </div>
                     <ul className="text-xs text-[#4A433C] space-y-1">
@@ -138,7 +138,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                         <li key={i}>• {r}</li>
                       ))}
                     </ul>
-                    <div className="text-xs text-[#BF3B0B] mt-2">
+                    <div className="text-xs text-brand-ink mt-2">
                       <strong>Intervention:</strong> {data.aiOverview?.recommendedIntervention}
                     </div>
                   </div>
@@ -161,7 +161,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                           {(data.aiOverview?.skillBreakdown || []).map((entry: any, idx: number) => (
                             <Cell
                               key={idx}
-                              fill={entry.state === 'Verified' ? '#1F7A4D' : entry.state === 'Evidence-linked' ? '#F05A28' : '#9A8F84'}
+                              fill={entry.state === 'Verified' ? 'var(--brand-accent)' : entry.state === 'Evidence-linked' ? 'var(--brand)' : '#9A8F84'}
                             />
                           ))}
                         </Bar>
@@ -184,10 +184,10 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
                             sk.state === 'Verified'
-                              ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]'
+                              ? 'bg-brand-accent/12 text-brand-accent-ink'
                               : sk.state === 'Expired'
                               ? 'bg-rose-600/12 text-rose-700'
-                              : 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                              : 'bg-brand/12 text-brand-ink'
                           }`}
                         >
                           {skillStateLabel(sk.state)} ({sk.confidence}%)
@@ -202,12 +202,12 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {data.githubAnalysis && (
                   <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[#1F7A4D] flex items-center gap-1.5">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-brand-accent-ink flex items-center gap-1.5">
                       <GitBranch className="w-3.5 h-3.5" /> GitHub Project Verification
                     </div>
                     <div className="text-sm font-semibold text-[#17151B]">{data.githubAnalysis.fullName}</div>
                     <p className="text-xs text-[#4A433C]">{data.githubAnalysis.overview}</p>
-                    <div className="text-xs text-[#1F7A4D]">
+                    <div className="text-xs text-brand-accent-ink">
                       Top Committer (main): @{data.githubAnalysis.topMainBranchCommitter?.username} (
                       {data.githubAnalysis.topMainBranchCommitter?.mainBranchCommits} commits) • Contributors: {data.githubAnalysis.totalMembers}
                     </div>
@@ -215,13 +215,13 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                 )}
 
                 <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[#BF3B0B] flex items-center gap-1.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink flex items-center gap-1.5">
                     <Award className="w-3.5 h-3.5" /> Mock Drives & Interviews
                   </div>
                   {(data.driveApplications || []).map((a: any) => (
                     <div key={a.id} className="text-xs p-2 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
                       <span className="font-semibold text-[#17151B]">{a.company_name}</span> ({a.role_title}) —{' '}
-                      <span className="text-[#BF3B0B]">{a.stage}</span>
+                      <span className="text-brand-ink">{a.stage}</span>
                       {a.interview_slot && <div className="text-[#6A6158]">Slot: {a.interview_slot}</div>}
                     </div>
                   ))}
@@ -236,7 +236,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               {data.student?.resume_text && (
                 <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                   <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
-                    <FileText className="w-3.5 h-3.5 text-[#BF3B0B]" /> Student Resume Text / Summary
+                    <FileText className="w-3.5 h-3.5 text-brand-ink" /> Student Resume Text / Summary
                   </div>
                   <pre className="text-xs text-[#4A433C] whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto">
                     {data.student.resume_text}
@@ -246,7 +246,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
 
               <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                 <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
-                  <Shield className="w-3.5 h-3.5 text-[#1F7A4D]" /> Recent Audit Trail
+                  <Shield className="w-3.5 h-3.5 text-brand-accent-ink" /> Recent Audit Trail
                 </div>
                 <div className="space-y-1.5 max-h-32 overflow-y-auto text-xs">
                   {(data.auditLogs || []).map((log: any) => (

@@ -109,7 +109,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
   if (loading || !data) {
     return (
       <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-[#BF3B0B]" /> Loading College Administrator Portal...
+        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading College Administrator Portal...
       </div>
     );
   }
@@ -167,7 +167,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
     <div className="space-y-6">
       <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1F7A4D] text-white text-sm font-medium shadow-xl flex items-center gap-2">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-brand-accent text-brand-accent-on text-sm font-medium shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
         </div>
       )}
@@ -179,24 +179,24 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">College Students</div>
               <div className="text-2xl font-extrabold text-[#17151B] mt-1">{kpis.totalStudents}</div>
-              <div className="text-[11px] text-[#1F7A4D] mt-0.5">
+              <div className="text-[11px] text-brand-accent-ink mt-0.5">
                 Placed: {kpis.placedCount} | Unplaced: {kpis.unplacedCount}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Appearing for Interviews</div>
-              <div className="text-2xl font-extrabold text-[#BF3B0B] mt-1">{interviewingStudents.length}</div>
+              <div className="text-2xl font-extrabold text-brand-ink mt-1">{interviewingStudents.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Active drive pipeline</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Documents Verified / Pending</div>
-              <div className="text-2xl font-extrabold text-[#BF3B0B] mt-1">
+              <div className="text-2xl font-extrabold text-brand-ink mt-1">
                 {kpis.verifiedDocsCount} <span className="text-sm text-[#6A6158]">/ {kpis.pendingDocsCount} pending</span>
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Placement Rate</div>
-              <div className="text-2xl font-extrabold text-[#1F7A4D] mt-1">{kpis.placementRate}%</div>
+              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">{kpis.placementRate}%</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Avg Pkg: {kpis.avgPackageLpa ?? '—'} LPA</div>
             </div>
           </div>
@@ -211,14 +211,14 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     <div className="font-semibold text-[#17151B]">
                       {iv.student_name} ({iv.branch})
                     </div>
-                    <div className="text-[#BF3B0B]">
+                    <div className="text-brand-ink">
                       {iv.company_name} — {iv.role_title} ({iv.stage})
                     </div>
                     <div className="text-[11px] text-[#6A6158]">{iv.interview_slot || iv.drive_date}</div>
                   </div>
                   <button
                     onClick={() => setSelectedStudentId(iv.student_profile_id)}
-                    className="px-3 py-1.5 rounded-lg bg-[#F05A28] text-white flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-brand text-brand-on flex items-center gap-1 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" /> Overview
                   </button>
@@ -237,7 +237,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                         {doc.student_name} — {doc.title}
                       </div>
                       <div className="text-[#6A6158]">
-                        {doc.type.replace('_', ' ')} • Status: <strong className="text-[#BF3B0B]">{doc.status}</strong>
+                        {doc.type.replace('_', ' ')} • Status: <strong className="text-brand-ink">{doc.status}</strong>
                       </div>
                       {doc.file_url && (
                         <div className="mt-1">
@@ -249,7 +249,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => handleVerifyDoc(doc.id, 'Verified')}
-                          className="px-2.5 py-1 rounded bg-[#1F7A4D] text-white cursor-pointer"
+                          className="px-2.5 py-1 rounded bg-brand-accent text-brand-accent-on cursor-pointer"
                         >
                           Verify
                         </button>
@@ -277,13 +277,13 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                 <button
                   key={st.id}
                   onClick={() => setSelectedStudentId(st.id)}
-                  className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] hover:border-[#F05A28] text-left transition cursor-pointer"
+                  className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] hover:border-brand text-left transition cursor-pointer"
                 >
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-bold text-[#17151B]">{st.name}</span>
                     <span
                       className={`text-[10px] px-2 py-0.5 rounded-full ${
-                        st.placement_status === 'placed' ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]' : 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                        st.placement_status === 'placed' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
                       }`}
                     >
                       {st.placement_status}
@@ -304,7 +304,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
         <div className="space-y-5">
           <form onSubmit={handleCreateUser} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
             <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-[#BF3B0B]" /> Create User Account in {college?.code}
+              <UserPlus className="w-4 h-4 text-brand-ink" /> Create User Account in {college?.code}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input type="text" required placeholder="Full Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
@@ -319,7 +319,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
               </select>
               <input type="text" placeholder="Dept (CSE/IT)" value={newDept} onChange={(e) => setNewDept(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             </div>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer">
               Create Account
             </button>
           </form>
@@ -340,7 +340,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   <tr key={u.id}>
                     <td className="px-4 py-3 font-semibold text-[#17151B]">{u.name}</td>
                     <td className="px-4 py-3 text-[#4A433C]">{u.email}</td>
-                    <td className="px-4 py-3 uppercase text-[#BF3B0B]">{u.role}</td>
+                    <td className="px-4 py-3 uppercase text-brand-ink">{u.role}</td>
                     <td className="px-4 py-3 text-[#6A6158]">{u.department || '—'}</td>
                     <td className="px-4 py-3">
                       {u.role !== 'college_admin' && (
@@ -381,7 +381,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
             <input required placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input required placeholder="Code (e.g. MECH)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input required placeholder="HOD Name" value={deptHod} onChange={(e) => setDeptHod(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Add Department
             </button>
           </form>
@@ -404,15 +404,15 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
           <h3 className="text-base font-bold text-[#17151B]">College Evidence Policies & Taxonomy Mapping (ESCO / O*NET / NSQF)</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-[#BF3B0B]">Evidence-Acceptance Policy</div>
+              <div className="font-semibold text-brand-ink">Evidence-Acceptance Policy</div>
               <div className="text-[#4A433C] mt-1">Read-only GitHub, QR Certificates, Lab Submissions, and Mentor Viva Attestations accepted equally.</div>
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-[#1F7A4D]">DPDP Retention Schedule</div>
+              <div className="font-semibold text-brand-accent-ink">DPDP Retention Schedule</div>
               <div className="text-[#4A433C] mt-1">1,095 days post-graduation; instant consent revocation supported.</div>
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-[#BF3B0B]">Skill Expiry Window</div>
+              <div className="font-semibold text-brand-ink">Skill Expiry Window</div>
               <div className="text-[#4A433C] mt-1">365 days; expired skills require fresh repo/test proof.</div>
             </div>
           </div>
@@ -431,8 +431,8 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   <YAxis stroke="#6A6158" fontSize={11} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="placed" name="Placed" fill="#10B981" radius={[8, 8, 0, 0]} />
-                  <Bar dataKey="unplaced" name="Unplaced" fill="#F05A28" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="placed" name="Placed" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="unplaced" name="Unplaced" fill="var(--brand)" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -454,7 +454,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
               {rows.map((r: any) => (
                 <div key={r.group} className="p-2.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8] flex justify-between">
                   <span>{r.group}</span>
-                  <span className={r.flagged ? 'text-rose-700' : 'text-[#1F7A4D]'}>
+                  <span className={r.flagged ? 'text-rose-700' : 'text-brand-accent-ink'}>
                     {r.selectionRate}% (Ratio {r.impactRatio})
                   </span>
                 </div>
@@ -470,7 +470,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
           {auditLogs.map((l: any) => (
             <div key={l.id} className="p-3.5 text-xs flex justify-between">
               <span>
-                <strong className="text-[#BF3B0B]">{l.action}</strong> — {l.actor_name} ({l.actor_role})
+                <strong className="text-brand-ink">{l.action}</strong> — {l.actor_name} ({l.actor_role})
               </span>
               <span className="font-mono text-[#7E746A]">{l.entry_hash}</span>
             </div>
@@ -522,7 +522,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
           >
             <div>
               <h3 className="text-base font-bold text-[#17151B] flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#BF3B0B]" />
+                <Plus className="w-4 h-4 text-brand-ink" />
                 Create Mock Drive & Configure Number of Rounds ({college?.code})
               </h3>
               <p className="text-xs text-[#6A6158] mt-0.5">
@@ -580,7 +580,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#BF3B0B]">Configure Each Round ({mockRoundsCount} Rounds)</div>
+              <div className="text-xs font-semibold text-brand-ink">Configure Each Round ({mockRoundsCount} Rounds)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {mockRoundNames.map((rName, idx) => (
                   <div key={idx} className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -603,7 +603,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
 
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer"
             >
               Publish Mock Drive to Students
             </button>
@@ -618,9 +618,9 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   <div>
                     <div className="text-sm font-bold text-[#17151B]">{md.title}</div>
                     <div className="text-xs text-[#6A6158]">
-                      Role: <strong className="text-[#BF3B0B]">{md.target_role}</strong> • Scheduled: {md.scheduled_date || '2026-12-20'} •{' '}
-                      <strong className="text-[#1F7A4D]">{md.roundsCount} Round(s)</strong> •{' '}
-                      <strong className="text-[#1F7A4D]">{md.registeredCount || 0} Registered Student(s)</strong>
+                      Role: <strong className="text-brand-ink">{md.target_role}</strong> • Scheduled: {md.scheduled_date || '2026-12-20'} •{' '}
+                      <strong className="text-brand-accent-ink">{md.roundsCount} Round(s)</strong> •{' '}
+                      <strong className="text-brand-accent-ink">{md.registeredCount || 0} Registered Student(s)</strong>
                     </div>
                   </div>
                   <button
@@ -636,7 +636,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(md.roundsConfig || []).map((r: string, i: number) => (
-                    <span key={i} className="px-2.5 py-1 rounded-full bg-[#F05A28]/10 border border-[#F05A28]/30 text-[11px] text-[#BF3B0B]">
+                    <span key={i} className="px-2.5 py-1 rounded-full bg-brand/10 border border-brand/30 text-[11px] text-brand-ink">
                       Round {i + 1}: {r}
                     </span>
                   ))}
@@ -664,7 +664,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   key={st}
                   onClick={() => setDocFilter(st)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
-                    docFilter === st ? 'bg-[#F05A28] text-white' : 'bg-[#FFFAF4] border border-[#DFD7C8] text-[#4A433C]'
+                    docFilter === st ? 'bg-brand text-brand-on' : 'bg-[#FFFAF4] border border-[#DFD7C8] text-[#4A433C]'
                   }`}
                 >
                   {st}
@@ -682,7 +682,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#17151B]">{doc.student_name}</span>
                       <span className="text-xs text-[#6A6158]">({doc.branch} • {doc.roll_no})</span>
-                      <span className="px-2 py-0.5 rounded bg-[#F05A28]/12 text-[#BF3B0B] text-[10px] uppercase">
+                      <span className="px-2 py-0.5 rounded bg-brand/12 text-brand-ink text-[10px] uppercase">
                         {doc.type.replace('_', ' ')}
                       </span>
                     </div>
@@ -690,14 +690,14 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     <div className="flex flex-wrap gap-3 text-xs pt-0.5">
                       {doc.file_url && <ProtectedFileLink fileUrl={doc.file_url} fileAvailable={doc.fileAvailable} />}
                       {doc.source_url && (
-                        <a href={doc.source_url} target="_blank" rel="noreferrer" className="text-[#1F7A4D] hover:underline py-1">
+                        <a href={doc.source_url} target="_blank" rel="noreferrer" className="text-brand-accent-ink hover:underline py-1">
                           External Link ↗
                         </a>
                       )}
                       {doc.qr_code_ref && <span className="text-[#6A6158] py-1">QR Ref: {doc.qr_code_ref}</span>}
                     </div>
                     {doc.verifier_note && (
-                      <div className="text-[11px] text-[#1F7A4D]">Note: {doc.verifier_note}</div>
+                      <div className="text-[11px] text-brand-accent-ink">Note: {doc.verifier_note}</div>
                     )}
                   </div>
 
@@ -705,10 +705,10 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     <span
                       className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
                         doc.status === 'Verified'
-                          ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]'
+                          ? 'bg-brand-accent/12 text-brand-accent-ink'
                           : doc.status === 'Rejected'
                           ? 'bg-rose-600/12 text-rose-700'
-                          : 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                          : 'bg-brand/12 text-brand-ink'
                       }`}
                     >
                       {doc.status}
@@ -722,7 +722,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     />
                     <button
                       onClick={() => handleVerifyDoc(doc.id, 'Verified')}
-                      className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer"
                     >
                       Verify
                     </button>

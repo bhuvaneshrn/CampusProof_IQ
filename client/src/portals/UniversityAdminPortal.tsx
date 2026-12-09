@@ -27,6 +27,7 @@ import {
   Cell,
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { BrandScope } from '../components/BrandScope';
 
 /** KPIs the backend cannot measure yet come back as null: show a dash, never a made-up number. */
 const fmtKpi = (value: number | null | undefined, unit: string) => (value == null ? '—' : `${value}${unit}`);
@@ -46,6 +47,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const [loading, setLoading] = useState(true);
   const [selectedCollegeId, setSelectedCollegeId] = useState<number | null>(null);
   const [toast, setToast] = useState('');
+  const [selectedBranding, setSelectedBranding] = useState<any>(null);
 
   // Create user across colleges
   const [newName, setNewName] = useState('');
@@ -75,10 +77,24 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
     load();
   }, []);
 
+  // The selected college's panel is drawn in that college's own branding, so switching colleges switches the look.
+  const brandingCollegeId = selectedCollegeId ?? data?.colleges?.[0]?.college.id;
+  useEffect(() => {
+    setSelectedBranding(null);
+    if (!brandingCollegeId) return;
+    let current = true;
+    apiRequest(`/api/colleges/${brandingCollegeId}/branding`)
+      .then((b) => current && setSelectedBranding(b))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [brandingCollegeId]);
+
   if (loading || !data) {
     return (
       <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-[#BF3B0B]" /> Loading University Administrator Portal...
+        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading University Administrator Portal...
       </div>
     );
   }
@@ -98,15 +114,15 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const selectedCollege = colleges.find((c: any) => c.college.id === selectedCollegeId) || colleges[0];
   const pieData = selectedCollege
     ? [
-        { name: 'Placed Students', value: selectedCollege.kpis.placedCount, color: '#1F7A4D' },
-        { name: 'Unplaced Students', value: selectedCollege.kpis.unplacedCount, color: '#F05A28' },
+        { name: 'Placed Students', value: selectedCollege.kpis.placedCount, color: 'var(--brand-accent)' },
+        { name: 'Unplaced Students', value: selectedCollege.kpis.unplacedCount, color: 'var(--brand)' },
       ]
     : [];
 
   return (
     <div className="space-y-6">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1F7A4D] text-white text-sm font-medium shadow-xl flex items-center gap-2">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-brand-accent text-brand-accent-on text-sm font-medium shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
         </div>
       )}
@@ -119,20 +135,20 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Affiliated Colleges</div>
               <div className="text-2xl font-extrabold text-[#17151B] mt-1">{totals.collegesCount}</div>
-              <div className="text-[11px] text-[#BF3B0B] mt-0.5">{university?.name}</div>
+              <div className="text-[11px] text-brand-ink mt-0.5">{university?.name}</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Total Students</div>
               <div className="text-2xl font-extrabold text-[#17151B] mt-1">{totals.totalStudents}</div>
             </div>
-            <div className="p-4 rounded-2xl bg-[#1F7A4D]/10 border border-[#1F7A4D]/35">
-              <div className="text-xs text-[#1F7A4D]">Total Placed</div>
-              <div className="text-2xl font-extrabold text-[#1F7A4D] mt-1">{totals.totalPlaced}</div>
+            <div className="p-4 rounded-2xl bg-brand-accent/10 border border-brand-accent/35">
+              <div className="text-xs text-brand-accent-ink">Total Placed</div>
+              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">{totals.totalPlaced}</div>
               <div className="text-[11px] text-[#6A6158]">Rate: {totals.overallPlacementRate}%</div>
             </div>
-            <div className="p-4 rounded-2xl bg-[#F05A28]/10 border border-[#F05A28]/35">
-              <div className="text-xs text-[#BF3B0B]">Total Unplaced</div>
-              <div className="text-2xl font-extrabold text-[#BF3B0B] mt-1">{totals.totalUnplaced}</div>
+            <div className="p-4 rounded-2xl bg-brand/10 border border-brand/35">
+              <div className="text-xs text-brand-ink">Total Unplaced</div>
+              <div className="text-2xl font-extrabold text-brand-ink mt-1">{totals.totalUnplaced}</div>
               <div className="text-[11px] text-[#6A6158]">Active remediation cohorts</div>
             </div>
           </div>
@@ -145,7 +161,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   University-Wide Placed vs Unplaced Students Across Every College
                 </h3>
                 <p className="text-xs text-[#6A6158] flex items-center gap-1">
-                  <MousePointerClick className="w-3.5 h-3.5 text-[#BF3B0B]" />
+                  <MousePointerClick className="w-3.5 h-3.5 text-brand-ink" />
                   Tap any college card below to inspect its detailed KPI Graph Analysis.
                 </p>
               </div>
@@ -157,8 +173,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   <YAxis stroke="#6A6158" fontSize={11} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="placed" name="Placed Students" fill="#10B981" radius={[8, 8, 0, 0]} />
-                  <Bar dataKey="unplaced" name="Unplaced Students" fill="#F05A28" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="placed" name="Placed Students" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="unplaced" name="Unplaced Students" fill="var(--brand)" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -174,13 +190,13 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   onClick={() => setSelectedCollegeId(c.college.id)}
                   className={`p-5 rounded-2xl border text-left transition cursor-pointer ${
                     isSelected
-                      ? 'bg-[#F05A28]/10 border-[#F05A28] shadow-lg shadow-indigo-950/30'
+                      ? 'bg-brand/10 border-brand shadow-lg shadow-indigo-950/30'
                       : 'bg-[#FFFAF4] border-[#DFD7C8] hover:border-[#B9AC98]'
                   }`}
                 >
                   <div className="flex justify-between items-start gap-2">
                     <div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#F05A28]/12 text-[#BF3B0B]">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-brand/12 text-brand-ink">
                         {c.college.code}
                       </span>
                       <h4 className="text-base font-bold text-[#17151B] mt-2">{c.college.name}</h4>
@@ -189,22 +205,22 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                       </p>
                     </div>
                     <div className="text-right">
-                      <div className="text-2xl font-extrabold text-[#1F7A4D]">{c.kpis.placementRate}%</div>
+                      <div className="text-2xl font-extrabold text-brand-accent-ink">{c.kpis.placementRate}%</div>
                       <div className="text-[11px] text-[#6A6158]">Placement Rate</div>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#DFD7C8] text-xs">
                     <div>
                       <span className="text-[#6A6158]">Placed:</span>{' '}
-                      <strong className="text-[#1F7A4D]">{c.kpis.placedCount}</strong>
+                      <strong className="text-brand-accent-ink">{c.kpis.placedCount}</strong>
                     </div>
                     <div>
                       <span className="text-[#6A6158]">Unplaced:</span>{' '}
-                      <strong className="text-[#BF3B0B]">{c.kpis.unplacedCount}</strong>
+                      <strong className="text-brand-ink">{c.kpis.unplacedCount}</strong>
                     </div>
                     <div>
                       <span className="text-[#6A6158]">Skill Cov:</span>{' '}
-                      <strong className="text-[#BF3B0B]">{c.kpis.verifiedSkillCoverage}%</strong>
+                      <strong className="text-brand-ink">{c.kpis.verifiedSkillCoverage}%</strong>
                     </div>
                   </div>
                 </button>
@@ -214,11 +230,19 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
           {/* Selected College Detailed KPI Graph Analysis */}
           {selectedCollege && (
-            <div className="p-6 rounded-2xl border border-[#F05A28]/40 bg-[#FFFAF4] space-y-5">
-              <div className="flex flex-wrap justify-between items-center gap-3 border-b border-[#DFD7C8] pb-4">
-                <div>
-                  <div className="text-xs text-[#BF3B0B] font-semibold uppercase">Selected College KPI Analysis</div>
-                  <h3 className="text-xl font-bold text-[#17151B]">{selectedCollege.college.name}</h3>
+            <BrandScope
+              colors={selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding : null}
+              className="p-6 rounded-2xl border border-brand/40 bg-[#FFFAF4] space-y-5"
+            >
+              <div className="flex flex-wrap justify-between items-center gap-3 border-b-2 border-brand/40 pb-4">
+                <div className="flex items-center gap-3">
+                  {selectedBranding?.collegeId === selectedCollege.college.id && selectedBranding.logoUrl && (
+                    <img src={selectedBranding.logoUrl} alt={`${selectedCollege.college.name} logo`} className="w-10 h-10 rounded-xl object-contain bg-white border border-[#DFD7C8]" />
+                  )}
+                  <div>
+                    <div className="text-xs text-brand-ink font-semibold uppercase">Selected College KPI Analysis</div>
+                    <h3 className="text-xl font-bold text-[#17151B]">{selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding.name : selectedCollege.college.name}</h3>
+                  </div>
                 </div>
                 <button
                   onClick={() =>
@@ -227,7 +251,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                       `NAAC_Report_${selectedCollege.college.code}.pdf`
                     )
                   }
-                  className="px-4 py-2 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" /> Export College NAAC PDF
                 </button>
@@ -235,12 +259,12 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
               <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
                 {[
-                  ['Placement Rate', `${selectedCollege.kpis.placementRate}%`, 'text-[#1F7A4D]'],
-                  ['Verified Skill Coverage', `${selectedCollege.kpis.verifiedSkillCoverage}%`, 'text-[#BF3B0B]'],
-                  ['Skill-Gap Closure', fmtKpi(selectedCollege.kpis.skillGapClosureRate, '%'), 'text-[#1F7A4D]'],
-                  ['Shortlist-to-Offer', fmtKpi(selectedCollege.kpis.shortlistToOfferRatio, '%'), 'text-[#BF3B0B]'],
+                  ['Placement Rate', `${selectedCollege.kpis.placementRate}%`, 'text-brand-accent-ink'],
+                  ['Verified Skill Coverage', `${selectedCollege.kpis.verifiedSkillCoverage}%`, 'text-brand-ink'],
+                  ['Skill-Gap Closure', fmtKpi(selectedCollege.kpis.skillGapClosureRate, '%'), 'text-brand-accent-ink'],
+                  ['Shortlist-to-Offer', fmtKpi(selectedCollege.kpis.shortlistToOfferRatio, '%'), 'text-brand-ink'],
                   ['Time-to-Shortlist', fmtKpi(selectedCollege.kpis.timeToShortlistDays, 'd'), 'text-[#17151B]'],
-                  ['Avg Package', fmtKpi(selectedCollege.kpis.avgPackageLpa, ' LPA'), 'text-[#1F7A4D]'],
+                  ['Avg Package', fmtKpi(selectedCollege.kpis.avgPackageLpa, ' LPA'), 'text-brand-accent-ink'],
                 ].map(([lbl, val, cls]) => (
                   <div key={lbl} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                     <div className="text-[#6A6158]">{lbl}</div>
@@ -280,14 +304,14 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                         <YAxis stroke="#6A6158" fontSize={11} />
                         <Tooltip />
                         <Legend />
-                        <Bar dataKey="placed" name="Placed" fill="#10B981" radius={[8, 8, 0, 0]} />
-                        <Bar dataKey="unplaced" name="Unplaced" fill="#F05A28" radius={[8, 8, 0, 0]} />
+                        <Bar dataKey="placed" name="Placed" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                        <Bar dataKey="unplaced" name="Unplaced" fill="var(--brand)" radius={[8, 8, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
               </div>
-            </div>
+            </BrandScope>
           )}
         </div>
       )}
@@ -304,8 +328,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                 <YAxis stroke="#6A6158" />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="placementRate" name="Placement Rate %" fill="#10B981" radius={[8, 8, 0, 0]} />
-                <Bar dataKey="skillCoverage" name="Verified Skill Coverage %" fill="#F05A28" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="placementRate" name="Placement Rate %" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="skillCoverage" name="Verified Skill Coverage %" fill="var(--brand)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -340,7 +364,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
             className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3"
           >
             <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-[#BF3B0B]" /> University Admin — Create Account Across Any College
+              <UserPlus className="w-4 h-4 text-brand-ink" /> University Admin — Create Account Across Any College
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <input required placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
@@ -362,7 +386,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                 ))}
               </select>
             </div>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Create Account
             </button>
           </form>
@@ -383,7 +407,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   <tr key={u.id}>
                     <td className="px-4 py-3 text-[#17151B] font-semibold">{u.name}</td>
                     <td className="px-4 py-3 text-[#4A433C]">{u.email}</td>
-                    <td className="px-4 py-3 uppercase text-[#BF3B0B]">{u.role}</td>
+                    <td className="px-4 py-3 uppercase text-brand-ink">{u.role}</td>
                     <td className="px-4 py-3 text-[#6A6158]">{u.college_code || 'University'}</td>
                     <td className="px-4 py-3">
                       {!['main_admin', 'university_admin'].includes(u.role) && (
@@ -418,7 +442,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
               </div>
               <button
                 onClick={() => downloadFile(`/api/reports/naac-pdf?collegeId=${c.college.id}`, `NAAC_${c.college.code}.pdf`)}
-                className="px-3.5 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" /> NAAC PDF
               </button>
@@ -442,7 +466,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
               });
               showToast('Published shared standards to VPPCOE & SPIT.');
             }}
-            className="px-4 py-2 rounded-xl bg-[#F05A28] text-white font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-brand text-brand-on font-semibold cursor-pointer"
           >
             Publish Standards to All Colleges
           </button>
@@ -459,7 +483,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
           {auditSummary.map((l: any) => (
             <div key={l.id} className="p-3.5 text-xs flex justify-between gap-3">
               <span>
-                <strong className="text-[#BF3B0B]">{l.action}</strong> ({l.actor_role})
+                <strong className="text-brand-ink">{l.action}</strong> ({l.actor_role})
               </span>
               <span className="text-[#7E746A]">
                 {l.college_code || 'Platform'} • {(l.ts || l.created_at || '').toString().slice(0, 16).replace('T', ' ')}

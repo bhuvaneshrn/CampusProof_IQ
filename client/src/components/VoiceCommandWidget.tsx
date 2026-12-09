@@ -74,7 +74,7 @@ const NeonTpoLogo: React.FC<{ active?: boolean }> = ({ active }) => (
   <span
     className={`relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-[#070B14] border ${
       active
-        ? 'border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.85),0_0_28px_rgba(240,90,40,0.55)]'
+        ? 'border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.85),0_0_28px_color-mix(in_srgb,var(--brand)_55%,transparent)]'
         : 'border-cyan-400/70 shadow-[0_0_10px_rgba(34,211,238,0.55)]'
     }`}
   >
@@ -82,7 +82,7 @@ const NeonTpoLogo: React.FC<{ active?: boolean }> = ({ active }) => (
       <defs>
         <linearGradient id="tpoNeonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#22D3EE" />
-          <stop offset="50%" stopColor="#F05A28" />
+          <stop offset="50%" stopColor="var(--brand)" />
           <stop offset="100%" stopColor="#34D399" />
         </linearGradient>
       </defs>
@@ -547,7 +547,7 @@ export const VoiceCommandWidget: React.FC<Props> = ({
                 title={voiceReplyEnabled ? 'Mute voice replies' : 'Enable voice replies'}
                 className="text-[#6A6158] hover:text-[#17151B] cursor-pointer"
               >
-                {voiceReplyEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#1F7A4D]" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {voiceReplyEnabled ? <Volume2 className="w-3.5 h-3.5 text-brand-accent-ink" /> : <VolumeX className="w-3.5 h-3.5" />}
               </button>
               <button onClick={() => stopSession(false)} className="text-[#6A6158] hover:text-[#17151B] cursor-pointer">
                 <X className="w-4 h-4" />
@@ -562,7 +562,7 @@ export const VoiceCommandWidget: React.FC<Props> = ({
           )}
 
           {feedback && (
-            <div className="text-[11px] text-[#1F7A4D] font-medium flex items-start gap-1.5">
+            <div className="text-[11px] text-brand-accent-ink font-medium flex items-start gap-1.5">
               <Volume2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{feedback}</span>
             </div>
@@ -588,7 +588,7 @@ export const VoiceCommandWidget: React.FC<Props> = ({
             />
             <button
               type="submit"
-              className="px-2.5 py-1.5 rounded-xl bg-[#F05A28] text-white text-xs cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl bg-brand text-brand-on text-xs cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
             </button>

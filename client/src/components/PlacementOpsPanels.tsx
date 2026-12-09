@@ -115,7 +115,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
       <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17151B]">
-            <Filter className="w-4 h-4 text-[#F05A28]" /> Filters:
+            <Filter className="w-4 h-4 text-brand" /> Filters:
           </div>
           <select value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
             <option value="2026-27">AY 2026-27</option>
@@ -142,7 +142,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
             disabled={!!exporting}
             className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#F05A28]" /> Monthly PDF
+            <Download className="w-3.5 h-3.5 text-brand" /> Monthly PDF
           </button>
           <button
             onClick={() => handleExport('monthly', 'csv')}
@@ -154,14 +154,14 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
           <button
             onClick={() => handleExport('annual', 'pdf')}
             disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl bg-[#F05A28] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
+            className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
             <Download className="w-3.5 h-3.5" /> Annual PDF
           </button>
           <button
             onClick={() => handleExport('annual', 'csv')}
             disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
+            className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" /> Annual Excel/CSV
           </button>
@@ -179,7 +179,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
           <div key={label} className="glass-card rounded-2xl p-4">
             <div className="text-[11px] text-[#6A6158] font-medium">{label}</div>
             <div className="text-2xl font-extrabold text-[#17151B] mt-1">{val}</div>
-            <div className="text-[11px] text-[#BF3B0B] mt-1">{sub}</div>
+            <div className="text-[11px] text-brand-ink mt-1">{sub}</div>
           </div>
         ))}
       </div>
@@ -189,7 +189,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
         <div className="glass-card rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[#F05A28]" /> Round-Wise Recruitment Funnel
+              <BarChart3 className="w-4 h-4 text-brand" /> Round-Wise Recruitment Funnel
             </h3>
             <span className="text-[11px] text-[#6A6158]">Avg Mock Score: {s.avgAssessmentScore ?? 0}%</span>
           </div>
@@ -198,7 +198,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
               <BarChart data={data?.roundFunnel || []}>
                 <defs>
                   <linearGradient id="funnelGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#F05A28" stopOpacity={0.95} />
+                    <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.95} />
                     <stop offset="100%" stopColor="#FB923C" stopOpacity={0.55} />
                   </linearGradient>
                 </defs>
@@ -215,7 +215,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
 
         <div className="glass-card rounded-2xl p-5">
           <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2 mb-3">
-            <TrendingUp className="w-4 h-4 text-[#1F7A4D]" /> Monthly Drives &amp; Selections Comparison
+            <TrendingUp className="w-4 h-4 text-brand-accent-ink" /> Monthly Drives &amp; Selections Comparison
           </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -226,8 +226,8 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                     <stop offset="95%" stopColor="#38BDF8" stopOpacity={0.02} />
                   </linearGradient>
                   <linearGradient id="selGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1F7A4D" stopOpacity={0.5} />
-                    <stop offset="95%" stopColor="#1F7A4D" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="var(--brand-accent)" stopOpacity={0.5} />
+                    <stop offset="95%" stopColor="var(--brand-accent)" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#DFD7C8" />
@@ -236,7 +236,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                 <Tooltip />
                 <Legend />
                 <Area type="monotone" dataKey="applications" name="Applications" stroke="#38BDF8" fill="url(#appsGrad)" strokeWidth={2} />
-                <Area type="monotone" dataKey="selections" name="Selections" stroke="#1F7A4D" fill="url(#selGrad)" strokeWidth={2} />
+                <Area type="monotone" dataKey="selections" name="Selections" stroke="var(--brand-accent)" fill="url(#selGrad)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -277,7 +277,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                 <td className="py-2.5 pr-3 font-semibold">{c.packageLpa} LPA</td>
                 <td className="py-2.5 pr-3">{c.registered}</td>
                 <td className="py-2.5 pr-3">{c.shortlisted}</td>
-                <td className="py-2.5 pr-3 font-bold text-[#1F7A4D]">{c.selected}</td>
+                <td className="py-2.5 pr-3 font-bold text-brand-accent-ink">{c.selected}</td>
                 <td className="py-2.5 pr-3">{c.conversionRate}%</td>
                 <td className="py-2.5 flex gap-1.5">
                   <button
@@ -328,7 +328,7 @@ export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-            <FolderTree className="w-4 h-4 text-[#F05A28]" /> Structured Drive Hierarchy (Academic Year → Category → Month → Drives)
+            <FolderTree className="w-4 h-4 text-brand" /> Structured Drive Hierarchy (Academic Year → Category → Month → Drives)
           </h3>
           <p className="text-xs text-[#6A6158]">Separates College Mock Drives and Company Recruitment Drives with live attendance, qualification, shortlist, and selection counts.</p>
         </div>
@@ -348,12 +348,12 @@ export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> 
       ) : (
         Object.entries(tree).map(([yearKey, categories]: [string, any]) => (
           <div key={yearKey} className="space-y-3">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-[#BF3B0B]">Academic Year: {yearKey}</div>
+            <div className="text-xs font-extrabold uppercase tracking-wider text-brand-ink">Academic Year: {yearKey}</div>
             <div className="grid lg:grid-cols-2 gap-4">
               {Object.entries(categories).map(([catKey, months]: [string, any]) => (
                 <div key={catKey} className="rounded-xl p-4 bg-[#F3EFE7]/70 border border-[#DFD7C8] space-y-3">
                   <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5">
-                    {catKey.includes('Mock') ? <GraduationCap className="w-4 h-4 text-[#F05A28]" /> : <Briefcase className="w-4 h-4 text-[#1F7A4D]" />}
+                    {catKey.includes('Mock') ? <GraduationCap className="w-4 h-4 text-brand" /> : <Briefcase className="w-4 h-4 text-brand-accent-ink" />}
                     {catKey}
                   </div>
                   {Object.entries(months).map(([monthKey, items]: [string, any]) => (
@@ -381,7 +381,7 @@ export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> 
                             {drv.kind === 'company_drive' && (
                               <>
                                 <span>Shortlisted: <b>{drv.shortlistedCount}</b></span>
-                                <span>Selected: <b className="text-[#1F7A4D]">{drv.selectedCount}</b></span>
+                                <span>Selected: <b className="text-brand-accent-ink">{drv.selectedCount}</b></span>
                                 <span>Rejected: <b>{drv.rejectedCount}</b></span>
                               </>
                             )}
@@ -421,7 +421,7 @@ export const LeaderboardsPanel: React.FC = () => {
       <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-[#17151B] flex items-center gap-2">
-            <Award className="w-5 h-5 text-[#F05A28]" /> Annual Placement &amp; Mock Drive Leaderboards
+            <Award className="w-5 h-5 text-brand" /> Annual Placement &amp; Mock Drive Leaderboards
           </h2>
           <p className="text-xs text-[#6A6158] mt-0.5">
             {tab === 'mock' ? data?.scoringCriteria?.mockDrives : data?.scoringCriteria?.companyDrives}
@@ -430,13 +430,13 @@ export const LeaderboardsPanel: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setTab('mock')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'mock' ? 'bg-[#F05A28] text-white' : 'glass-option'}`}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'mock' ? 'bg-brand text-brand-on' : 'glass-option'}`}
           >
             College Mock Drives
           </button>
           <button
             onClick={() => setTab('company')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'company' ? 'bg-[#1F7A4D] text-white' : 'glass-option'}`}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'company' ? 'bg-brand-accent text-brand-accent-on' : 'glass-option'}`}
           >
             Company Recruitment Drives
           </button>
@@ -480,7 +480,7 @@ export const LeaderboardsPanel: React.FC = () => {
             <tbody>
               {rows.map((r: any) => (
                 <tr key={r.studentId} className="border-b border-[#EAE3D5]/60">
-                  <td className="py-2.5 pr-3 font-extrabold text-[#F05A28]">#{r.rank}</td>
+                  <td className="py-2.5 pr-3 font-extrabold text-brand">#{r.rank}</td>
                   <td className="py-2.5 pr-3 font-semibold text-[#17151B]">{r.name} <span className="text-[#6A6158] font-normal">({r.rollNo})</span></td>
                   <td className="py-2.5 pr-3">{r.branch} • {r.batchYear}</td>
                   {tab === 'mock' ? (
@@ -494,7 +494,7 @@ export const LeaderboardsPanel: React.FC = () => {
                     <>
                       <td className="py-2.5 pr-3">{r.drivesParticipated}</td>
                       <td className="py-2.5 pr-3">{r.shortlistedCount}</td>
-                      <td className="py-2.5 pr-3 font-bold text-[#1F7A4D]">{r.offersCount}</td>
+                      <td className="py-2.5 pr-3 font-bold text-brand-accent-ink">{r.offersCount}</td>
                       <td className="py-2.5 pr-3">{r.placedCompany ? `${r.placedCompany} (${r.packageLpa} LPA)` : '—'}</td>
                     </>
                   )}
@@ -616,13 +616,13 @@ export const MentorsAndInterventionsPanel: React.FC<{
         {mentors.map((m: any) => (
           <div key={m.id} className="glass-card rounded-2xl p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F05A28]/15 text-[#BF3B0B]">{m.mentor_type}</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand/15 text-brand-ink">{m.mentor_type}</span>
               <span className="text-[11px] text-[#6A6158]">{m.department}</span>
             </div>
             <div className="text-sm font-bold text-[#17151B]">{m.name}</div>
             <div className="text-[11px] text-[#6A6158]">Assigned: <b>{m.assignedStudentsCount}</b> / {m.max_capacity} • Overdue: <b className={m.overdueFollowUps > 0 ? 'text-rose-600' : ''}>{m.overdueFollowUps}</b></div>
             <div className="w-full h-1.5 rounded-full bg-[#DFD7C8] overflow-hidden">
-              <div className="h-full bg-[#F05A28]" style={{ width: `${m.workloadPct}%` }} />
+              <div className="h-full bg-brand" style={{ width: `${m.workloadPct}%` }} />
             </div>
           </div>
         ))}
@@ -631,7 +631,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
       {/* Forms: Add Mentor + Allocate + Create Intervention */}
       <div className="grid lg:grid-cols-3 gap-4">
         <form onSubmit={addMentor} className="glass-card rounded-2xl p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-[#F05A28]" /> Add Mentor / Assessor</div>
+          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-brand" /> Add Mentor / Assessor</div>
           <input required placeholder="Full Name" value={mForm.name} onChange={(e) => setMForm({ ...mForm, name: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
           <select value={mForm.mentorType} onChange={(e) => setMForm({ ...mForm, mentorType: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
             <option>College Mentor</option>
@@ -643,11 +643,11 @@ export const MentorsAndInterventionsPanel: React.FC<{
             <input placeholder="Dept (CSE)" value={mForm.department} onChange={(e) => setMForm({ ...mForm, department: e.target.value })} className="px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
             <input type="number" placeholder="Capacity" value={mForm.maxCapacity} onChange={(e) => setMForm({ ...mForm, maxCapacity: e.target.value })} className="px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
           </div>
-          <button type="submit" className="w-full py-1.5 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">Add Mentor</button>
+          <button type="submit" className="w-full py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">Add Mentor</button>
         </form>
 
         <form onSubmit={allocateMentor} className="glass-card rounded-2xl p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><UserCheck className="w-3.5 h-3.5 text-[#1F7A4D]" /> Allocate Mentor to Student</div>
+          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><UserCheck className="w-3.5 h-3.5 text-brand-accent-ink" /> Allocate Mentor to Student</div>
           <select required value={allocForm.mentorId} onChange={(e) => setAllocForm({ ...allocForm, mentorId: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
             <option value="">Select Mentor</option>
             {mentors.map((m: any) => <option key={m.id} value={m.id}>{m.name} ({m.mentor_type})</option>)}
@@ -657,11 +657,11 @@ export const MentorsAndInterventionsPanel: React.FC<{
             {students.map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.branch} • {s.readiness_score}%)</option>)}
           </select>
           <input placeholder="Skill / Programme Focus" value={allocForm.skillFocus} onChange={(e) => setAllocForm({ ...allocForm, skillFocus: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
-          <button type="submit" className="w-full py-1.5 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold cursor-pointer">Assign Mentor</button>
+          <button type="submit" className="w-full py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer">Assign Mentor</button>
         </form>
 
         <form onSubmit={createIntervention} className="glass-card rounded-2xl p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><HeartHandshake className="w-3.5 h-3.5 text-[#BF3B0B]" /> Launch Student Intervention</div>
+          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><HeartHandshake className="w-3.5 h-3.5 text-brand-ink" /> Launch Student Intervention</div>
           <select required value={ivForm.studentId} onChange={(e) => setIvForm({ ...ivForm, studentId: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
             <option value="">Select Student Requiring Support</option>
             {students.map((s: any) => <option key={s.id} value={s.id}>{s.name} (Readiness {s.readiness_score}%)</option>)}
@@ -681,7 +681,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
       <div className="glass-card rounded-2xl p-5 overflow-x-auto">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#F05A28]" /> Student Support &amp; Intervention Monitoring ({interventions.length})
+            <Users className="w-4 h-4 text-brand" /> Student Support &amp; Intervention Monitoring ({interventions.length})
           </h3>
           <span className="text-[11px] text-[#6A6158]">Pending Attestations: <b>{mentorsData?.pendingAttestationsCount ?? 0}</b></span>
         </div>
@@ -705,7 +705,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
                 <td className="py-2.5 pr-3">{iv.mentor_name || 'Unassigned'}</td>
                 <td className="py-2.5 pr-3">
                   {iv.readiness_before}% → <b>{iv.current_readiness}%</b>{' '}
-                  <span className={iv.readinessDelta >= 0 ? 'text-[#1F7A4D]' : 'text-rose-600'}>
+                  <span className={iv.readinessDelta >= 0 ? 'text-brand-accent-ink' : 'text-rose-600'}>
                     ({iv.readinessDelta >= 0 ? `+${iv.readinessDelta}` : iv.readinessDelta}%)
                   </span>
                 </td>
@@ -719,7 +719,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
                       key={st}
                       onClick={() => updateIvStatus(iv.id, st)}
                       className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer ${
-                        iv.status === st ? 'bg-[#1F7A4D] text-white' : 'glass-option'
+                        iv.status === st ? 'bg-brand-accent text-brand-accent-on' : 'glass-option'
                       }`}
                     >
                       {st}

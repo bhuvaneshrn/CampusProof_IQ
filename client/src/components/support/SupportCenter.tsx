@@ -22,7 +22,7 @@ export const SupportCenter: React.FC<{ open: boolean; onClose: () => void }> = (
       <div className="w-full max-w-4xl my-8 rounded-2xl bg-[#F3EFE7] border border-[#CFC4B2] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-            <LifeBuoy className="w-4 h-4 text-[#BF3B0B]" /> Help & Support
+            <LifeBuoy className="w-4 h-4 text-brand-ink" /> Help & Support
           </h2>
           <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-[#EAE3D5] cursor-pointer">
             <X className="w-4 h-4" />

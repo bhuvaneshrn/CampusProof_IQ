@@ -57,7 +57,7 @@ export const AccountSettingsModal: React.FC<Props> = ({ user, open, onClose }) =
       <div className="w-full max-w-lg rounded-2xl border border-[#CFC4B2] bg-[#FFFAF4] shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#DFD7C8]">
           <div className="flex items-center gap-2 text-[#17151B] font-semibold">
-            <KeyRound className="w-5 h-5 text-[#BF3B0B]" />
+            <KeyRound className="w-5 h-5 text-brand-ink" />
             My Account & Portal Settings
           </div>
           <button onClick={close} className="p-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#4A433C] cursor-pointer">
@@ -71,8 +71,8 @@ export const AccountSettingsModal: React.FC<Props> = ({ user, open, onClose }) =
             <div className="text-sm font-semibold text-[#17151B]">{user.name}</div>
             <div className="text-[#6A6158]">{user.email}</div>
             <div className="flex gap-2 pt-1.5">
-              <span className="px-2 py-0.5 rounded bg-[#F05A28]/12 text-[#BF3B0B] uppercase">{user.role.replace('_', ' ')}</span>
-              {user.college && <span className="px-2 py-0.5 rounded bg-[#1F7A4D]/12 text-[#1F7A4D]">{user.college.code}</span>}
+              <span className="px-2 py-0.5 rounded bg-brand/12 text-brand-ink uppercase">{user.role.replace('_', ' ')}</span>
+              {user.college && <span className="px-2 py-0.5 rounded bg-brand-accent/12 text-brand-accent-ink">{user.college.code}</span>}
               {user.department && <span className="px-2 py-0.5 rounded bg-[#EAE3D5] text-[#4A433C]">{user.department}</span>}
             </div>
           </div>
@@ -80,7 +80,7 @@ export const AccountSettingsModal: React.FC<Props> = ({ user, open, onClose }) =
           {/* Change Password */}
           <form onSubmit={handlePasswordChange} className="space-y-3">
             <h4 className="text-sm font-semibold text-[#17151B] flex items-center gap-1.5">
-              <Lock className="w-4 h-4 text-[#BF3B0B]" /> Change Password
+              <Lock className="w-4 h-4 text-brand-ink" /> Change Password
             </h4>
             <input
               type="password"
@@ -110,14 +110,14 @@ export const AccountSettingsModal: React.FC<Props> = ({ user, open, onClose }) =
             />
             {err && <div className="text-xs text-rose-700">{err}</div>}
             {msg && (
-              <div className="text-xs text-[#1F7A4D] flex items-center gap-1">
+              <div className="text-xs text-brand-accent-ink flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" /> {msg}
               </div>
             )}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-sm font-semibold cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-sm font-semibold cursor-pointer"
             >
               {loading ? 'Updating...' : 'Update Password'}
             </button>

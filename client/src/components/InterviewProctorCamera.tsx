@@ -350,7 +350,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
         </div>
         <div className="space-y-1 text-xs">
           <div className="font-bold text-[#17151B] dark:text-slate-100 flex items-center gap-1.5">
-            <Camera className="w-3.5 h-3.5 text-[#1F7A4D] dark:text-emerald-400" />
+            <Camera className="w-3.5 h-3.5 text-brand-accent-ink dark:text-emerald-400" />
             AI Camera Proctoring {cameraReady ? `(${statusLabel})` : ''}
             <Activity className="w-3 h-3 text-emerald-500 animate-pulse" />
           </div>
@@ -375,7 +375,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
               ? 'bg-rose-600 text-white'
               : warnings === 1
               ? 'bg-amber-600 text-white'
-              : 'bg-emerald-700/15 dark:bg-emerald-500/20 text-[#1F7A4D] dark:text-emerald-300'
+              : 'bg-emerald-700/15 dark:bg-emerald-500/20 text-brand-accent-ink dark:text-emerald-300'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />

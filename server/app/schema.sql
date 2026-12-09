@@ -422,3 +422,174 @@ CREATE TABLE IF NOT EXISTS health_snapshots (
   components_json TEXT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS browser_check_runs (
+  id SERIAL PRIMARY KEY,
+  source TEXT NOT NULL,
+  commit_sha TEXT,
+  started_at TEXT,
+  finished_at TEXT,
+  summary_json TEXT NOT NULL,
+  results_json TEXT NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id),
+  uploaded_by_name TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS client_errors (
+  id SERIAL PRIMARY KEY,
+  fingerprint TEXT NOT NULL,
+  browser TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  message TEXT NOT NULL,
+  source TEXT,
+  page TEXT,
+  browser_version TEXT,
+  os TEXT,
+  device TEXT,
+  role TEXT,
+  college_id INTEGER,
+  occurrences INTEGER NOT NULL DEFAULT 1,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  resolved_at TEXT,
+  UNIQUE (fingerprint, browser)
+);
+
+CREATE TABLE IF NOT EXISTS client_browser_daily (
+  day TEXT NOT NULL,
+  browser TEXT NOT NULL,
+  major TEXT NOT NULL,
+  os TEXT NOT NULL,
+  device TEXT NOT NULL,
+  visits INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, browser, major, os, device)
+);
+
+-- ------------------------------------------------------------------------------------------------------------
+-- Migrations 0005-0008 for the SQLite database (local development without DATABASE_URL, and the test suites).
+-- PostgreSQL gets these from server/migrations/versions. SQLite has no ADD COLUMN IF NOT EXISTS, and a fresh
+-- SQLite database never has these columns yet, so here they are plain ADD COLUMN. Keep in step with new migrations
+-- (server/test/test_sqlite_schema.py fails when a migration's tables or columns are missing here).
+
+-- 0005_placement_enhancements
+ALTER TABLE student_profiles ADD COLUMN division TEXT DEFAULT 'A';
+ALTER TABLE mock_drives ADD COLUMN academic_year TEXT DEFAULT '2026-27';
+ALTER TABLE mock_drives ADD COLUMN month_label TEXT DEFAULT '2026-12';
+ALTER TABLE mock_drives ADD COLUMN drive_category TEXT DEFAULT 'College Mock Drive';
+ALTER TABLE mock_drives ADD COLUMN organizer TEXT DEFAULT 'T&P Cell';
+ALTER TABLE mock_drives ADD COLUMN registration_deadline TEXT DEFAULT '2026-12-19';
+ALTER TABLE mock_drives ADD COLUMN eligibility_policy_id INTEGER;
+ALTER TABLE mock_drives ADD COLUMN coding_questions_json TEXT DEFAULT '[]';
+ALTER TABLE mock_drives ADD COLUMN max_score INTEGER DEFAULT 100;
+ALTER TABLE mock_registrations ADD COLUMN attendance TEXT DEFAULT 'present';
+ALTER TABLE mock_registrations ADD COLUMN eligible BOOLEAN DEFAULT TRUE;
+ALTER TABLE mock_registrations ADD COLUMN eligibility_reason TEXT;
+ALTER TABLE mock_registrations ADD COLUMN qualified BOOLEAN DEFAULT FALSE;
+ALTER TABLE mock_attempts ADD COLUMN coding_score INTEGER DEFAULT 0;
+ALTER TABLE mock_attempts ADD COLUMN coding_total INTEGER DEFAULT 30;
+ALTER TABLE mock_attempts ADD COLUMN coding_submissions_json TEXT DEFAULT '[]';
+ALTER TABLE mock_attempts ADD COLUMN round_scores_json TEXT DEFAULT '{}';
+ALTER TABLE mock_attempts ADD COLUMN qualified BOOLEAN DEFAULT FALSE;
+ALTER TABLE mock_attempts ADD COLUMN month_label TEXT;
+ALTER TABLE mock_attempts ADD COLUMN academic_year TEXT DEFAULT '2026-27';
+ALTER TABLE drives ADD COLUMN drive_category TEXT DEFAULT 'Company Recruitment Drive';
+ALTER TABLE drives ADD COLUMN academic_year TEXT DEFAULT '2026-27';
+ALTER TABLE drives ADD COLUMN month_label TEXT DEFAULT '2026-12';
+ALTER TABLE drives ADD COLUMN organizer TEXT DEFAULT 'T&P Cell';
+ALTER TABLE drives ADD COLUMN registration_deadline TEXT;
+ALTER TABLE drives ADD COLUMN rounds_config_json TEXT DEFAULT '["Aptitude","Technical","HR"]';
+ALTER TABLE drives ADD COLUMN status_override TEXT;
+ALTER TABLE drive_applications ADD COLUMN attendance TEXT DEFAULT 'registered';
+ALTER TABLE drive_applications ADD COLUMN assessment_score REAL DEFAULT 0;
+ALTER TABLE drive_applications ADD COLUMN assessment_qualified BOOLEAN DEFAULT FALSE;
+ALTER TABLE drive_applications ADD COLUMN round_results_json TEXT DEFAULT '{}';
+ALTER TABLE drive_applications ADD COLUMN rejection_reason TEXT;
+ALTER TABLE drive_applications ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+CREATE TABLE IF NOT EXISTS mentors (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  college_id INTEGER REFERENCES colleges(id),
+  name TEXT NOT NULL,
+  email TEXT,
+  mentor_type TEXT NOT NULL DEFAULT 'College Mentor',
+  department TEXT,
+  skills_json TEXT DEFAULT '[]',
+  programmes_json TEXT DEFAULT '[]',
+  max_capacity INTEGER DEFAULT 15,
+  status TEXT DEFAULT 'active',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS mentor_allocations (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  skill_focus TEXT,
+  programme TEXT,
+  status TEXT DEFAULT 'active',
+  assigned_by INTEGER,
+  recommended_by INTEGER,
+  notes TEXT,
+  follow_up_date TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS mentor_training_programmes (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  skill_area TEXT,
+  scheduled_date TEXT,
+  status TEXT DEFAULT 'active',
+  participants_count INTEGER DEFAULT 0,
+  completion_rate INTEGER DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS student_interventions (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  status TEXT DEFAULT 'Pending',
+  priority TEXT DEFAULT 'Medium',
+  follow_up_date TEXT,
+  readiness_before REAL DEFAULT 0,
+  readiness_after REAL,
+  skills_before_count INTEGER DEFAULT 0,
+  skills_after_count INTEGER,
+  action_plan TEXT,
+  outcome_notes TEXT,
+  history_json TEXT DEFAULT '[]',
+  created_by INTEGER,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_mentors_college ON mentors (college_id);
+CREATE INDEX IF NOT EXISTS idx_mentor_allocations_college ON mentor_allocations (college_id, mentor_id, student_id);
+CREATE INDEX IF NOT EXISTS idx_student_interventions_college ON student_interventions (college_id, student_id, status);
+
+-- 0006_company_mock_drives
+ALTER TABLE student_profiles ADD COLUMN twelfth_pct REAL DEFAULT 78.0;
+ALTER TABLE mock_drives ADD COLUMN company_name TEXT;
+ALTER TABLE mock_drives ADD COLUMN min_cgpa REAL;
+ALTER TABLE mock_drives ADD COLUMN min_twelfth_pct REAL;
+ALTER TABLE mock_drives ADD COLUMN requirement_pdf_url TEXT;
+ALTER TABLE mock_drives ADD COLUMN requirement_text TEXT;
+ALTER TABLE mock_attempts ADD COLUMN proctoring_status TEXT DEFAULT 'CLEAN';
+ALTER TABLE mock_attempts ADD COLUMN esc_count INTEGER DEFAULT 0;
+
+-- 0007_recruiter_mock_drives
+ALTER TABLE mock_drives ADD COLUMN recruiter_id INTEGER;
+ALTER TABLE mock_drives ADD COLUMN assigned_recruiter_id INTEGER;
+ALTER TABLE mock_drives ADD COLUMN approval_status TEXT DEFAULT 'approved';
+ALTER TABLE mock_drives ADD COLUMN scheduled_time TEXT DEFAULT '10:00 AM';
+ALTER TABLE mock_drives ADD COLUMN duration_minutes INTEGER DEFAULT 60;
+ALTER TABLE mock_drives ADD COLUMN paragraph_questions_json TEXT DEFAULT '[]';
+ALTER TABLE mock_drives ADD COLUMN created_by_role TEXT DEFAULT 'tnp_officer';
+ALTER TABLE mock_attempts ADD COLUMN paragraph_score INTEGER DEFAULT 0;
+ALTER TABLE mock_attempts ADD COLUMN paragraph_total INTEGER DEFAULT 0;
+ALTER TABLE mock_attempts ADD COLUMN paragraph_answers_json TEXT DEFAULT '[]';
+
+-- 0008_student_contact_parent_details
+ALTER TABLE student_profiles ADD COLUMN address TEXT;
+ALTER TABLE student_profiles ADD COLUMN phone TEXT;
+ALTER TABLE student_profiles ADD COLUMN parent_phone TEXT;
+ALTER TABLE student_profiles ADD COLUMN parent_email TEXT;

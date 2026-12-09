@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Palette, Trash2 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { BRANDING_EVENT, DEFAULT_ACCENT, DEFAULT_PRIMARY, brandReport } from '../lib/brand';
+import { PortalPreview } from './BrandScope';
 import { Button, ErrorNote, Loading, formatTime, inputClass } from './admin/ui';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -9,8 +11,8 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 export const BrandingEditor: React.FC<{ collegeId: number; onSaved?: (branding: any) => void }> = ({ collegeId, onSaved }) => {
   const [branding, setBranding] = useState<any>(null);
   const [name, setName] = useState('');
-  const [primary, setPrimary] = useState('#F05A28');
-  const [accent, setAccent] = useState('#1F7A4D');
+  const [primary, setPrimary] = useState(DEFAULT_PRIMARY);
+  const [accent, setAccent] = useState(DEFAULT_ACCENT);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -20,7 +22,10 @@ export const BrandingEditor: React.FC<{ collegeId: number; onSaved?: (branding: 
     setName(b.name);
     setPrimary(b.primaryColor);
     setAccent(b.accentColor);
-    if (saved) onSaved?.(b);
+    if (saved) {
+      onSaved?.(b);
+      window.dispatchEvent(new CustomEvent(BRANDING_EVENT, { detail: b }));
+    }
   };
 
   useEffect(() => {
@@ -44,28 +49,41 @@ export const BrandingEditor: React.FC<{ collegeId: number; onSaved?: (branding: 
     }
   };
 
+  const previewColors = { primaryColor: HEX.test(primary) ? primary : branding?.primaryColor, accentColor: HEX.test(accent) ? accent : branding?.accentColor };
+  const report = branding ? brandReport(previewColors) : null;
+  const dirty = branding && (name !== branding.name || primary.toUpperCase() !== branding.primaryColor || accent.toUpperCase() !== branding.accentColor);
+
   if (!branding && error) return <ErrorNote message={error} />;
   if (!branding) return <Loading label="Loading branding..." />;
 
   return (
     <div className="space-y-4">
       {error && <ErrorNote message={error} />}
-      {notice && <div role="status" className="text-xs px-3 py-2 rounded-lg bg-[#1F7A4D]/10 text-[#1F7A4D]">{notice}</div>}
+      {notice && <div role="status" className="text-xs px-3 py-2 rounded-lg bg-brand-accent/10 text-brand-accent-ink">{notice}</div>}
 
-      <div className="flex items-center gap-3 p-3 rounded-xl border border-[#DFD7C8]" style={{ background: `${primary}14` }}>
-        {branding.logoUrl ? (
-          <img src={branding.logoUrl} alt={`${branding.name} logo`} className="w-12 h-12 rounded-xl object-contain bg-white border border-[#DFD7C8]" />
-        ) : (
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold" style={{ background: primary }}>
-            {branding.code?.slice(0, 2)}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-2">
+          <div className="text-[11px] font-semibold text-[#6A6158]">
+            Live preview{dirty ? ' (unsaved changes)' : ''}: these colours apply to menus, buttons, cards, charts and status labels across the whole portal.
+          </div>
+          <PortalPreview colors={previewColors} name={name || branding.name} code={branding.code} logoUrl={branding.logoUrl} />
+        </div>
+        {report && (
+          <div className="text-[11px] text-[#4A433C] space-y-1.5 p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+            <div className="font-semibold text-[#17151B]">Readability</div>
+            <div>Button text: {report.buttonContrast.toFixed(1)}:1 • Headings and links: {report.textContrast.toFixed(1)}:1 • Status text: {report.accentTextContrast.toFixed(1)}:1</div>
+            {report.notes.length ? (
+              <ul className="list-disc pl-4 space-y-0.5">
+                {report.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            ) : (
+              <div>Both colours read well as chosen.</div>
+            )}
+            <div className="text-[#6A6158]">The accent colour is also used for positive states such as Verified and Placed, so a green or blue reads best.</div>
           </div>
         )}
-        <div>
-          <div className="text-sm font-bold text-[#17151B]">{name || branding.name}</div>
-          <div className="text-[11px]" style={{ color: accent }}>
-            Preview • tenant #{branding.collegeId} ({branding.code})
-          </div>
-        </div>
       </div>
 
       <form
@@ -101,7 +119,7 @@ export const BrandingEditor: React.FC<{ collegeId: number; onSaved?: (branding: 
       </form>
 
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EFE7] border border-[#CFC4B2] cursor-pointer hover:border-[#F05A28]">
+        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F3EFE7] border border-[#CFC4B2] cursor-pointer hover:border-brand">
           <Image className="w-3.5 h-3.5" /> {busy === 'logo' ? 'Uploading...' : branding.logoUrl ? 'Replace logo' : 'Upload logo'}
           <input
             type="file"

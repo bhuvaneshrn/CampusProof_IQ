@@ -11,7 +11,7 @@ interface Props {
   compact?: boolean;
 }
 
-const COLORS = ['#F05A28', '#1F7A4D', '#17151B', '#F05A28', '#6A6158', '#BF3B0B'];
+const COLORS = ['var(--brand)', 'var(--brand-accent)', '#17151B', 'var(--brand)', '#6A6158', 'var(--brand-ink)'];
 
 export const GitHubInspector: React.FC<Props> = ({
   initialUrl = 'https://github.com/expressjs/express',
@@ -64,11 +64,11 @@ export const GitHubInspector: React.FC<Props> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-[#17151B] flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-[#BF3B0B]" />
+            <GitBranch className="w-4 h-4 text-brand-ink" />
             {title}
           </h3>
           <p className="text-xs text-[#6A6158] mt-0.5">
-            Inspects username, total contributors, languages %, name-wise commits, top committer on <code className="text-[#BF3B0B]">main</code> branch & project overview via GitHub API.
+            Inspects username, total contributors, languages %, name-wise commits, top committer on <code className="text-brand-ink">main</code> branch & project overview via GitHub API.
           </p>
         </div>
         {!compact && (
@@ -99,7 +99,7 @@ export const GitHubInspector: React.FC<Props> = ({
             value={repoUrl}
             onChange={(e) => setRepoUrl(e.target.value)}
             placeholder="https://github.com/owner/repository or owner/repo"
-            className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-[#F05A28]"
+            className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-brand"
           />
         </div>
         <div className="md:col-span-3">
@@ -108,14 +108,14 @@ export const GitHubInspector: React.FC<Props> = ({
             value={usernameHint}
             onChange={(e) => setUsernameHint(e.target.value)}
             placeholder="Student GitHub username (optional)"
-            className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-[#F05A28]"
+            className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-brand"
           />
         </div>
         <div className="md:col-span-2">
           <button
             type="submit"
             disabled={loading}
-            className="w-full h-full py-2 px-4 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] disabled:opacity-60 text-white text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
+            className="w-full h-full py-2 px-4 rounded-xl bg-brand hover:bg-brand-strong disabled:opacity-60 text-brand-on text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             Verify Repo
@@ -134,7 +134,7 @@ export const GitHubInspector: React.FC<Props> = ({
         <div className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DFD7C8]">
             <div className="flex items-center gap-2.5">
-              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#1F7A4D]/10 text-[#1F7A4D] border border-[#1F7A4D]/35 flex items-center gap-1">
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-brand-accent/10 text-brand-accent-ink border border-brand-accent/35 flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {data.live ? 'Live GitHub API Verified' : 'Cached Snapshot (Rate-limit Fallback)'}
               </span>
@@ -142,14 +142,14 @@ export const GitHubInspector: React.FC<Props> = ({
                 href={data.repoUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-sm font-semibold text-[#BF3B0B] hover:underline flex items-center gap-1"
+                className="text-sm font-semibold text-brand-ink hover:underline flex items-center gap-1"
               >
                 {data.fullName}
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
             <span className="text-xs text-[#6A6158]">
-              Branch: <code className="text-[#2D2824]">{data.defaultBranch}</code> • Complexity: <strong className="text-[#BF3B0B]">{data.complexityRating}</strong>
+              Branch: <code className="text-[#2D2824]">{data.defaultBranch}</code> • Complexity: <strong className="text-brand-ink">{data.complexityRating}</strong>
             </span>
           </div>
 
@@ -158,29 +158,29 @@ export const GitHubInspector: React.FC<Props> = ({
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Owner / Student Username</div>
               <div className="text-base font-bold text-[#17151B] mt-1 truncate">@{data.studentUsername || data.ownerUsername}</div>
-              <div className="text-[11px] text-[#BF3B0B] mt-0.5">Repo Owner: @{data.ownerUsername}</div>
+              <div className="text-[11px] text-brand-ink mt-0.5">Repo Owner: @{data.ownerUsername}</div>
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158] flex items-center gap-1">
-                <Users className="w-3.5 h-3.5 text-[#1F7A4D]" /> Total Members Worked
+                <Users className="w-3.5 h-3.5 text-brand-accent-ink" /> Total Members Worked
               </div>
               <div className="text-xl font-bold text-[#17151B] mt-1">{data.totalMembers}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Active contributors</div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#1F7A4D]/10 border border-[#1F7A4D]/35">
-              <div className="text-xs text-[#1F7A4D] flex items-center gap-1">
+            <div className="p-3.5 rounded-xl bg-brand-accent/10 border border-brand-accent/35">
+              <div className="text-xs text-brand-accent-ink flex items-center gap-1">
                 <Award className="w-3.5 h-3.5" /> Top Committer ({data.defaultBranch})
               </div>
               <div className="text-base font-bold text-[#17151B] mt-1 truncate">
                 {data.topMainBranchCommitter?.name} (@{data.topMainBranchCommitter?.username})
               </div>
-              <div className="text-[11px] text-[#1F7A4D] mt-0.5">
+              <div className="text-[11px] text-brand-accent-ink mt-0.5">
                 {data.topMainBranchCommitter?.mainBranchCommits} commits pushed to {data.defaultBranch}
               </div>
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158] flex items-center gap-1">
-                <Code2 className="w-3.5 h-3.5 text-[#BF3B0B]" /> Student Languages Used
+                <Code2 className="w-3.5 h-3.5 text-brand-ink" /> Student Languages Used
               </div>
               <div className="text-sm font-semibold text-[#17151B] mt-1 truncate">
                 {data.studentLanguagesUsed.slice(0, 3).join(', ') || 'N/A'}
@@ -190,8 +190,8 @@ export const GitHubInspector: React.FC<Props> = ({
           </div>
 
           {/* Project Overview */}
-          <div className="p-4 rounded-xl bg-[#F05A28]/8 border border-[#F05A28]/30">
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#BF3B0B] mb-1">Project Overview</div>
+          <div className="p-4 rounded-xl bg-brand/8 border border-brand/30">
+            <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink mb-1">Project Overview</div>
             <p className="text-sm text-[#2D2824] leading-relaxed">{data.overview}</p>
           </div>
 
@@ -256,12 +256,12 @@ export const GitHubInspector: React.FC<Props> = ({
                 {data.nameWiseCommits.slice(0, 10).map((c, idx) => (
                   <tr key={c.username + idx} className="hover:bg-[#EAE3D5]/70">
                     <td className="px-3.5 py-2 text-[#2D2824] font-medium">{c.name}</td>
-                    <td className="px-3.5 py-2 text-[#BF3B0B]">@{c.username}</td>
+                    <td className="px-3.5 py-2 text-brand-ink">@{c.username}</td>
                     <td className="px-3.5 py-2 text-[#2D2824] font-semibold">{c.mainBranchCommits}</td>
                     <td className="px-3.5 py-2 text-[#6A6158]">{c.totalCommits}</td>
                     <td className="px-3.5 py-2">
                       {idx === 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D] border border-[#1F7A4D]/35">
+                        <span className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink border border-brand-accent/35">
                           Most Main Commits
                         </span>
                       ) : (

@@ -32,9 +32,9 @@ export const TicketList: React.FC<{ admin?: boolean; header?: React.ReactNode; r
             <button
               key={key}
               onClick={() => setStatus(status === key ? '' : key)}
-              className={`p-3 rounded-xl border text-left cursor-pointer ${status === key ? 'bg-[#F05A28] text-white border-[#F05A28]' : 'bg-[#FFFAF4] border-[#DFD7C8]'}`}
+              className={`p-3 rounded-xl border text-left cursor-pointer ${status === key ? 'bg-brand text-brand-on border-brand' : 'bg-[#FFFAF4] border-[#DFD7C8]'}`}
             >
-              <div className={`text-[11px] ${status === key ? 'text-white' : 'text-[#6A6158]'}`}>{label}</div>
+              <div className={`text-[11px] ${status === key ? 'text-brand-on' : 'text-[#6A6158]'}`}>{label}</div>
               <div className="text-xl font-bold">{status && status !== key ? '·' : list.data.counts[key] ?? 0}</div>
             </button>
           ))}

@@ -68,11 +68,18 @@ For local queued analysis, set `REDIS_URL`, `CELERY_BROKER_URL`, and `CELERY_RES
 
 ```bash
 python -m pytest server/test
-npx --prefix client playwright install chromium
-npm run test:e2e
+npx --prefix client playwright install chromium firefox webkit
+npm run test:e2e        # Chrome only, quick
+npm run test:browsers   # every supported browser and screen size
 ```
 
-Playwright runs Next.js and a disposable, seeded FastAPI instance. It checks same-origin API routing, student sign-in, session restoration, and invalid credentials. The separate PostgreSQL performance suite uses `pgserver` when installed. It also accepts `CAMPUSPROOF_TEST_PG_URL` for an explicitly disposable PostgreSQL database. The suite resets the public schema in that database.
+Playwright runs Next.js and a disposable, seeded FastAPI instance, and gives the two seeded colleges distinct brand colours first. `test:browsers` runs the same checks in Google Chrome, Microsoft Edge, Firefox, WebKit (Safari's engine), and on Android phone, iPhone and iPad sizes. The checks cover login and authentication, dashboard loading for all eight roles, navigation and menus, forms and buttons, charts and reports, file uploads and downloads, responsive layouts, college branding, and browser console errors on every page of every portal. Chrome and Edge must be installed; set `PLAYWRIGHT_CHANNEL=chromium` to use Playwright's bundled Chromium instead of Chrome.
+
+Results are written to `client/test-results/browser-checks.json`. Import that file on the Main Admin **Browser Compatibility** page, or set `BROWSER_CHECKS_API` (the platform's address), `BROWSER_CHECKS_EMAIL` and `BROWSER_CHECKS_PASSWORD` (a Main Admin account) to upload the run automatically. The same page shows which browsers real users run and the JavaScript errors they hit. Production builds report these without personal data.
+
+College brand colours apply across the whole portal through CSS variables (`client/src/lib/brand.ts`, `client/src/index.css`). For anything brand-coloured, use the Tailwind colours `brand`, `brand-strong`, `brand-ink`, `brand-on` and their `brand-accent-*` counterparts. Never use a literal hex value, or that element will not follow the college's branding.
+
+The separate PostgreSQL performance suite uses `pgserver` when installed. It also accepts `CAMPUSPROOF_TEST_PG_URL` for an explicitly disposable PostgreSQL database. The suite resets the public schema in that database.
 
 ```bash
 docker compose --profile monitoring up -d

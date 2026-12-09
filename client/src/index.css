@@ -1,14 +1,31 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * College brand colours. App.tsx overrides these on <html> with the signed-in user's college colours (lib/brand.ts),
+ * and previews override them on a single element. Use the Tailwind colours below (bg-brand, text-brand-ink,
+ * bg-brand-accent/10 ...) for anything brand-coloured, never a literal hex, or it will not follow the college's branding.
+ */
 :root {
-  --color-ink: #17151B;
-  --color-orange: #F05A28;
-  --color-orange-text: #BF3B0B;
-  --color-proof-green: #1F7A4D;
-  --color-paper: #F3EFE7;
-  --color-surface: #FFFAF4;
-  --color-border: #DFD7C8;
+  --brand: #F05A28;
+  --brand-strong: #D94A1A;
+  --brand-ink: #BF3B0B;
+  --brand-on: #FFFFFF;
+  --brand-accent: #1F7A4D;
+  --brand-accent-strong: #17613C;
+  --brand-accent-ink: #1F7A4D;
+  --brand-accent-on: #FFFFFF;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-on: var(--brand-on);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-strong: var(--brand-accent-strong);
+  --color-brand-accent-ink: var(--brand-accent-ink);
+  --color-brand-accent-on: var(--brand-accent-on);
 }
 
 @layer base {
@@ -21,9 +38,9 @@
   .dark body {
     background-color: #060A13;
     background-image:
-      radial-gradient(at 15% 10%, rgba(240, 90, 40, 0.14) 0px, transparent 45%),
+      radial-gradient(at 15% 10%, color-mix(in srgb, var(--brand) 14%, transparent) 0px, transparent 45%),
       radial-gradient(at 85% 20%, rgba(56, 189, 248, 0.12) 0px, transparent 45%),
-      radial-gradient(at 50% 90%, rgba(31, 122, 77, 0.12) 0px, transparent 50%);
+      radial-gradient(at 50% 90%, color-mix(in srgb, var(--brand-accent) 12%, transparent) 0px, transparent 50%);
     background-attachment: fixed;
     color: #F1F5F9;
   }
@@ -78,7 +95,7 @@
 }
 .glass-option:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(240, 90, 40, 0.12);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--brand) 12%, transparent);
 }
 .dark .glass-option {
   background: rgba(23, 33, 54, 0.72) !important;
@@ -87,8 +104,8 @@
 }
 .dark .glass-option:hover {
   background: rgba(36, 50, 78, 0.85) !important;
-  border-color: rgba(240, 90, 40, 0.5) !important;
-  box-shadow: 0 6px 20px rgba(240, 90, 40, 0.18);
+  border-color: color-mix(in srgb, var(--brand) 50%, transparent) !important;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
 /* Universal Dark Mode Surface, Border & Text Adaptation across ALL portals (including /opacity variants) */
@@ -125,11 +142,12 @@
 .dark [class*="text-[#7E746A]"] {
   color: #94A3B8 !important;
 }
-.dark [class*="text-[#BF3B0B]"] {
-  color: #FB923C !important;
+/* Brand-coloured text: a light tint of the college's own colours, readable on the dark surfaces. */
+.dark [class*="text-brand-ink"] {
+  color: color-mix(in srgb, var(--brand) 65%, white) !important;
 }
-.dark [class*="text-[#1F7A4D]"] {
-  color: #34D399 !important;
+.dark [class*="text-brand-accent-ink"] {
+  color: color-mix(in srgb, var(--brand-accent) 60%, white) !important;
 }
 .dark .text-rose-700,
 .dark .text-rose-800 {
@@ -181,7 +199,7 @@
   stroke: rgba(56, 189, 248, 0.35) !important;
 }
 .dark .recharts-bar-rectangle path {
-  filter: drop-shadow(0 4px 10px rgba(240, 90, 40, 0.22));
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--brand) 22%, transparent));
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
 .dark .recharts-bar-rectangle:hover path {
@@ -220,11 +238,18 @@
   background: #060A13;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(240, 90, 40, 0.45);
+  background: color-mix(in srgb, var(--brand) 40%, transparent);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(191, 59, 11, 0.8);
+  background: color-mix(in srgb, var(--brand-ink) 75%, transparent);
+}
+/* Firefox has no ::-webkit-scrollbar; this keeps its scrollbars in the college colour too. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: color-mix(in srgb, var(--brand) 40%, transparent) #F3EFE7;
+    scrollbar-width: thin;
+  }
 }
 
 @keyframes edOrbitSpin {

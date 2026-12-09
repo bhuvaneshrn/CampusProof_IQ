@@ -146,15 +146,15 @@ export const AuthScreen: React.FC<Props> = ({
             <img
               src="/pvppcoe-tpo-logo.png"
               alt="PVPPCOE T.P.O. Logo"
-              className="w-14 h-14 rounded-2xl object-contain bg-white p-1 border border-[#F05A28]/40 shadow-lg"
+              className="w-14 h-14 rounded-2xl object-contain bg-white p-1 border border-brand/40 shadow-lg"
             />
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F05A28]/15 border border-[#F05A28]/40 text-[#FF9770] text-xs font-semibold">
-              <ShieldCheck className="w-4 h-4 text-[#F05A28]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand/15 border border-brand/40 text-[#FF9770] text-xs font-semibold">
+              <ShieldCheck className="w-4 h-4 text-brand" />
               PVPPCOE T.P.O. • Agentic Placement Intelligence
             </div>
           </div>
           <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#FFFAF4]">
-            CampusProof <span className="text-[#F05A28]">IQ</span>
+            CampusProof <span className="text-brand">IQ</span>
           </h1>
           <p className="text-[#D8D1C7] mt-3 text-sm leading-relaxed">
             Evidence-based Verified Skill Graphs, AI Gap-Bridging Paths, Declarative Eligibility Rules, and Auditable Campus Hiring Workflows.
@@ -168,7 +168,7 @@ export const AuthScreen: React.FC<Props> = ({
               ['8 Roles & Strict Tenant Isolation', 'Students self-register; College/University/Main Admins manage all role accounts.'],
             ].map(([title, desc]) => (
               <div key={title} className="p-3.5 rounded-xl bg-[#211E26] border border-[#342F3B]">
-                <div className="text-xs font-semibold text-[#F05A28]">{title}</div>
+                <div className="text-xs font-semibold text-brand">{title}</div>
                 <div className="text-xs text-[#C7BFB5] mt-0.5">{desc}</div>
               </div>
             ))}
@@ -177,7 +177,7 @@ export const AuthScreen: React.FC<Props> = ({
 
         <div className="mt-8 pt-6 border-t border-[#2E2A34] text-xs text-[#A8A096] flex items-center justify-between">
           <span>India DPDP Act 2023 Compliant</span>
-          <span className="text-[#1F7A4D] font-semibold">ESCO • O*NET • NSQF</span>
+          <span className="text-brand-accent-ink font-semibold">ESCO • O*NET • NSQF</span>
         </div>
       </div>
 
@@ -188,7 +188,7 @@ export const AuthScreen: React.FC<Props> = ({
             <button
               type="button"
               onClick={onReplayIntro}
-              className="text-xs font-semibold text-[#BF3B0B] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-brand-ink hover:underline cursor-pointer"
             >
               ↺ Replay CampusProof IQ Intro Video
             </button>
@@ -202,7 +202,7 @@ export const AuthScreen: React.FC<Props> = ({
                 setError('');
               }}
               className={`py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
-                mode === 'login' ? 'bg-[#F05A28] text-white' : 'text-[#6A6158] hover:text-[#17151B]'
+                mode === 'login' ? 'bg-brand text-brand-on' : 'text-[#6A6158] hover:text-[#17151B]'
               }`}
             >
               <LogIn className="w-4 h-4" /> Sign In (All 8 Roles)
@@ -214,7 +214,7 @@ export const AuthScreen: React.FC<Props> = ({
                 setError('');
               }}
               className={`py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
-                mode === 'register' ? 'bg-[#F05A28] text-white' : 'text-[#6A6158] hover:text-[#17151B]'
+                mode === 'register' ? 'bg-brand text-brand-on' : 'text-[#6A6158] hover:text-[#17151B]'
               }`}
             >
               <UserPlus className="w-4 h-4" /> Student Self-Register
@@ -242,7 +242,7 @@ export const AuthScreen: React.FC<Props> = ({
                       onChange={(e) => {
                         setEmail(e.target.value);
                       }}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] focus:outline-none focus:border-[#F05A28]"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -256,7 +256,7 @@ export const AuthScreen: React.FC<Props> = ({
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] focus:outline-none focus:border-[#F05A28]"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] focus:outline-none focus:border-brand"
                     />
                   </div>
                 </div>
@@ -264,7 +264,7 @@ export const AuthScreen: React.FC<Props> = ({
                 {/* Optional GitHub Project Link during Login for Students */}
                 <div>
                   <label className="block text-xs font-medium text-[#4A433C] mb-1.5 flex items-center gap-1.5">
-                    <GitBranch className="w-3.5 h-3.5 text-[#BF3B0B]" />
+                    <GitBranch className="w-3.5 h-3.5 text-brand-ink" />
                     GitHub Project Link (Optional — Students can link & auto-verify on login)
                   </label>
                   <input
@@ -272,14 +272,14 @@ export const AuthScreen: React.FC<Props> = ({
                     value={loginGithubUrl}
                     onChange={(e) => setLoginGithubUrl(e.target.value)}
                     placeholder="e.g. https://github.com/expressjs/express"
-                    className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-[#F05A28]"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B] placeholder-[#8A7F74] focus:outline-none focus:border-brand"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                   Sign In
@@ -309,7 +309,7 @@ export const AuthScreen: React.FC<Props> = ({
                           setPassword(demoPassword);
                           void performLogin(account.email, demoPassword);
                         }}
-                        className="text-left px-3 py-2 rounded-xl border border-[#DFD7C8] bg-[#F3EFE7] hover:border-[#F05A28] disabled:opacity-60"
+                        className="text-left px-3 py-2 rounded-xl border border-[#DFD7C8] bg-[#F3EFE7] hover:border-brand disabled:opacity-60"
                       >
                         <span className="block text-xs font-semibold text-[#17151B]">{account.label}</span>
                         <span className="block text-[10px] text-[#6A6158]">{account.email}</span>
@@ -321,7 +321,7 @@ export const AuthScreen: React.FC<Props> = ({
             </div>
           ) : (
             <form onSubmit={handleRegister} className="p-6 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3.5">
-              <div className="text-xs text-[#BF3B0B] flex items-center gap-1.5">
+              <div className="text-xs text-brand-ink flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4" />
                 Students can create their own account, attach GitHub project link, and upload their resume.
               </div>
@@ -419,14 +419,14 @@ export const AuthScreen: React.FC<Props> = ({
 
               <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
                 <label className="text-xs text-[#4A433C] font-medium flex items-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5 text-[#BF3B0B]" />
+                  <Upload className="w-3.5 h-3.5 text-brand-ink" />
                   Upload Existing Resume (PDF/TXT) or Paste Draft (Groq AI will enhance it)
                 </label>
                 <input
                   type="file"
                   accept=".pdf,.txt,.md"
                   onChange={(e) => setRegResumeFile(e.target.files?.[0] || null)}
-                  className="text-xs text-[#6A6158] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-[#F05A28] file:text-white cursor-pointer"
+                  className="text-xs text-[#6A6158] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
                 />
                 <textarea
                   rows={2}
@@ -440,7 +440,7 @@ export const AuthScreen: React.FC<Props> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                 Create Student Account

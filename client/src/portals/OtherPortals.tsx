@@ -77,7 +77,7 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Department</div>
-            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.department}</div>
+            <div className="text-2xl font-bold text-brand-ink mt-1">{data.department}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Students</div>
@@ -85,11 +85,11 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Placed</div>
-            <div className="text-2xl font-bold text-[#1F7A4D] mt-1">{data.kpis.placedCount}</div>
+            <div className="text-2xl font-bold text-brand-accent-ink mt-1">{data.kpis.placedCount}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Flagged for Support</div>
-            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.kpis.flaggedSupportCount}</div>
+            <div className="text-2xl font-bold text-brand-ink mt-1">{data.kpis.flaggedSupportCount}</div>
           </div>
         </div>
       )}
@@ -111,10 +111,10 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
                 <tr key={s.id}>
                   <td className="px-4 py-3 text-[#17151B] font-semibold">{s.name}</td>
                   <td className="px-4 py-3 text-[#4A433C]">{s.cgpa}</td>
-                  <td className="px-4 py-3 text-[#1F7A4D]">{s.evidenceCompleteness}%</td>
+                  <td className="px-4 py-3 text-brand-accent-ink">{s.evidenceCompleteness}%</td>
                   <td className="px-4 py-3">{s.placement_status}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => setSelectedStudentId(s.id)} className="px-2.5 py-1 rounded bg-[#F05A28] text-white flex items-center gap-1 cursor-pointer">
+                    <button onClick={() => setSelectedStudentId(s.id)} className="px-2.5 py-1 rounded bg-brand text-brand-on flex items-center gap-1 cursor-pointer">
                       <Eye className="w-3 h-3" /> Inspect
                     </button>
                   </td>
@@ -134,7 +134,7 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
               <span>
                 <strong className="text-[#17151B]">{a.student_name}</strong> — {a.company_name} ({a.role_title})
               </span>
-              <span className="text-[#1F7A4D] font-semibold">{a.stage}</span>
+              <span className="text-brand-accent-ink font-semibold">{a.stage}</span>
             </div>
           ))}
         </div>
@@ -145,7 +145,7 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
           {data.supportList.map((s: any) => (
             <div key={s.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
               <span className="text-[#17151B] font-semibold">{s.name} (Readiness {s.readiness_score}%, Backlogs {s.backlogs})</span>
-              <span className="text-[#BF3B0B]">Mentor Support Recommended</span>
+              <span className="text-brand-ink">Mentor Support Recommended</span>
             </div>
           ))}
         </div>
@@ -194,7 +194,7 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
   return (
     <div className="space-y-6">
       <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
-      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs">{toast}</div>}
+      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs">{toast}</div>}
 
       {(activePage === 'dashboard' || activePage === 'attestation' || activePage === 'walkthrough') && (
         <>
@@ -208,14 +208,14 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
                     {r.student_name} ({r.branch}) — {r.title}
                   </div>
                   <div className="text-[#6A6158]">
-                    Type: {r.request_type} • Scheduled: {r.scheduled_at} • Status: <strong className="text-[#BF3B0B]">{r.status}</strong>
+                    Type: {r.request_type} • Scheduled: {r.scheduled_at} • Status: <strong className="text-brand-ink">{r.status}</strong>
                   </div>
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => setSelectedStudentId(r.student_id)} className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] text-[#17151B] cursor-pointer">
                     Student Overview
                   </button>
-                  <button onClick={() => evaluate(r.id, 'confirmed', 90)} className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white cursor-pointer">
+                  <button onClick={() => evaluate(r.id, 'confirmed', 90)} className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on cursor-pointer">
                     Confirm Attestation
                   </button>
                   <button onClick={() => evaluate(r.id, 'declined', 40)} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white cursor-pointer">
@@ -237,7 +237,7 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
                 <strong className="text-[#17151B]">{m.student_name}</strong> ({m.branch}) — {m.target_role}
                 <div className="text-[#6A6158]">{m.feedback}</div>
               </div>
-              <div className="text-[#BF3B0B] font-semibold">
+              <div className="text-brand-ink font-semibold">
                 Apt {m.aptitude_score}/30 • Machine {m.machine_score}/20 • Int {m.interview_score}/20
               </div>
             </div>
@@ -283,7 +283,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
 
   return (
     <div className="space-y-6">
-      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-[#1F7A4D] text-white text-xs">{toast}</div>}
+      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs">{toast}</div>}
 
       {activePage === 'dashboard' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -293,11 +293,11 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Shortlisted Candidates</div>
-            <div className="text-2xl font-bold text-[#1F7A4D] mt-1">{data.shortlist.length}</div>
+            <div className="text-2xl font-bold text-brand-accent-ink mt-1">{data.shortlist.length}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Consented Verified Pool</div>
-            <div className="text-2xl font-bold text-[#BF3B0B] mt-1">{data.candidates.length}</div>
+            <div className="text-2xl font-bold text-brand-ink mt-1">{data.candidates.length}</div>
           </div>
         </div>
       )}
@@ -350,18 +350,18 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                         {c.name} <span className="text-[11px] font-normal text-[#6A6158]">({c.roll_no})</span>
                       </div>
                       <div className="text-[11px] text-[#6A6158]">
-                        {c.branch} • Div {c.division || 'A'} • Batch {c.batch_year} • CGPA <b>{c.cgpa}</b> • 12th <b>{c.twelfth_pct ?? 78}%</b> • Readiness <b className="text-[#1F7A4D]">{c.readiness_score ?? 0}%</b>
+                        {c.branch} • Div {c.division || 'A'} • Batch {c.batch_year} • CGPA <b>{c.cgpa}</b> • 12th <b>{c.twelfth_pct ?? 78}%</b> • Readiness <b className="text-brand-accent-ink">{c.readiness_score ?? 0}%</b>
                       </div>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(c.targetRoles || []).map((r: string) => (
-                      <span key={r} className="px-2 py-0.5 rounded-full bg-[#F05A28]/15 text-[#BF3B0B] text-[10px] font-semibold">
+                      <span key={r} className="px-2 py-0.5 rounded-full bg-brand/15 text-brand-ink text-[10px] font-semibold">
                         Role: {r}
                       </span>
                     ))}
                     {(c.verifiedSkills || []).map((v: any) => (
-                      <span key={v.name} className="px-2 py-0.5 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D] text-[10px] font-semibold">
+                      <span key={v.name} className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[10px] font-semibold">
                         ✓ {v.name}
                       </span>
                     ))}
@@ -382,14 +382,14 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                         showToast(`Shortlisted ${c.name}!`);
                         load();
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white font-semibold cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
                     >
                       Shortlist
                     </button>
                     {c.email && (
                       <a
                         href={`mailto:${c.email}?subject=${encodeURIComponent(`Recruitment Opportunity — ${roleFilter || 'CampusProof IQ'}`)}`}
-                        className="px-3 py-1.5 rounded-lg bg-[#F05A28] text-white font-semibold flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg bg-brand text-brand-on font-semibold flex items-center gap-1"
                       >
                         <Mail className="w-3.5 h-3.5" /> Contact ({c.email})
                       </a>
@@ -421,7 +421,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
           <h3 className="text-sm font-bold text-[#17151B]">Post Job Requirement (Goes to T&P Officer for Review)</h3>
           <input required placeholder="Role Title (e.g. Cloud Backend Engineer)" value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
           <input placeholder="Must-Have Verified Skills (comma-separated)" value={reqSkills} onChange={(e) => setReqSkills(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+          <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
             Submit to T&P
           </button>
         </form>
@@ -435,7 +435,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                 <strong className="text-[#17151B]">{s.student_name}</strong> ({s.branch}, CGPA {s.cgpa})
                 <div className="text-[#6A6158]">{(s.matchReasons || []).join(' • ')}</div>
               </div>
-              <span className="text-[#1F7A4D] uppercase font-semibold">{s.status}</span>
+              <span className="text-brand-accent-ink uppercase font-semibold">{s.status}</span>
             </div>
           ))}
         </div>
@@ -458,7 +458,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                   showToast('Offer recorded!');
                   load();
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on cursor-pointer"
               >
                 Record Offer
               </button>

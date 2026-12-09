@@ -12,10 +12,10 @@ export const TICKET_STATUS_LABEL: Record<string, string> = {
 };
 
 const STATUS_TONE: Record<string, string> = {
-  open: 'bg-[#F05A28]/12 text-[#BF3B0B]',
+  open: 'bg-brand/12 text-brand-ink',
   in_progress: 'bg-blue-600/10 text-blue-800',
   waiting_for_response: 'bg-amber-500/15 text-amber-800',
-  resolved: 'bg-[#1F7A4D]/12 text-[#1F7A4D]',
+  resolved: 'bg-brand-accent/12 text-brand-accent-ink',
   closed: 'bg-[#EAE3D5] text-[#4A433C]',
 };
 
@@ -77,7 +77,7 @@ export const TicketDetail: React.FC<{ ticketId: number; onBack: () => void; onCh
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="text-xs text-[#BF3B0B] font-semibold flex items-center gap-1 cursor-pointer">
+      <button onClick={onBack} className="text-xs text-brand-ink font-semibold flex items-center gap-1 cursor-pointer">
         <ArrowLeft className="w-3.5 h-3.5" /> Back to tickets
       </button>
 
@@ -167,7 +167,7 @@ export const TicketDetail: React.FC<{ ticketId: number; onBack: () => void; onCh
 
       <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
         <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5">
-          <MessageSquare className="w-4 h-4 text-[#BF3B0B]" /> Conversation
+          <MessageSquare className="w-4 h-4 text-brand-ink" /> Conversation
         </div>
         {ticket.messages.length === 0 && <div className="text-xs text-[#6A6158]">No replies yet.</div>}
         <ol className="space-y-2">
@@ -175,7 +175,7 @@ export const TicketDetail: React.FC<{ ticketId: number; onBack: () => void; onCh
             <li
               key={m.id}
               className={`p-3 rounded-xl border text-xs ${
-                m.internal ? 'bg-amber-500/10 border-amber-600/30' : m.fromSupport ? 'bg-[#1F7A4D]/8 border-[#1F7A4D]/25' : 'bg-[#F3EFE7] border-[#DFD7C8]'
+                m.internal ? 'bg-amber-500/10 border-amber-600/30' : m.fromSupport ? 'bg-brand-accent/8 border-brand-accent/25' : 'bg-[#F3EFE7] border-[#DFD7C8]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
@@ -245,7 +245,7 @@ export const TicketDetail: React.FC<{ ticketId: number; onBack: () => void; onCh
             {ticket.history.map((h: any, i: number) => (
               <li key={i} className="text-[11px] text-[#4A433C] flex flex-wrap gap-x-2">
                 <time className="text-[#6A6158]">{formatTime(h.at)}</time>
-                <strong className="text-[#BF3B0B]">{h.action.replace('SUPPORT_TICKET_', '').replace(/_/g, ' ')}</strong>
+                <strong className="text-brand-ink">{h.action.replace('SUPPORT_TICKET_', '').replace(/_/g, ' ')}</strong>
                 <span>by {h.actorName}</span>
                 {Object.keys(h.details || {}).length > 0 && (
                   <span className="text-[#6A6158]">

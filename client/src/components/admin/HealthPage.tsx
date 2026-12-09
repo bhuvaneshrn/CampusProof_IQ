@@ -4,7 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { Button, Empty, ErrorNote, Loading, Panel, StatusBadge, formatDuration, formatTime, LiveIndicator, useApi } from './ui';
 
 const HISTORY_COLORS: Record<string, string> = {
-  healthy: 'bg-[#1F7A4D]',
+  healthy: 'bg-brand-accent',
   degraded: 'bg-amber-500',
   unavailable: 'bg-rose-600',
   unknown: 'bg-[#CFC4B2]',
@@ -34,7 +34,7 @@ export const HealthPage: React.FC<{ compact?: boolean; onOpenConnectors?: () => 
       <Panel
         title={
           <>
-            <Activity className="w-4 h-4 text-[#BF3B0B]" /> Platform status <StatusBadge status={h.overall} />
+            <Activity className="w-4 h-4 text-brand-ink" /> Platform status <StatusBadge status={h.overall} />
           </>
         }
         actions={
@@ -64,7 +64,7 @@ export const HealthPage: React.FC<{ compact?: boolean; onOpenConnectors?: () => 
 
       {!compact && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <Panel title={<><Database className="w-4 h-4 text-[#BF3B0B]" /> Database connectivity</>}>
+          <Panel title={<><Database className="w-4 h-4 text-brand-ink" /> Database connectivity</>}>
             <dl className="grid grid-cols-2 gap-y-1.5 text-xs">
               <dt className="text-[#6A6158]">Engine</dt>
               <dd className="font-semibold text-[#17151B]">{db?.engine || '—'}</dd>
@@ -79,7 +79,7 @@ export const HealthPage: React.FC<{ compact?: boolean; onOpenConnectors?: () => 
             </dl>
           </Panel>
 
-          <Panel title={<><Activity className="w-4 h-4 text-[#BF3B0B]" /> API responses (last 15 minutes, this server process)</>}>
+          <Panel title={<><Activity className="w-4 h-4 text-brand-ink" /> API responses (last 15 minutes, this server process)</>}>
             <dl className="grid grid-cols-2 gap-y-1.5 text-xs">
               <dt className="text-[#6A6158]">Requests</dt>
               <dd className="font-semibold text-[#17151B]">{api?.traffic?.requests ?? '—'}</dd>
@@ -99,7 +99,7 @@ export const HealthPage: React.FC<{ compact?: boolean; onOpenConnectors?: () => 
       )}
 
       {!compact && (
-        <Panel title={<><History className="w-4 h-4 text-[#BF3B0B]" /> Uptime history (last 7 days)</>}>
+        <Panel title={<><History className="w-4 h-4 text-brand-ink" /> Uptime history (last 7 days)</>}>
           {history.error && <ErrorNote message={history.error} onRetry={history.reload} />}
           {history.data && history.data.snapshots.length === 0 && <Empty>No checks recorded yet.</Empty>}
           {history.data && history.data.snapshots.length > 0 && (
@@ -134,7 +134,7 @@ export const HealthPage: React.FC<{ compact?: boolean; onOpenConnectors?: () => 
       )}
 
       {!compact && (
-        <Panel title={<><ServerCrash className="w-4 h-4 text-[#BF3B0B]" /> Recent server errors</>}>
+        <Panel title={<><ServerCrash className="w-4 h-4 text-brand-ink" /> Recent server errors</>}>
           {(h.recentErrors || []).length === 0 ? (
             <Empty>No server errors recorded by this API process.</Empty>
           ) : (

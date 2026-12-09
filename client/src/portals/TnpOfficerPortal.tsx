@@ -208,7 +208,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   if (loading || !data) {
     return (
       <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-[#BF3B0B]" /> Loading T&P Officer Workspace...
+        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading T&P Officer Workspace...
       </div>
     );
   }
@@ -256,7 +256,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
     <div className="space-y-6">
       <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1F7A4D] text-white text-sm font-medium shadow-xl flex items-center gap-2">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-brand-accent text-brand-accent-on text-sm font-medium shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
         </div>
       )}
@@ -271,19 +271,19 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Pending AI Approvals</div>
-              <div className="text-2xl font-extrabold text-[#BF3B0B] mt-1">
+              <div className="text-2xl font-extrabold text-brand-ink mt-1">
                 {aiApprovals.filter((a: any) => a.status === 'pending').length}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Open Appeals</div>
-              <div className="text-2xl font-extrabold text-[#1F7A4D] mt-1">
+              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">
                 {appeals.filter((a: any) => a.status === 'open').length}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Verification Backlog</div>
-              <div className="text-2xl font-extrabold text-[#BF3B0B] mt-1">
+              <div className="text-2xl font-extrabold text-brand-ink mt-1">
                 {evidence.filter((e: any) => e.status === 'Pending').length}
               </div>
             </div>
@@ -293,7 +293,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
               <div className="flex justify-between items-center">
                 <h3 className="text-sm font-semibold text-[#17151B]">Upcoming Drives & Interview Schedule</h3>
-                <button onClick={() => onNavigate('drives')} className="text-xs text-[#BF3B0B] hover:underline cursor-pointer">
+                <button onClick={() => onNavigate('drives')} className="text-xs text-brand-ink hover:underline cursor-pointer">
                   Manage Drives →
                 </button>
               </div>
@@ -307,7 +307,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       {d.drive_date} • {d.room} • {d.package_lpa} LPA
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D]">{d.status}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink">{d.status}</span>
                 </div>
               ))}
             </div>
@@ -319,12 +319,12 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   <BarChart data={data.branchBreakdown || []}>
                     <defs>
                       <linearGradient id="tnpPlaced" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10B981" stopOpacity={0.95} />
-                        <stop offset="100%" stopColor="#1F7A4D" stopOpacity={0.65} />
+                        <stop offset="0%" stopColor="var(--brand-accent)" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="var(--brand-accent)" stopOpacity={0.65} />
                       </linearGradient>
                       <linearGradient id="tnpUnplaced" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#FB923C" stopOpacity={0.95} />
-                        <stop offset="100%" stopColor="#F05A28" stopOpacity={0.65} />
+                        <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="var(--brand)" stopOpacity={0.65} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#DFD7C8" />
@@ -388,10 +388,10 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               </select>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-[#BF3B0B]">Click any student row to view AI Skill % &amp; details</span>
+              <span className="text-xs text-brand-ink">Click any student row to view AI Skill % &amp; details</span>
               <button
                 onClick={() => setAddStudentOpen((v) => !v)}
-                className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer"
               >
                 {addStudentOpen ? 'Close Form' : '+ Add Student'}
               </button>
@@ -451,7 +451,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <input type="number" step="0.01" placeholder="CGPA" value={newStu.cgpa} onChange={(e) => setNewStu({ ...newStu, cgpa: e.target.value })} className="px-3 py-2 rounded-xl text-xs border border-[#DFD7C8]" />
               <div className="flex gap-2">
                 <input type="number" step="0.1" placeholder="12th %" value={newStu.twelfthPct} onChange={(e) => setNewStu({ ...newStu, twelfthPct: e.target.value })} className="flex-1 px-3 py-2 rounded-xl text-xs border border-[#DFD7C8]" />
-                <button type="submit" disabled={addingStu} className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+                <button type="submit" disabled={addingStu} className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
                   {addingStu ? 'Adding...' : 'Create'}
                 </button>
               </div>
@@ -489,14 +489,14 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       </td>
                       <td className="px-4 py-3 text-[#4A433C]">{s.branch} • Div {s.division || 'A'} • {s.batch_year}</td>
                       <td className="px-4 py-3 text-[#2D2824]">{s.cgpa}</td>
-                      <td className="px-4 py-3 text-[#1F7A4D] font-semibold">
+                      <td className="px-4 py-3 text-brand-accent-ink font-semibold">
                         {s.verifiedSkillsCount} / {s.totalSkillsCount}
                       </td>
-                      <td className="px-4 py-3 text-[#BF3B0B] font-semibold">{s.readiness_score}%</td>
+                      <td className="px-4 py-3 text-brand-ink font-semibold">{s.readiness_score}%</td>
                       <td className="px-4 py-3">
                         <span
                           className={`px-2 py-0.5 rounded-full ${
-                            s.placement_status === 'placed' ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]' : 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                            s.placement_status === 'placed' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
                           }`}
                         >
                           {s.placement_status}
@@ -505,7 +505,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       <td className="px-4 py-3">
                         <button
                           onClick={() => setSelectedStudentId(s.id)}
-                          className="px-3 py-1 rounded-lg bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs flex items-center gap-1 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" /> Student Overview
                         </button>
@@ -532,7 +532,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                     key={t}
                     onClick={() => setEvFilter(t)}
                     className={`px-2.5 py-1 rounded-lg text-xs cursor-pointer capitalize ${
-                      evFilter === t ? 'bg-[#F05A28] text-white' : 'bg-[#EAE3D5] text-[#4A433C] hover:bg-[#DFD7C8]'
+                      evFilter === t ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C] hover:bg-[#DFD7C8]'
                     }`}
                   >
                     {t.replace('_', ' ')}
@@ -548,7 +548,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                     <div className="text-sm font-bold text-[#17151B]">
                       {e.student_name} ({e.branch}) — {e.title}
                     </div>
-                    <div className="text-xs text-[#BF3B0B]">
+                    <div className="text-xs text-brand-ink">
                       Type: <span className="capitalize">{(e.type || '').replace('_', ' ')}</span>
                       {(e.linkedSkills || []).length > 0 ? ` • Skills: ${(e.linkedSkills || []).join(', ')}` : ''}
                       {e.source_url ? ` • ${e.source_url}` : ''}
@@ -559,7 +559,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                           href={e.source_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold shadow-sm"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold shadow-sm"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           {String(e.source_url).includes('drive.google') || String(e.source_url).includes('docs.google')
@@ -571,7 +571,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         <ProtectedFileLink fileUrl={e.file_url} fileAvailable={e.fileAvailable} />
                       )}
                     </div>
-                    <div className="text-xs text-[#BF3B0B] bg-[#F05A28]/10 border border-[#F05A28]/30 px-2.5 py-1.5 rounded-lg">
+                    <div className="text-xs text-brand-ink bg-brand/10 border border-brand/30 px-2.5 py-1.5 rounded-lg">
                       <strong>AI Suggestion (Advisory):</strong> {e.ai_suggestion}
                     </div>
                     {e.verifier_note && (
@@ -583,17 +583,17 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       <span
                         className={`px-2.5 py-1 rounded-full text-xs ${
                           e.status === 'Verified'
-                            ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]'
+                            ? 'bg-brand-accent/12 text-brand-accent-ink'
                             : e.status === 'Rejected'
                             ? 'bg-rose-600/12 text-rose-700'
-                            : 'bg-[#F05A28]/12 text-[#BF3B0B]'
+                            : 'bg-brand/12 text-brand-ink'
                         }`}
                       >
                         {e.status}
                       </span>
                       <button
                         onClick={() => decideEvidence(e.id, 'Verified')}
-                        className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer"
                       >
                         Verify
                       </button>
@@ -621,7 +621,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       {/* T4. APPROVAL & OVERRIDE QUEUE */}
       {activePage === 'ai_queue' && (
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-[#F05A28]/8 border border-[#F05A28]/35 text-xs text-[#BF3B0B]">
+          <div className="p-4 rounded-2xl bg-brand/8 border border-brand/35 text-xs text-brand-ink">
             <strong>Human-in-the-Loop Governance:</strong> AI only suggests. No skill verification or at-risk flag affects a student without explicit T&P Officer approval or recorded override.
           </div>
           <input
@@ -637,23 +637,23 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 <div className="text-sm font-bold text-[#17151B]">
                   {a.student_name} — {a.title}
                 </div>
-                <div className="text-xs text-[#BF3B0B]">
+                <div className="text-xs text-brand-ink">
                   AI Recommendation: {a.ai_suggestion} (Confidence: {a.confidence}%)
                 </div>
                 <div className="text-xs text-[#6A6158]">Evidence: {a.evidence_summary}</div>
-                <div className="text-xs text-[#1F7A4D]">Impact: {a.impact_summary}</div>
+                <div className="text-xs text-brand-accent-ink">Impact: {a.impact_summary}</div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-[#EAE3D5] text-xs text-[#2D2824] uppercase">{a.status}</span>
                 <button
                   onClick={() => decideAi(a.id, 'approved')}
-                  className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer"
                 >
                   Approve
                 </button>
                 <button
                   onClick={() => decideAi(a.id, 'overridden')}
-                  className="px-3 py-1.5 rounded-lg bg-[#F05A28] text-white text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-brand text-brand-on text-xs font-semibold cursor-pointer"
                 >
                   Override
                 </button>
@@ -695,7 +695,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               onChange={(e) => setPolCgpa(e.target.value)}
               className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
             />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Save Policy Version
             </button>
           </form>
@@ -704,7 +704,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             {policies.map((p: any) => (
               <div key={p.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-1 text-xs">
                 <div className="text-sm font-bold text-[#17151B]">
-                  {p.name} <span className="text-[#BF3B0B]">({p.version})</span>
+                  {p.name} <span className="text-brand-ink">({p.version})</span>
                 </div>
                 <div className="text-[#4A433C]">
                   Min CGPA: {p.min_cgpa} • Max Backlogs: {p.max_backlogs} • Min Verified Skills: {p.min_verified_skills}
@@ -726,11 +726,11 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   {a.student_name} ({a.branch}) — {a.company_name || a.decision_ref}
                 </div>
                 <div className="text-xs text-[#4A433C]">{a.reason}</div>
-                <div className="text-[11px] text-[#BF3B0B]">Evidence: {a.supporting_evidence_url}</div>
+                <div className="text-[11px] text-brand-ink">Evidence: {a.supporting_evidence_url}</div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-[#EAE3D5] text-xs uppercase text-[#2D2824]">{a.status}</span>
-                <button onClick={() => decideAppeal(a.id, 'accepted')} className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white text-xs cursor-pointer">
+                <button onClick={() => decideAppeal(a.id, 'accepted')} className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs cursor-pointer">
                   Accept
                 </button>
                 <button onClick={() => decideAppeal(a.id, 'rejected')} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs cursor-pointer">
@@ -775,7 +775,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             <input type="date" value={drvDate} onChange={(e) => setDrvDate(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input type="text" placeholder="Room" value={drvRoom} onChange={(e) => setDrvRoom(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input type="text" placeholder="Package (LPA)" value={drvPkg} onChange={(e) => setDrvPkg(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Create Drive (With Clash Check)
             </button>
           </form>
@@ -788,7 +788,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <div key={app.id} className="p-3.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap justify-between items-center text-xs gap-2">
                 <div>
                   <strong className="text-[#17151B]">{app.student_name}</strong> ({app.branch}, CGPA {app.cgpa}) →{' '}
-                  <span className="text-[#BF3B0B]">{app.company_name} ({app.role_title})</span>
+                  <span className="text-brand-ink">{app.company_name} ({app.role_title})</span>
                   <div className="text-[11px] text-[#6A6158]">
                     Attendance: <b>{app.attendance || 'registered'}</b> • Assessment Score: <b>{app.assessment_score ?? 0}</b>
                   </div>
@@ -805,7 +805,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         showToast(`Marked ${att}`);
                         load();
                       }}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer ${app.attendance === att ? 'bg-[#1F7A4D] text-white' : 'glass-option'}`}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold cursor-pointer ${app.attendance === att ? 'bg-brand-accent text-brand-accent-on' : 'glass-option'}`}
                     >
                       {att}
                     </button>
@@ -851,7 +851,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             <h3 className="text-sm font-semibold text-[#17151B]">One-Click Company & Student Bulk Mailer (Sandbox Labelled)</h3>
             <input value={mailSubject} onChange={(e) => setMailSubject(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <textarea rows={3} value={mailBody} onChange={(e) => setMailBody(e.target.value)} className="w-full p-3 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F05A28] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Send Broadcast
             </button>
           </form>
@@ -900,7 +900,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           >
             <div>
               <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-                <Building className="w-4 h-4 text-[#F05A28]" /> Generate Recruiter ID &amp; Password + Send Mock Drive Access
+                <Building className="w-4 h-4 text-brand" /> Generate Recruiter ID &amp; Password + Send Mock Drive Access
               </h3>
               <p className="text-xs text-[#6A6158]">
                 Auto-generates (or uses custom) login ID &amp; password and grants the recruiter access to create Company Mock Drives, set eligibility, and view results.
@@ -940,7 +940,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <button
                 type="submit"
                 disabled={generatingRec}
-                className="px-4 py-2 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 {generatingRec ? 'Generating...' : 'Generate ID & Password + Send Access'}
               </button>
@@ -948,9 +948,9 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           </form>
 
           {generatedCreds && (
-            <div className="p-4 rounded-2xl bg-[#1F7A4D]/12 border border-[#1F7A4D]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-brand-accent/12 border border-brand-accent/40 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="space-y-1">
-                <div className="font-bold text-[#1F7A4D]">
+                <div className="font-bold text-brand-accent-ink">
                   Recruiter Access Credentials Ready ({generatedCreds.recruiterName})
                 </div>
                 <div className="text-[#17151B]">
@@ -967,7 +967,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   navigator.clipboard?.writeText(text).catch(() => {});
                   showToast('Credentials copied to clipboard!');
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] text-white font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
               >
                 Copy Credentials
               </button>
@@ -981,7 +981,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 <div className="text-[#6A6158]">{r.email}</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-1 rounded-full font-semibold ${r.status === 'active' ? 'bg-[#1F7A4D]/12 text-[#1F7A4D]' : 'bg-rose-500/15 text-rose-600'}`}>{r.status}</span>
+                <span className={`px-2.5 py-1 rounded-full font-semibold ${r.status === 'active' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-rose-500/15 text-rose-600'}`}>{r.status}</span>
                 <button
                   onClick={async () => {
                     const res = await apiRequest<any>(`/api/tnp/recruiters/${r.id}/reset-password`, { method: 'POST' });
@@ -1065,7 +1065,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                           showToast(res.message || 'Confirmed & scheduled!');
                           load();
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] text-white font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
                       >
                         Confirm &amp; Schedule
                       </button>
@@ -1093,7 +1093,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-base font-bold text-[#17151B]">{md.title}</div>
-                  <div className="text-xs text-[#BF3B0B]">
+                  <div className="text-xs text-brand-ink">
                     {md.drive_category || 'College Mock Drive'} • Role: {md.target_role} • {md.scheduled_date} at {md.scheduled_time || '10:00 AM'} • Status: {md.approval_status === 'pending_tnp' ? 'Pending T&P Confirmation' : (md.computedStatus || md.status)}
                   </div>
                   <div className="text-xs text-[#6A6158]">
@@ -1128,7 +1128,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   </button>
                   <button
                     onClick={() => void downloadMockDrivePdf(md.id)}
-                    className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold cursor-pointer flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" /> PDF
                   </button>
@@ -1185,7 +1185,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           >
             <div>
               <h3 className="text-base font-bold text-[#17151B] flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#BF3B0B]" /> Schedule Resume-Based AI Mock Interview Test
+                <Sparkles className="w-4 h-4 text-brand-ink" /> Schedule Resume-Based AI Mock Interview Test
               </h3>
               <p className="text-xs text-[#6A6158] mt-0.5">
                 Assign to all students or any specific selected student(s). Assigned students upload their resume, Groq AI generates tailored questions from their resume, checks their answers, and scores them out of 100.
@@ -1268,7 +1268,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   type="button"
                   onClick={() => setMiScope('all')}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                    miScope === 'all' ? 'bg-[#F05A28] text-white' : 'bg-[#EAE3D5] text-[#4A433C]'
+                    miScope === 'all' ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
                   }`}
                 >
                   All College Students ({students.length})
@@ -1277,7 +1277,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   type="button"
                   onClick={() => setMiScope('selected')}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                    miScope === 'selected' ? 'bg-[#F05A28] text-white' : 'bg-[#EAE3D5] text-[#4A433C]'
+                    miScope === 'selected' ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
                   }`}
                 >
                   Selected Student(s) ({miSelectedIds.length} chosen)
@@ -1292,7 +1292,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       <label
                         key={st.id}
                         className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer ${
-                          checked ? 'bg-[#F05A28]/12 border-[#F05A28] text-[#17151B]' : 'bg-[#FFFAF4] border-[#DFD7C8] text-[#4A433C]'
+                          checked ? 'bg-brand/12 border-brand text-[#17151B]' : 'bg-[#FFFAF4] border-[#DFD7C8] text-[#4A433C]'
                         }`}
                       >
                         <input
@@ -1316,7 +1316,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             <button
               type="submit"
               disabled={miSubmitting}
-              className="px-5 py-2.5 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold cursor-pointer flex items-center gap-2"
+              className="px-5 py-2.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer flex items-center gap-2"
             >
               {miSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               Schedule Mock Interview Test
@@ -1335,13 +1335,13 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   onClick={() => setLiveMonitor((v) => !v)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border cursor-pointer ${
                     liveMonitor
-                      ? 'bg-[#1F7A4D]/12 border-[#1F7A4D]/40 text-[#1F7A4D]'
+                      ? 'bg-brand-accent/12 border-brand-accent/40 text-brand-accent-ink'
                       : 'bg-[#F3EFE7] border-[#CFC4B2] text-[#4A433C]'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      liveMonitor ? 'bg-[#1F7A4D] animate-pulse' : 'bg-[#8A7F74]'
+                      liveMonitor ? 'bg-brand-accent animate-pulse' : 'bg-[#8A7F74]'
                     }`}
                   />
                   Live Monitor: {liveMonitor ? 'ON (5s)' : 'OFF'}
@@ -1392,16 +1392,16 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           mt.status === 'ended'
                             ? 'bg-[#17151B] text-white'
-                            : 'bg-[#1F7A4D]/15 text-[#1F7A4D]'
+                            : 'bg-brand-accent/15 text-brand-accent-ink'
                         }`}
                       >
                         {mt.status === 'ended' ? 'Exam Ended' : 'Live / Scheduled'}
                       </span>
                     </div>
                     <div className="text-xs text-[#6A6158] mt-0.5">
-                      Role: <strong className="text-[#BF3B0B]">{mt.target_role}</strong> • Scheduled: {mt.scheduled_at} •{' '}
+                      Role: <strong className="text-brand-ink">{mt.target_role}</strong> • Scheduled: {mt.scheduled_at} •{' '}
                       {mt.question_count} Questions • Scope:{' '}
-                      <strong className="text-[#1F7A4D]">
+                      <strong className="text-brand-accent-ink">
                         {mt.assignment_scope === 'all'
                           ? 'All College Students'
                           : `${mt.assignedStudents?.length || 0} Selected Student(s)`}
@@ -1455,11 +1455,11 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-center">
                     <div className="text-[10px] text-[#6A6158] uppercase font-semibold">Appeared</div>
-                    <div className="text-base font-extrabold text-[#BF3B0B]">{appearedCount}</div>
+                    <div className="text-base font-extrabold text-brand-ink">{appearedCount}</div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-center">
                     <div className="text-[10px] text-[#6A6158] uppercase font-semibold">Live Now</div>
-                    <div className="text-base font-extrabold text-[#1F7A4D]">{inProgressCount}</div>
+                    <div className="text-base font-extrabold text-brand-accent-ink">{inProgressCount}</div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-center">
                     <div className="text-[10px] text-[#6A6158] uppercase font-semibold">Evaluated</div>
@@ -1471,7 +1471,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-center">
                     <div className="text-[10px] text-[#6A6158] uppercase font-semibold">Avg Score</div>
-                    <div className="text-base font-extrabold text-[#1F7A4D]">{avgScore}/100</div>
+                    <div className="text-base font-extrabold text-brand-accent-ink">{avgScore}/100</div>
                   </div>
                 </div>
 
@@ -1488,7 +1488,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                             <XAxis dataKey="metric" tick={{ fontSize: 10, fill: '#4A433C' }} />
                             <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#4A433C' }} />
                             <Tooltip />
-                            <Bar dataKey="count" name="Students" fill="#F05A28" radius={[6, 6, 0, 0]} />
+                            <Bar dataKey="count" name="Students" fill="var(--brand)" radius={[6, 6, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -1506,7 +1506,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                               <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#4A433C' }} />
                               <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#4A433C' }} />
                               <Tooltip />
-                              <Bar dataKey="score" name="Groq AI Score" fill="#1F7A4D" radius={[6, 6, 0, 0]} />
+                              <Bar dataKey="score" name="Groq AI Score" fill="var(--brand-accent)" radius={[6, 6, 0, 0]} />
                             </BarChart>
                           </ResponsiveContainer>
                         </div>
@@ -1527,8 +1527,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         {mt.status === 'ended' ? 'Final Exam Report & Top 10 Students' : 'Live Test Overview & Top 10 Leaderboard'}
                       </div>
                       <div className="flex flex-wrap gap-3 text-[11px] text-[#4A433C]">
-                        <span>Highest: <strong className="text-[#1F7A4D]">{mt.overallReport?.highestScore ?? 0}/100</strong></span>
-                        <span>Lowest: <strong className="text-[#BF3B0B]">{mt.overallReport?.lowestScore ?? 0}/100</strong></span>
+                        <span>Highest: <strong className="text-brand-accent-ink">{mt.overallReport?.highestScore ?? 0}/100</strong></span>
+                        <span>Lowest: <strong className="text-brand-ink">{mt.overallReport?.lowestScore ?? 0}/100</strong></span>
                         <span>Pass Rate (&ge;60): <strong className="text-[#17151B]">{mt.overallReport?.passRate ?? 0}%</strong></span>
                       </div>
                     </div>
@@ -1548,7 +1548,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                           <tbody>
                             {mt.top10Students.map((st: any) => (
                               <tr key={st.id} className="border-b border-[#DFD7C8]/60 last:border-0">
-                                <td className="py-1.5 pr-3 font-bold text-[#BF3B0B]">#{st.rank}</td>
+                                <td className="py-1.5 pr-3 font-bold text-brand-ink">#{st.rank}</td>
                                 <td className="py-1.5 pr-3 font-semibold text-[#17151B]">
                                   {st.student_name}
                                   {st.hadCopyCase && (st.isRetest || st.retakeCount > 0) && (
@@ -1564,7 +1564,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                                 </td>
                                 <td className="py-1.5 pr-3 text-[#6A6158]">{st.branch}</td>
                                 <td className="py-1.5 pr-3 text-[#4A433C]">{st.readinessVerdict}</td>
-                                <td className="py-1.5 text-right font-bold text-[#1F7A4D]">{st.total_score}/{st.max_score}</td>
+                                <td className="py-1.5 text-right font-bold text-brand-accent-ink">{st.total_score}/{st.max_score}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1595,7 +1595,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                             </span>
                           )}
                           {sub.evaluation?.readinessVerdict && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D] text-[10px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[10px] font-semibold">
                               {sub.evaluation.readinessVerdict}
                             </span>
                           )}
@@ -1615,12 +1615,12 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                               Retest Granted (Awaiting Student)
                             </span>
                           ) : sub.status === 'questions_generated' ? (
-                            <span className="px-2.5 py-1 rounded-full bg-[#1F7A4D]/12 text-[#1F7A4D] text-[11px] font-semibold flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-[#1F7A4D] animate-pulse" />
+                            <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[11px] font-semibold flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-brand-accent animate-pulse" />
                               Live: {lp?.answeredCount ?? 0}/{lp?.totalQuestions || mt.question_count} Qs • Cam {lp?.cameraActive === false ? 'Off' : 'On'} • Warn {lp?.proctoringWarnings ?? 0}/3
                             </span>
                           ) : (
-                            <span className="font-bold text-[#1F7A4D]">
+                            <span className="font-bold text-brand-accent-ink">
                               {sub.status === 'evaluated' ? `Score: ${sub.total_score}/${sub.max_score}` : 'In Progress'}
                             </span>
                           )}
@@ -1639,7 +1639,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                                   showToast(err.message);
                                 }
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-[#F05A28] hover:bg-[#D94A1A] text-white text-[11px] font-semibold cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-[11px] font-semibold cursor-pointer"
                             >
                               Allow Retest
                             </button>
@@ -1671,8 +1671,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 <YAxis stroke="#6A6158" fontSize={11} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="cohortVerifiedPct" name="Cohort Verified %" fill="#10B981" radius={[8, 8, 0, 0]} />
-                <Bar dataKey="industryDemandPct" name="Live JD Demand %" fill="#F05A28" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="cohortVerifiedPct" name="Cohort Verified %" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="industryDemandPct" name="Live JD Demand %" fill="var(--brand)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1682,7 +1682,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       {/* T13. SUPPORT SIGNALS */}
       {activePage === 'support' && (
         <div className="space-y-3">
-          <div className="p-3 rounded-xl bg-[#F05A28]/10 border border-[#F05A28]/35 text-xs text-[#BF3B0B]">
+          <div className="p-3 rounded-xl bg-brand/10 border border-brand/35 text-xs text-brand-ink">
             Advisory Only — Strictly hidden from recruiters. Assign early mentorship 6 months before season.
           </div>
           {supportSignals.map((s: any) => (
@@ -1691,11 +1691,11 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 <div className="text-sm font-bold text-[#17151B]">
                   {s.name} ({s.branch}) — Readiness {s.readiness}%
                 </div>
-                <div className="text-[#BF3B0B] mt-0.5">{s.factors.join(' • ')}</div>
+                <div className="text-brand-ink mt-0.5">{s.factors.join(' • ')}</div>
               </div>
               <button
                 onClick={() => setSelectedStudentId(s.studentId)}
-                className="px-3 py-1.5 rounded-lg bg-[#F05A28] text-white cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-brand text-brand-on cursor-pointer"
               >
                 Inspect Overview
               </button>
@@ -1712,7 +1712,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <div className="font-bold text-[#17151B]">
                 Fairness Diagnostic — Sample Size: {fairness.sampleSize ?? students.length} students • {fairness.timePeriod || 'AY 2026-27'}
               </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${fairness.disparityWarning ? 'bg-rose-500/15 text-rose-700' : 'bg-emerald-500/15 text-[#1F7A4D]'}`}>
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${fairness.disparityWarning ? 'bg-rose-500/15 text-rose-700' : 'bg-emerald-500/15 text-brand-accent-ink'}`}>
                 {fairness.disparityWarning ? 'Potential Disparity Flagged (< 0.80)' : 'No Statistically Valid Disparities Flagged'}
               </span>
             </div>
@@ -1737,7 +1737,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className={r.flagged ? 'text-rose-700 font-bold' : 'text-[#1F7A4D] font-bold'}>
+                        <div className={r.flagged ? 'text-rose-700 font-bold' : 'text-brand-accent-ink font-bold'}>
                           Ratio: {r.impactRatio}
                         </div>
                         <div className="text-[10px] text-[#7E746A]">
@@ -1770,7 +1770,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             </div>
             <button
               onClick={() => downloadFile('/api/reports/naac-pdf', 'NAAC_NIRF_Placement_Report.pdf')}
-              className="px-4 py-2 rounded-xl bg-[#1F7A4D] hover:bg-[#17613C] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" /> Export NAAC/NIRF PDF
             </button>
@@ -1778,11 +1778,11 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-[#6A6158]">Placement Rate</div>
-              <div className="text-xl font-bold text-[#1F7A4D]">{kpis.placementRate}%</div>
+              <div className="text-xl font-bold text-brand-accent-ink">{kpis.placementRate}%</div>
             </div>
             <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-[#6A6158]">Verified Skill Coverage</div>
-              <div className="text-xl font-bold text-[#BF3B0B]">{kpis.verifiedSkillCoverage}%</div>
+              <div className="text-xl font-bold text-brand-ink">{kpis.verifiedSkillCoverage}%</div>
             </div>
             <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-[#6A6158]">Average Package</div>
@@ -1790,7 +1790,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             </div>
             <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-[#6A6158]">Shortlist-to-Offer</div>
-              <div className="text-xl font-bold text-[#1F7A4D]">{kpis.shortlistToOfferRatio == null ? '—' : `${kpis.shortlistToOfferRatio}%`}</div>
+              <div className="text-xl font-bold text-brand-accent-ink">{kpis.shortlistToOfferRatio == null ? '—' : `${kpis.shortlistToOfferRatio}%`}</div>
             </div>
           </div>
         </div>
@@ -1806,7 +1806,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             {auditLogs.map((log: any) => (
               <div key={log.id} className="p-3.5 text-xs flex flex-wrap justify-between gap-2">
                 <div>
-                  <span className="font-bold text-[#BF3B0B]">{log.action}</span> • {log.actor_name} ({log.actor_role})
+                  <span className="font-bold text-brand-ink">{log.action}</span> • {log.actor_name} ({log.actor_role})
                   <div className="text-[#6A6158] text-[11px]">{log.details_json}</div>
                 </div>
                 <div className="font-mono text-[10px] text-[#7E746A]">

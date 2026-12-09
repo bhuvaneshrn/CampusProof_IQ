@@ -109,7 +109,7 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(60% 50% at 50% 48%, rgba(240,90,40,0.08), transparent 70%)',
+            'radial-gradient(60% 50% at 50% 48%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 70%)',
         }}
       />
 
@@ -164,7 +164,7 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
         }}
       >
         <span className="text-[11px] tracking-[0.22em] uppercase font-semibold text-[#4A433C]/70">
-          CampusProof <span className="text-[#F05A28]">IQ</span>
+          CampusProof <span className="text-brand">IQ</span>
         </span>
 
         <div className="flex items-center gap-2">
@@ -178,13 +178,13 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
             {muted ? (
               <VolumeX className="w-4 h-4" />
             ) : (
-              <Volume2 className="w-4 h-4 text-[#F05A28]" />
+              <Volume2 className="w-4 h-4 text-brand" />
             )}
           </button>
           <button
             type="button"
             onClick={finishIntro}
-            className="group px-4 py-2 rounded-full bg-[#17151B] hover:bg-[#F05A28] text-white text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors duration-200 cursor-pointer"
+            className="group px-4 py-2 rounded-full bg-[#17151B] hover:bg-brand text-white text-xs font-semibold flex items-center gap-1.5 shadow-md transition-colors duration-200 cursor-pointer"
           >
             Skip
             <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -206,7 +206,7 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
       <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#DFD7C8]/50">
         <div
           ref={barRef}
-          className="h-full origin-left bg-gradient-to-r from-[#F05A28] to-[#FF9A5C]"
+          className="h-full origin-left bg-gradient-to-r from-brand to-brand/60"
           style={{ transform: 'scaleX(0)', willChange: 'transform' }}
         />
       </div>

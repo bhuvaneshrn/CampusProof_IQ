@@ -94,7 +94,7 @@ const ConnectorCard: React.FC<{ connector: any; canStore: boolean; onUpdated: (c
     <Panel
       title={
         <>
-          <Plug className="w-4 h-4 text-[#BF3B0B]" /> {c.name} <StatusBadge status={c.status} />
+          <Plug className="w-4 h-4 text-brand-ink" /> {c.name} <StatusBadge status={c.status} />
         </>
       }
       actions={
@@ -111,7 +111,7 @@ const ConnectorCard: React.FC<{ connector: any; canStore: boolean; onUpdated: (c
       <p className="text-[11px] text-[#6A6158]">{c.purpose}</p>
       <div className="text-xs text-[#2D2824]">{c.statusReason}</div>
       {message && (
-        <div role="status" className={`text-xs px-3 py-2 rounded-lg ${message.ok ? 'bg-[#1F7A4D]/10 text-[#1F7A4D]' : 'bg-rose-600/10 text-rose-700'}`}>
+        <div role="status" className={`text-xs px-3 py-2 rounded-lg ${message.ok ? 'bg-brand-accent/10 text-brand-accent-ink' : 'bg-rose-600/10 text-rose-700'}`}>
           {message.text}
         </div>
       )}
@@ -156,7 +156,7 @@ const ConnectorCard: React.FC<{ connector: any; canStore: boolean; onUpdated: (c
       {c.supportsCredential && (
         <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
           <div className="text-xs font-semibold text-[#17151B] flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#BF3B0B]" /> Credential ({c.credential.envName})
+            <KeyRound className="w-3.5 h-3.5 text-brand-ink" /> Credential ({c.credential.envName})
           </div>
           <div className="text-[11px] text-[#4A433C]">
             {c.credential.source ? CREDENTIAL_SOURCE[c.credential.source] : c.credential.optional ? 'Not set (optional)' : 'Not set'}
@@ -230,7 +230,7 @@ const ConnectorCard: React.FC<{ connector: any; canStore: boolean; onUpdated: (c
             setShowLog(!showLog);
             if (!showLog) loadEvents();
           }}
-          className="text-xs text-[#BF3B0B] font-semibold flex items-center gap-1 cursor-pointer"
+          className="text-xs text-brand-ink font-semibold flex items-center gap-1 cursor-pointer"
         >
           <ListChecks className="w-3.5 h-3.5" /> {showLog ? 'Hide' : 'Show'} activity log
         </button>
@@ -241,7 +241,7 @@ const ConnectorCard: React.FC<{ connector: any; canStore: boolean; onUpdated: (c
             {events?.map((e) => (
               <div key={e.id} className="p-2 text-[11px] flex flex-wrap gap-x-3">
                 <span className="text-[#6A6158] whitespace-nowrap">{formatTime(e.at)}</span>
-                <span className={e.ok ? 'text-[#1F7A4D] font-semibold' : 'text-rose-700 font-semibold'}>{e.ok ? 'OK' : 'FAILED'}</span>
+                <span className={e.ok ? 'text-brand-accent-ink font-semibold' : 'text-rose-700 font-semibold'}>{e.ok ? 'OK' : 'FAILED'}</span>
                 <span className="text-[#4A433C]">{e.source}</span>
                 {e.statusCode && <span>HTTP {e.statusCode}</span>}
                 {e.latencyMs != null && <span>{e.latencyMs} ms</span>}
@@ -262,7 +262,7 @@ const GitHubSync: React.FC<{ monitor: { data: any; error: string; reload: () => 
   return (
     <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-1.5 text-xs">
       <div className="font-semibold text-[#17151B] flex items-center gap-1.5">
-        <GitBranch className="w-3.5 h-3.5 text-[#BF3B0B]" /> Repository verification sync
+        <GitBranch className="w-3.5 h-3.5 text-brand-ink" /> Repository verification sync
         <StatusBadge status={s.repositoryEvidence === 0 ? 'unknown' : s.synchronised ? 'healthy' : 'degraded'} />
       </div>
       {s.repositoryEvidence === 0 ? (

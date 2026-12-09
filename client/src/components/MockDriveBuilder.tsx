@@ -108,7 +108,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-            <Briefcase className="w-4 h-4 text-[#F05A28]" />
+            <Briefcase className="w-4 h-4 text-brand" />
             {mode === 'recruiter'
               ? 'Request Company Mock Drive (Sent to T&P Officer for Confirmation & Scheduling)'
               : 'Create / Assign Company Recruiter Mock Drive (MCQ, Paragraph, Coding & Optional PDF)'}
@@ -223,7 +223,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
                   setMcqList([...mcqList, { q: draftMcqQ.trim(), options: draftMcqOpts.split(',').map((s) => s.trim()), ans: Number(draftMcqAns), topic: 'Custom' }]);
                   setDraftMcqQ('');
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-[#F05A28] text-white text-xs font-semibold cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-brand text-brand-on text-xs font-semibold cursor-pointer"
               >
                 +MCQ ({mcqList.length})
               </button>
@@ -258,7 +258,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
                 setDraftCodTitle('');
                 setDraftCodPrompt('');
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1F7A4D] text-white text-xs font-semibold cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer"
             >
               +Coding ({codList.length})
             </button>
@@ -276,7 +276,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
         <button
           type="submit"
           disabled={busy}
-          className="px-4 py-2 rounded-xl bg-[#F05A28] hover:bg-[#D94A1A] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+          className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
         >
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {mode === 'recruiter' ? 'Submit Mock Drive Request to T&P' : 'Publish / Assign Mock Drive'}
@@ -292,7 +292,7 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
   const m = report.metrics || {};
   const top = report.topPerformers || [];
   return (
-    <div className="glass-card rounded-2xl p-5 space-y-4 border border-[#F05A28]/40">
+    <div className="glass-card rounded-2xl p-5 space-y-4 border border-brand/40">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h4 className="text-sm font-bold text-[#17151B]">Mock Drive Report: {md.title}</h4>
@@ -303,7 +303,7 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
         <div className="flex items-center gap-2">
           <button
             onClick={() => void downloadMockDrivePdf(md.id)}
-            className="px-3 py-1.5 rounded-xl bg-[#1F7A4D] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Download Systematic PDF
           </button>
@@ -315,13 +315,13 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
         <div className="p-3 rounded-xl glass-option">Registered: <b>{m.registeredCount}</b></div>
         <div className="p-3 rounded-xl glass-option">Present: <b>{m.presentCount}</b></div>
         <div className="p-3 rounded-xl glass-option">Attempted: <b>{m.attemptedCount}</b></div>
-        <div className="p-3 rounded-xl glass-option">Qualified: <b className="text-[#1F7A4D]">{m.qualifiedCount}</b></div>
+        <div className="p-3 rounded-xl glass-option">Qualified: <b className="text-brand-accent-ink">{m.qualifiedCount}</b></div>
         <div className="p-3 rounded-xl glass-option">Avg Score: <b>{m.avgScorePct}%</b></div>
       </div>
 
       <div className="space-y-2">
         <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5">
-          <Trophy className="w-4 h-4 text-[#F05A28]" /> Top Performers
+          <Trophy className="w-4 h-4 text-brand" /> Top Performers
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -340,12 +340,12 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
                 <tr><td colSpan={6} className="py-3 text-[#6A6158]">No submissions recorded yet.</td></tr>
               ) : top.map((p: any) => (
                 <tr key={`${p.rank}-${p.student_id}`} className="border-b border-[#EAE3D5]/60">
-                  <td className="py-2 pr-3 font-extrabold text-[#F05A28]">#{p.rank}</td>
+                  <td className="py-2 pr-3 font-extrabold text-brand">#{p.rank}</td>
                   <td className="py-2 pr-3 font-semibold text-[#17151B]">{p.student_name} <span className="text-[#6A6158] font-normal">({p.roll_no})</span></td>
                   <td className="py-2 pr-3">{p.branch}</td>
                   <td className="py-2 pr-3 font-bold">{p.totalScore}/{p.totalMax} ({p.totalPct}%)</td>
                   <td className="py-2 pr-3">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.proctoringStatus === 'CLEAN' ? 'bg-emerald-500/15 text-[#1F7A4D]' : 'bg-rose-500/15 text-rose-600'}`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.proctoringStatus === 'CLEAN' ? 'bg-emerald-500/15 text-brand-accent-ink' : 'bg-rose-500/15 text-rose-600'}`}>
                       {p.proctoringStatus}
                     </span>
                   </td>

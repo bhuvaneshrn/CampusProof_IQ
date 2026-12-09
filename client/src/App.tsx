@@ -12,6 +12,8 @@ import {
   LifeBuoy,
 } from 'lucide-react';
 import { apiRequest, getToken, setToken } from './lib/api';
+import { BRANDING_EVENT, applyBrandToDocument } from './lib/brand';
+import { installTelemetry } from './lib/telemetry';
 import { AuthUser, GitHubAnalysis, NotificationItem } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingPage } from './components/LandingPage';
@@ -26,6 +28,25 @@ import { SupportCenter } from './components/support/SupportCenter';
 import { VoiceCommandWidget } from './components/VoiceCommandWidget';
 
 type Branding = { collegeId: number; name: string; code: string; primaryColor: string; accentColor: string; logoUrl: string | null };
+
+const BRANDING_CACHE = 'campusproof_branding:';
+
+function readCachedBranding(collegeId: number): Branding | null {
+  try {
+    const cached = JSON.parse(localStorage.getItem(BRANDING_CACHE + collegeId) || 'null');
+    return cached?.collegeId === collegeId ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function cacheBranding(b: Branding) {
+  try {
+    localStorage.setItem(BRANDING_CACHE + b.collegeId, JSON.stringify(b));
+  } catch {
+    /* storage full or disabled: the portal just fetches it next time */
+  }
+}
 
 function getNavForRole(role: string) {
   switch (role) {
@@ -82,13 +103,47 @@ export function App() {
     localStorage.setItem('cp_dark_mode', String(darkMode));
   }, [darkMode]);
 
-  // College branding (name, logo, colours) for every user attached to a college. Failure just keeps the default look.
+  // Browser and error reporting for the Main Admin's Browser Compatibility page. Production builds only: the dev
+  // server's own warnings are not real users' problems.
   useEffect(() => {
-    if (!user?.collegeId) {
-      setBranding(null);
-      return;
-    }
-    apiRequest<Branding>(`/api/colleges/${user.collegeId}/branding`).then(setBranding).catch(() => setBranding(null));
+    if (process.env.NODE_ENV === 'production') installTelemetry();
+  }, []);
+
+  // College branding (name, logo, colours) for every user attached to a college. The colours are applied to the whole
+  // document as CSS variables, so every page of the portal follows them. Failure just keeps the platform look.
+  useEffect(() => {
+    // Start from the last copy seen on this device, so the portal opens in the college colours instead of flashing
+    // the platform colours until the request returns. Colours and logo URL are public brand data.
+    setBranding(user?.collegeId ? readCachedBranding(user.collegeId) : null);
+    if (!user?.collegeId) return;
+    let current = true; // a response for a previous sign-in must not re-theme the next user's portal
+    apiRequest<Branding>(`/api/colleges/${user.collegeId}/branding`)
+      .then((b) => {
+        if (!current) return;
+        setBranding(b);
+        cacheBranding(b);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [user?.id, user?.collegeId]);
+
+  useEffect(() => {
+    applyBrandToDocument(branding);
+  }, [branding]);
+
+  // A College Admin saving their branding re-themes their open portal at once.
+  useEffect(() => {
+    const onSaved = (e: Event) => {
+      const saved = (e as CustomEvent<Branding>).detail;
+      if (saved && saved.collegeId === user?.collegeId) {
+        setBranding(saved);
+        cacheBranding(saved);
+      }
+    };
+    window.addEventListener(BRANDING_EVENT, onSaved);
+    return () => window.removeEventListener(BRANDING_EVENT, onSaved);
   }, [user?.collegeId]);
 
   useEffect(() => {
@@ -121,6 +176,8 @@ export function App() {
     setLoginGhAnalysis(null);
     setShowIntro(false);
     setBranding(null);
+    setMobileMenu(false);
+    setActivePage('dashboard');
   };
 
   if (booting) {
@@ -142,7 +199,6 @@ export function App() {
 
   const navItems = getNavForRole(user.role);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const brandColor = branding?.primaryColor || '#F05A28';
 
   return (
     <div className="min-h-screen bg-[#F3EFE7] text-[#17151B] flex">
@@ -170,7 +226,8 @@ export function App() {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar (a drawer below the lg breakpoint; tapping outside closes it) */}
+      {mobileMenu && !examLocked && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setMobileMenu(false)} aria-hidden />}
       {!examLocked && (
       <aside
         className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-transform lg:static lg:translate-x-0 ${
@@ -188,12 +245,12 @@ export function App() {
               <div className="text-sm font-extrabold text-[#17151B] tracking-tight truncate" title={branding?.name}>
                 {branding ? branding.name : 'CampusProof IQ'}
               </div>
-              <div className="text-[10px] text-[#BF3B0B] uppercase font-semibold">
+              <div className="text-[10px] text-brand-ink uppercase font-semibold">
                 {user.role.replace('_', ' ')}
               </div>
             </div>
           </div>
-          <button onClick={() => setMobileMenu(false)} className="lg:hidden text-[#6A6158]">
+          <button onClick={() => setMobileMenu(false)} aria-label="Close menu" className="lg:hidden text-[#6A6158]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -216,10 +273,9 @@ export function App() {
                     setActivePage(item.id);
                     setMobileMenu(false);
                   }}
-                  style={isActive ? { background: brandColor } : undefined}
                   aria-current={isActive ? 'page' : undefined}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-                    isActive ? 'text-white shadow-sm' : 'text-[#4A433C] hover:bg-[#EAE3D5] hover:text-[#17151B]'
+                    isActive ? 'bg-brand text-brand-on shadow-sm' : 'text-[#4A433C] hover:bg-[#EAE3D5] hover:text-[#17151B]'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -236,7 +292,7 @@ export function App() {
               onClick={() => setSupportOpen(true)}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#4A433C] hover:bg-[#EAE3D5] cursor-pointer"
             >
-              <LifeBuoy className="w-4 h-4 text-[#BF3B0B]" />
+              <LifeBuoy className="w-4 h-4 text-brand-ink" />
               Help & Support
             </button>
           )}
@@ -244,7 +300,7 @@ export function App() {
             onClick={() => setSettingsOpen(true)}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#4A433C] hover:bg-[#EAE3D5] cursor-pointer"
           >
-            <Settings className="w-4 h-4 text-[#BF3B0B]" />
+            <Settings className="w-4 h-4 text-brand-ink" />
             Portal Settings (Password)
           </button>
           <button
@@ -262,9 +318,14 @@ export function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar (Common to all 8 roles) */}
         {!examLocked && (
-        <header className="sticky top-0 z-30 h-16 px-4 lg:px-8 bg-[#FFFAF4]/95 backdrop-blur border-b border-[#DFD7C8] flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 px-4 lg:px-8 bg-[#FFFAF4]/95 backdrop-blur border-b-2 border-brand/40 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <button onClick={() => setMobileMenu(true)} className="lg:hidden p-2 rounded-lg bg-[#FFFAF4] text-[#4A433C]">
+            <button
+              onClick={() => setMobileMenu(true)}
+              aria-label="Open menu"
+              aria-expanded={mobileMenu}
+              className="lg:hidden p-2 rounded-lg bg-[#FFFAF4] text-[#4A433C]"
+            >
               <Menu className="w-5 h-5" />
             </button>
             <div>
@@ -321,9 +382,11 @@ export function App() {
 
             <button
               onClick={() => setSettingsOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#2D2824] hover:border-[#F05A28] flex items-center gap-2 cursor-pointer"
+              aria-label={user.name}
+              title="Account settings"
+              className="px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#2D2824] hover:border-brand flex items-center gap-2 cursor-pointer"
             >
-              <span className="w-2 h-2 rounded-full bg-[#1F7A4D]" />
+              <span className="w-2 h-2 rounded-full bg-brand-accent" />
               <span className="hidden sm:inline font-medium">{user.name}</span>
             </button>
           </div>
@@ -333,9 +396,9 @@ export function App() {
         <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
           {/* Login-time GitHub Verification Banner if Student provided link at login */}
           {loginGhAnalysis && (
-            <div className="p-4 rounded-2xl bg-[#1F7A4D]/10 border border-[#1F7A4D]/40 flex flex-wrap justify-between items-center gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-brand-accent/10 border border-brand-accent/40 flex flex-wrap justify-between items-center gap-3 text-xs">
               <div className="space-y-1">
-                <div className="font-bold text-[#1F7A4D] flex items-center gap-1.5">
+                <div className="font-bold text-brand-accent-ink flex items-center gap-1.5">
                   <GitBranch className="w-4 h-4" />
                   Login GitHub Repo Linked & Analyzed: {loginGhAnalysis.fullName}
                 </div>
@@ -351,7 +414,7 @@ export function App() {
                   setActivePage('projects');
                   setLoginGhAnalysis(null);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#1F7A4D] text-white font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
               >
                 Open Full GitHub Analysis
               </button>

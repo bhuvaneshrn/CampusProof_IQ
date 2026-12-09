@@ -44,7 +44,7 @@ export const ProtectedFileLink: React.FC<{
         }}
         className={
           className ||
-          'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F05A28]/12 hover:bg-[#F05A28]/20 text-[#BF3B0B] text-xs font-medium cursor-pointer disabled:opacity-60'
+          'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand/12 hover:bg-brand/20 text-brand-ink text-xs font-medium cursor-pointer disabled:opacity-60'
         }
       >
         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />} {label}

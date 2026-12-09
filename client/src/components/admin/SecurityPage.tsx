@@ -14,7 +14,7 @@ export const SecurityPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <Panel
-        title={<><ShieldAlert className="w-4 h-4 text-[#BF3B0B]" /> Findings</>}
+        title={<><ShieldAlert className="w-4 h-4 text-brand-ink" /> Findings</>}
         actions={
           <>
             <LiveIndicator updatedAt={sec.updatedAt} everySeconds={60} />
@@ -26,7 +26,7 @@ export const SecurityPage: React.FC = () => {
         }
       >
         {s.findings.length === 0 ? (
-          <div className="text-xs font-semibold text-[#1F7A4D] flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-brand-accent-ink flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4" /> No open findings.
           </div>
         ) : (
@@ -43,7 +43,7 @@ export const SecurityPage: React.FC = () => {
       </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Panel title={<><KeyRound className="w-4 h-4 text-[#BF3B0B]" /> Multi-factor authentication</>}>
+        <Panel title={<><KeyRound className="w-4 h-4 text-brand-ink" /> Multi-factor authentication</>}>
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900">
             <div className="font-semibold">Off platform-wide</div>
             <div>{s.mfa.detail}</div>
@@ -51,12 +51,12 @@ export const SecurityPage: React.FC = () => {
           <p className="text-[11px] text-[#6A6158]">Failed password sign-ins appear under Access denials (401).</p>
         </Panel>
 
-        <Panel title={<><Users className="w-4 h-4 text-[#BF3B0B]" /> Tenant data integrity</>}>
+        <Panel title={<><Users className="w-4 h-4 text-brand-ink" /> Tenant data integrity</>}>
           <dl className="grid grid-cols-2 gap-y-1 text-xs">
             {Object.entries(s.tenantIntegrity.rowsWithoutCollege as Record<string, number>).map(([table, count]) => (
               <React.Fragment key={table}>
                 <dt className="text-[#6A6158] font-mono">{table}</dt>
-                <dd className={count ? 'text-rose-700 font-semibold' : 'text-[#1F7A4D]'}>{count ? `${count} rows without a college` : 'OK'}</dd>
+                <dd className={count ? 'text-rose-700 font-semibold' : 'text-brand-accent-ink'}>{count ? `${count} rows without a college` : 'OK'}</dd>
               </React.Fragment>
             ))}
           </dl>

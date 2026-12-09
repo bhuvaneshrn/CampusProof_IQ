@@ -12,6 +12,7 @@
     "dev:client": "npm run dev --prefix client",
     "build": "npm run build --prefix client",
     "start": "python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 5000",
-    "seed": "python -c \"import sys; sys.path.insert(0, 'server'); from app.seed import seed_if_empty; print(seed_if_empty())\""
+    "seed": "python -c \"import sys; sys.path.insert(0, 'server'); from app.seed import seed_if_empty; print(seed_if_empty())\"",
+    "test:browsers": "npm run test:browsers --prefix client"
   }
 }

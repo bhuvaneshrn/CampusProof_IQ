@@ -31,7 +31,7 @@ export const AuditPage: React.FC<{ colleges: any[] }> = ({ colleges }) => {
     <div className="space-y-5">
       <IntegrityPanel />
 
-      <Panel title={<><Search className="w-4 h-4 text-[#BF3B0B]" /> Audit trail & configuration history</>}>
+      <Panel title={<><Search className="w-4 h-4 text-brand-ink" /> Audit trail & configuration history</>}>
         <form
           className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2"
           onSubmit={(e) => {
@@ -112,7 +112,7 @@ export const AuditPage: React.FC<{ colleges: any[] }> = ({ colleges }) => {
                       <tr className="cursor-pointer hover:bg-[#F3EFE7]" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
                         <td className="px-3 py-2">{expanded === e.id ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{formatTime(e.ts || e.created_at)}</td>
-                        <td className="px-3 py-2 font-semibold text-[#BF3B0B]">{e.action}</td>
+                        <td className="px-3 py-2 font-semibold text-brand-ink">{e.action}</td>
                         <td className="px-3 py-2">
                           {e.actor_name} <span className="text-[#6A6158]">({e.actor_role})</span>
                         </td>
@@ -204,7 +204,7 @@ const IntegrityPanel: React.FC = () => {
 
   return (
     <Panel
-      title={<><ShieldCheck className="w-4 h-4 text-[#BF3B0B]" /> Audit integrity (tamper detection)</>}
+      title={<><ShieldCheck className="w-4 h-4 text-brand-ink" /> Audit integrity (tamper detection)</>}
       actions={
         <Button variant="primary" onClick={verify} busy={busy}>
           Verify all chains
@@ -220,7 +220,7 @@ const IntegrityPanel: React.FC = () => {
         <>
           <div
             className={`text-xs font-semibold px-3 py-2 rounded-lg ${
-              result.overall === 'intact' ? 'bg-[#1F7A4D]/10 text-[#1F7A4D]' : 'bg-rose-600/10 text-rose-700'
+              result.overall === 'intact' ? 'bg-brand-accent/10 text-brand-accent-ink' : 'bg-rose-600/10 text-rose-700'
             }`}
           >
             {result.overall === 'intact' ? 'All chains intact' : 'Tampering detected'} • verified {formatTime(result.checkedAt)}
@@ -243,7 +243,7 @@ const IntegrityPanel: React.FC = () => {
                     <td className="py-1.5 pr-3 font-semibold">{c.label}</td>
                     <td className="py-1.5 pr-3">
                       {c.tamperStatus === 'intact' ? (
-                        <span className="text-[#1F7A4D] font-semibold">Intact</span>
+                        <span className="text-brand-accent-ink font-semibold">Intact</span>
                       ) : c.tamperStatus === 'anchor_mismatch' ? (
                         <span className="text-rose-700 font-semibold">Newest entries rewritten or deleted since seq {c.anchor.anchoredSeq}</span>
                       ) : (

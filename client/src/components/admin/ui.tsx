@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, XCircle } from 'lucid
 export type HealthStatus = 'healthy' | 'degraded' | 'unavailable' | 'unknown';
 
 const STATUS_STYLE: Record<HealthStatus, { label: string; className: string; Icon: React.FC<{ className?: string }> }> = {
-  healthy: { label: 'Healthy', className: 'bg-[#1F7A4D]/12 text-[#1F7A4D] border-[#1F7A4D]/35', Icon: CheckCircle2 },
+  healthy: { label: 'Healthy', className: 'bg-brand-accent/12 text-brand-accent-ink border-brand-accent/35', Icon: CheckCircle2 },
   degraded: { label: 'Degraded', className: 'bg-amber-500/15 text-amber-800 border-amber-600/35', Icon: AlertTriangle },
   unavailable: { label: 'Unavailable', className: 'bg-rose-600/12 text-rose-700 border-rose-600/35', Icon: XCircle },
   unknown: { label: 'Unknown', className: 'bg-[#EAE3D5] text-[#4A433C] border-[#CFC4B2]', Icon: CircleHelp },
@@ -70,8 +70,8 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   ...rest
 }) => {
   const styles = {
-    primary: 'bg-[#F05A28] text-white hover:bg-[#BF3B0B]',
-    secondary: 'bg-[#F3EFE7] text-[#2D2824] border border-[#CFC4B2] hover:border-[#F05A28]',
+    primary: 'bg-brand text-brand-on hover:bg-brand-ink',
+    secondary: 'bg-[#F3EFE7] text-[#2D2824] border border-[#CFC4B2] hover:border-brand',
     danger: 'bg-rose-600/12 text-rose-700 hover:bg-rose-600 hover:text-white',
   }[variant];
   return (
@@ -86,7 +86,7 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   );
 };
 
-export const inputClass = 'px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B] focus:outline-none focus:border-[#F05A28]';
+export const inputClass = 'px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B] focus:outline-none focus:border-brand';
 
 /** Timestamps from the API are UTC ("2026-12-08 10:00:00" or ISO). Show them in the viewer's local time. */
 export function formatTime(value?: string | null): string {
@@ -162,7 +162,7 @@ export function useApi<T>(loader: () => Promise<T>, deps: React.DependencyList =
 /** "Live • updated 14:02:31" marker for auto-refreshing panels. */
 export const LiveIndicator: React.FC<{ updatedAt: Date | null; everySeconds: number }> = ({ updatedAt, everySeconds }) => (
   <span className="inline-flex items-center gap-1.5 text-[11px] text-[#6A6158]" title={`Refreshes every ${everySeconds}s while this tab is open`}>
-    <span className="w-1.5 h-1.5 rounded-full bg-[#1F7A4D] animate-pulse" />
+    <span className="w-1.5 h-1.5 rounded-full bg-brand-accent animate-pulse" />
     Live{updatedAt ? ` • updated ${updatedAt.toLocaleTimeString()}` : ''}
   </span>
 );
