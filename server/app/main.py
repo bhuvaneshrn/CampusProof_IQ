@@ -36,9 +36,6 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 # APPLICATION IMPORTS
 # --------------------------------------------------
 
-if PROD:
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -50,7 +47,7 @@ from .mfa import cipher
 configure_logging()
 log = logging.getLogger("campusproof.api")
 
-from .db import get_db_mode, init_db, query_one
+from .db import get_db_mode, init_db, query, query_one
 
 from .routes import (
     admin_routes,
@@ -65,21 +62,26 @@ from .routes import (
     student_routes,
     support_routes,
 )
+from .migration_head import find_head
 from .seed import seed_if_empty
 from .services.audit import ensure_audit_schema
 
 
-if PROD:
-    migration_config = Config(str(BASE_DIR / "alembic.ini"))
-    migration_head = ScriptDirectory.from_config(migration_config).get_current_head()
-else:
-    migration_head = os.getenv("EXPECTED_MIGRATION_HEAD", "0009")
+migration_head = find_head()
 
 
 def check_database():
     if get_db_mode() == "neon-postgres":
-        if not query_one("SELECT 1 FROM alembic_version WHERE version_num = $1", [migration_head]):
-            raise RuntimeError("Apply Alembic migrations before starting the API.")
+        try:
+            rows = query("SELECT version_num FROM alembic_version")
+        except Exception:
+            rows = []
+        applied = sorted(row["version_num"] for row in rows)
+        if applied != [migration_head]:
+            raise RuntimeError(
+                f"Database is at Alembic revision {', '.join(applied) or 'none'}, but this code needs {migration_head}. "
+                "Run `python -m alembic -c server/alembic.ini upgrade head` against the same DATABASE_URL, then restart."
+            )
     else:
         query_one("SELECT 1")
 
