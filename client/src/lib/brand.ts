@@ -7,28 +7,27 @@
  *
  * A college picks two colours. The other shades are derived so text stays readable whatever they pick:
  *   strong  hover/pressed shade of the colour
- *   ink     the colour darkened until it reaches 4.5:1 against the app's paper background (used for text and icons)
+ *   ink     the colour adjusted until it reaches 4.5:1 against the app's paper background (used for text and icons)
  *   on      white or near-black, whichever reads better on the colour (text on filled buttons and active menu items)
  */
 export type BrandColors = { primaryColor: string; accentColor: string };
 
-export const DEFAULT_PRIMARY = '#F05A28';
-export const DEFAULT_ACCENT = '#1F7A4D';
-const INK = '#17151B';
-const WHITE = '#FFFFFF';
-const PAPER = '#F3EFE7';
+export const DEFAULT_PRIMARY = '#283645';
+export const DEFAULT_ACCENT = '#5B9BF3';
+const INK = '#11161B';
+const WHITE = '#EDF2F7';
+const PAPER = '#11161B';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
-// The original, hand-tuned shades. Used as-is when a college keeps the default colours, so the default look is unchanged.
 const DEFAULT_TOKENS: Record<string, string> = {
   '--brand': DEFAULT_PRIMARY,
-  '--brand-strong': '#D94A1A',
-  '--brand-ink': '#BF3B0B',
+  '--brand-strong': DEFAULT_PRIMARY,
+  '--brand-ink': '#93C5FD',
   '--brand-on': WHITE,
   '--brand-accent': DEFAULT_ACCENT,
-  '--brand-accent-strong': '#17613C',
-  '--brand-accent-ink': DEFAULT_ACCENT,
-  '--brand-accent-on': WHITE,
+  '--brand-accent-strong': DEFAULT_ACCENT,
+  '--brand-accent-ink': '#93C5FD',
+  '--brand-accent-on': INK,
 };
 export const BRAND_VARIABLES = Object.keys(DEFAULT_TOKENS);
 
@@ -61,10 +60,11 @@ function mix(hex: string, toward: string, amount: number): string {
   return toHex(a.map((v, i) => v + (b[i] - v) * amount));
 }
 
-/** The colour darkened in small steps until it reaches `ratio` against the paper background. */
+/** The colour adjusted in small steps until it reaches `ratio` against the paper background. */
 function readableOnPaper(hex: string, ratio = 4.5): string {
   let shade = hex;
-  for (let step = 1; contrast(shade, PAPER) < ratio && step <= 20; step++) shade = mix(hex, INK, step * 0.05);
+  const toward = contrast(WHITE, PAPER) >= contrast(INK, PAPER) ? WHITE : INK;
+  for (let step = 1; contrast(shade, PAPER) < ratio && step <= 20; step++) shade = mix(hex, toward, step * 0.05);
   return shade;
 }
 
@@ -84,7 +84,7 @@ function tokensFor(prefix: string, hex: string): Record<string, string> {
 
 const valid = (hex: string | undefined, fallback: string) => (hex && HEX.test(hex) ? hex.toUpperCase() : fallback);
 
-/** All CSS variables for a college's colours. Defaults (or invalid input) give the platform's original palette. */
+/** All CSS variables for a college's colours. Defaults (or invalid input) give the platform palette. */
 export function brandTokens(colors?: Partial<BrandColors> | null): Record<string, string> {
   const primary = valid(colors?.primaryColor, DEFAULT_PRIMARY);
   const accent = valid(colors?.accentColor, DEFAULT_ACCENT);
@@ -116,8 +116,8 @@ export function brandReport(colors: Partial<BrandColors>) {
   const notes: string[] = [];
   const primaryOn = tokens['--brand-on'];
   if (primaryOn === INK) notes.push('Primary is light, so buttons and the active menu item use dark text.');
-  if (tokens['--brand-ink'] !== tokens['--brand']) notes.push('Primary is too light for text on the page background; headings and links use a darker shade of it.');
-  if (tokens['--brand-accent-ink'] !== tokens['--brand-accent']) notes.push('Accent is too light for text; status text uses a darker shade of it.');
+  if (tokens['--brand-ink'] !== tokens['--brand']) notes.push('Primary does not meet text contrast on the page background; headings and links use a contrasting shade.');
+  if (tokens['--brand-accent-ink'] !== tokens['--brand-accent']) notes.push('Accent does not meet text contrast on the page background; status text uses a contrasting shade.');
   return {
     buttonContrast: contrast(primaryOn, tokens['--brand']),
     textContrast: contrast(tokens['--brand-ink'], PAPER),

@@ -178,25 +178,25 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">College Students</div>
-              <div className="text-2xl font-extrabold text-[#17151B] mt-1">{kpis.totalStudents}</div>
+              <div className="dashboard-metric text-[#17151B] mt-1">{kpis.totalStudents}</div>
               <div className="text-[11px] text-brand-accent-ink mt-0.5">
                 Placed: {kpis.placedCount} | Unplaced: {kpis.unplacedCount}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Appearing for Interviews</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">{interviewingStudents.length}</div>
+              <div className="dashboard-metric text-brand-ink mt-1">{interviewingStudents.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Active drive pipeline</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Documents Verified / Pending</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">
+              <div className="dashboard-metric text-brand-ink mt-1">
                 {kpis.verifiedDocsCount} <span className="text-sm text-[#6A6158]">/ {kpis.pendingDocsCount} pending</span>
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Placement Rate</div>
-              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">{kpis.placementRate}%</div>
+              <div className="dashboard-metric text-brand-accent-ink mt-1">{kpis.placementRate}%</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Avg Pkg: {kpis.avgPackageLpa ?? '—'} LPA</div>
             </div>
           </div>

@@ -70,9 +70,9 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   ...rest
 }) => {
   const styles = {
-    primary: 'bg-brand text-brand-on hover:bg-brand-ink',
-    secondary: 'bg-[#F3EFE7] text-[#2D2824] border border-[#CFC4B2] hover:border-brand',
-    danger: 'bg-rose-600/12 text-rose-700 hover:bg-rose-600 hover:text-white',
+    primary: 'bg-brand-accent text-brand-accent-on hover:bg-brand-ink',
+    secondary: 'bg-transparent text-brand-accent border border-brand-accent hover:bg-brand hover:text-brand-ink',
+    danger: 'bg-brand-accent text-brand-accent-on hover:bg-brand-ink',
   }[variant];
   return (
     <button

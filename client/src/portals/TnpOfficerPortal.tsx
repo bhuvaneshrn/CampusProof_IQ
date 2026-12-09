@@ -267,23 +267,23 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Active Drives</div>
-              <div className="text-2xl font-extrabold text-[#17151B] mt-1">{drives.length}</div>
+              <div className="dashboard-metric text-[#17151B] mt-1">{drives.length}</div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Pending AI Approvals</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">
+              <div className="dashboard-metric text-brand-ink mt-1">
                 {aiApprovals.filter((a: any) => a.status === 'pending').length}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Open Appeals</div>
-              <div className="text-2xl font-extrabold text-brand-accent-ink mt-1">
+              <div className="dashboard-metric text-brand-accent-ink mt-1">
                 {appeals.filter((a: any) => a.status === 'open').length}
               </div>
             </div>
             <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Verification Backlog</div>
-              <div className="text-2xl font-extrabold text-brand-ink mt-1">
+              <div className="dashboard-metric text-brand-ink mt-1">
                 {evidence.filter((e: any) => e.status === 'Pending').length}
               </div>
             </div>

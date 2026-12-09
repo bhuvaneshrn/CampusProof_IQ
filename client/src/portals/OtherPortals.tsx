@@ -77,19 +77,19 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Department</div>
-            <div className="text-2xl font-bold text-brand-ink mt-1">{data.department}</div>
+            <div className="dashboard-metric text-brand-ink mt-1">{data.department}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Students</div>
-            <div className="text-2xl font-bold text-[#17151B] mt-1">{data.kpis.totalStudents}</div>
+            <div className="dashboard-metric text-[#17151B] mt-1">{data.kpis.totalStudents}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Placed</div>
-            <div className="text-2xl font-bold text-brand-accent-ink mt-1">{data.kpis.placedCount}</div>
+            <div className="dashboard-metric text-brand-accent-ink mt-1">{data.kpis.placedCount}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Flagged for Support</div>
-            <div className="text-2xl font-bold text-brand-ink mt-1">{data.kpis.flaggedSupportCount}</div>
+            <div className="dashboard-metric text-brand-ink mt-1">{data.kpis.flaggedSupportCount}</div>
           </div>
         </div>
       )}
@@ -289,15 +289,15 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Open Requirements</div>
-            <div className="text-2xl font-bold text-[#17151B] mt-1">{data.drives.length}</div>
+            <div className="dashboard-metric text-[#17151B] mt-1">{data.drives.length}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Shortlisted Candidates</div>
-            <div className="text-2xl font-bold text-brand-accent-ink mt-1">{data.shortlist.length}</div>
+            <div className="dashboard-metric text-brand-accent-ink mt-1">{data.shortlist.length}</div>
           </div>
           <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <div className="text-xs text-[#6A6158]">Consented Verified Pool</div>
-            <div className="text-2xl font-bold text-brand-ink mt-1">{data.candidates.length}</div>
+            <div className="dashboard-metric text-brand-ink mt-1">{data.candidates.length}</div>
           </div>
         </div>
       )}
