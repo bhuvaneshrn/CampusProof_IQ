@@ -423,7 +423,7 @@ export function App() {
 
           {user.role === 'student' && <StudentPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'tnp_officer' && <TnpOfficerPortal activePage={activePage} onNavigate={setActivePage} />}
-          {user.role === 'college_admin' && <CollegeAdminPortal activePage={activePage} />}
+          {user.role === 'college_admin' && <CollegeAdminPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'university_admin' && <UniversityAdminPortal activePage={activePage} />}
           {user.role === 'dept_coordinator' && <DeptCoordinatorPortal activePage={activePage} />}
           {user.role === 'mentor' && <MentorPortal activePage={activePage} />}

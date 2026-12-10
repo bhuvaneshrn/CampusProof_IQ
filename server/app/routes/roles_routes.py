@@ -1,3 +1,4 @@
+from functools import partial
 import io
 import json
 import re
@@ -7,7 +8,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import bcrypt
-from fastapi import APIRouter, Depends, HTTPException, Query
+from anyio import from_thread
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -16,8 +18,9 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import COLLEGE_SCOPED_ROLES, get_tenant_row, invalidate_user, require_roles, resolve_college_id
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse
+from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
 from ..services.audit import log_audit
-from .files_routes import file_available
+from .files_routes import UPLOAD_DIR, file_available, stored_name
 
 router = APIRouter()
 
@@ -451,6 +454,47 @@ def decide_evidence(
     return {"message": f"Evidence marked as {decision}."}
 
 
+@router.post("/tnp/evidence/{ev_id}/ats-score")
+def score_evidence_resume_ats(
+    ev_id: int,
+    body: Optional[Dict[str, Any]] = Body(None),
+    current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "mentor")),
+):
+    """Run ATS scoring on a student's submitted resume evidence item and store the summary."""
+    ev = get_tenant_row(current_user, "evidence_items", ev_id)
+    if ev.get("type") != "resume":
+        raise HTTPException(status_code=400, detail="ATS scoring is only available for resume submissions.")
+
+    resume_text = ""
+    if ev.get("file_url"):
+        name = stored_name(ev["file_url"])
+        if name:
+            fpath = (UPLOAD_DIR / name).resolve()
+            if UPLOAD_DIR.resolve() in fpath.parents and fpath.is_file():
+                resume_text = extract_text_from_resume_bytes(fpath.read_bytes(), name)
+
+    if not resume_text:
+        st = query_one("SELECT resume_text FROM student_profiles WHERE id = $1", [ev["student_id"]])
+        resume_text = (st or {}).get("resume_text") or ""
+
+    if not resume_text.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="No readable resume text found for this submission (e.g. external Google Drive link only). Use the ATS Resume Screener to paste or upload the file.",
+        )
+
+    target_role = ((body or {}).get("targetRole") or "").strip() or None
+    try:
+        result = from_thread.run(partial(score_resume_with_ats, resume_text=resume_text, target_role=target_role))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    advisory = f"ATS Score: {result['atsScore']}/100 ({result['verdict']}) — {result['summary']}"
+    query("UPDATE evidence_items SET ai_suggestion = $1 WHERE id = $2", [advisory[:1000], ev["id"]])
+
+    return {"evidenceId": ev["id"], "aiSuggestion": advisory, **result}
+
+
 @router.post("/tnp/ai-approvals/{approval_id}/decide")
 def decide_ai_approval(approval_id: int, body: Dict[str, Any],
                              current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
@@ -877,10 +921,130 @@ def college_admin_workspace(
         }
         for md in mock_drives_raw
     ]
+
+    # Skill coverage & open gaps
+    all_skills = query_all("SELECT student_id, state FROM skills WHERE college_id = $1", [college_id])
+    verified_student_ids = {s["student_id"] for s in all_skills if s.get("state") == "Verified"}
+    gap_count = sum(1 for s in all_skills if s.get("state") in ("Claimed", "Expired"))
+    total_st_cnt = len(students)
+    skill_coverage = {
+        "totalStudents": total_st_cnt,
+        "studentsWithVerifiedSkills": len(verified_student_ids),
+        "verifiedCoveragePct": round((len(verified_student_ids) / total_st_cnt) * 100, 1) if total_st_cnt else 0,
+        "totalVerifiedSkills": sum(1 for s in all_skills if s.get("state") == "Verified"),
+        "openSkillGaps": gap_count,
+    }
+
+    # Mentorship & interventions summary
+    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1", [college_id])
+    interventions = query_all("SELECT * FROM student_interventions WHERE college_id = $1", [college_id])
+    support_flagged = [s for s in students if (s.get("readiness_score") or 0) < 70 or (s.get("backlogs") or 0) > 0]
+    mentorship_summary = {
+        "assignedMentors": len(mentors),
+        "studentsRequiringSupport": len(support_flagged),
+        "activeInterventions": sum(1 for iv in interventions if iv.get("status") in ("open", "in_progress", "active")),
+        "pendingFollowups": sum(1 for iv in interventions if iv.get("status") in ("open", "pending_followup")),
+        "completedInterventions": sum(1 for iv in interventions if iv.get("status") in ("completed", "resolved")),
+    }
+
+    # Recruitment drives summary
+    company_drives = query_all("SELECT id, status, drive_date FROM drives WHERE college_id = $1", [college_id])
+    drive_summary = {
+        "totalCompanyDrives": len(company_drives),
+        "ongoingCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() in ("ongoing", "active", "open")),
+        "upcomingCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() in ("upcoming", "scheduled")),
+        "completedCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() == "completed"),
+        "totalMockDrives": len(mock_drives),
+    }
+
+    # Auto-seed academic years & batches from existing student_profiles if empty
+    academic_years = query_all("SELECT * FROM academic_years WHERE college_id = $1 ORDER BY start_year DESC", [college_id])
+    if not academic_years:
+        default_ay = query_one(
+            "INSERT INTO academic_years (college_id, label, start_year, end_year, status) VALUES ($1, '2025-26', 2025, 2026, 'active') RETURNING *",
+            [college_id],
+        )
+        if default_ay:
+            academic_years = [default_ay]
+
+    batches = query_all("SELECT * FROM academic_batches WHERE college_id = $1 ORDER BY graduation_year DESC, department_code ASC", [college_id])
+    if not batches and departments:
+        ay_id = academic_years[0]["id"] if academic_years else None
+        distinct_years = sorted({str(s.get("batch_year") or "2026") for s in students} or {"2026"})
+        for d in departments:
+            for by in distinct_years:
+                grad_yr = int(by) if by.isdigit() else 2026
+                b_row = query_one(
+                    """INSERT INTO academic_batches (college_id, department_id, department_code, academic_year_id, batch_name, admission_year, graduation_year, status)
+                       VALUES ($1,$2,$3,$4,$5,$6,$7,'active') RETURNING *""",
+                    [college_id, d["id"], d.get("code") or d.get("name"), ay_id, f"{d.get('code') or d.get('name')} {grad_yr}", grad_yr - 4, grad_yr],
+                )
+                if b_row:
+                    batches.append(b_row)
+
+    # Department-wise comparison enriched with coordinator & verified skill %
+    user_by_id = {u["id"]: u for u in users}
+    department_comparison = []
+    for d in departments:
+        code = (d.get("code") or d.get("name") or "").upper()
+        dept_students = [s for s in students if str(s.get("branch") or "").upper() == code]
+        d_total = len(dept_students)
+        d_placed = sum(1 for s in dept_students if s.get("placement_status") == "placed")
+        d_verified = sum(1 for s in dept_students if s["id"] in verified_student_ids)
+        coord = user_by_id.get(d.get("coordinator_user_id"))
+        dept_batches = [b for b in batches if str(b.get("department_code") or "").upper() == code]
+        department_comparison.append({
+            **d,
+            "coordinatorName": (coord or {}).get("name") or d.get("hod_name") or "Unassigned",
+            "totalStudents": d_total,
+            "placedCount": d_placed,
+            "unplacedCount": d_total - d_placed,
+            "placementRate": round((d_placed / d_total) * 100, 1) if d_total else 0,
+            "avgReadiness": round(sum((s.get("readiness_score") or 0) for s in dept_students) / d_total, 1) if d_total else 0,
+            "avgCgpa": round(sum(float(s.get("cgpa") or 0) for s in dept_students) / d_total, 2) if d_total else 0,
+            "verifiedSkillPct": round((d_verified / d_total) * 100, 1) if d_total else 0,
+            "batchesCount": len(dept_batches),
+        })
+
+    # Policies
+    policies = query_all("SELECT * FROM eligibility_policies WHERE college_id = $1 ORDER BY id DESC", [college_id])
+
+    # Sanitized integration health summary (never exposes API keys)
+    from ..services.integrations import get_secret
+    integrations = []
+    for svc in ("github", "groq"):
+        events = query_all(
+            "SELECT ok, status_code, error, latency_ms, created_at FROM integration_events WHERE connector = $1 ORDER BY id DESC LIMIT 10",
+            [svc],
+        )
+        last_ok = next((e for e in events if e.get("ok")), None)
+        last_err = next((e for e in events if not e.get("ok")), None)
+        configured = bool(
+            get_secret("GITHUB_TOKEN") if svc == "github" else (get_secret("GROQ_RESUME_API_KEY") or get_secret("GROQ_CHAT_API_KEY"))
+        )
+        status_label = "Connected" if (last_ok and (not last_err or str(last_ok.get("created_at")) >= str(last_err.get("created_at")))) else ("Failed" if last_err else ("Configured" if configured else "Disconnected"))
+        integrations.append({
+            "service": svc,
+            "label": "GitHub API" if svc == "github" else "Groq AI LLM",
+            "status": status_label,
+            "configured": configured,
+            "lastSuccessAt": (last_ok or {}).get("created_at"),
+            "lastError": (last_err or {}).get("error"),
+            "recentEventsCount": len(events),
+        })
+
     return {
         **kpi_data,
         "users": users,
         "departments": departments,
+        "departmentComparison": department_comparison,
+        "academicYears": academic_years,
+        "batches": batches,
+        "policies": policies,
+        "skillCoverage": skill_coverage,
+        "mentorshipSummary": mentorship_summary,
+        "driveSummary": drive_summary,
+        "integrations": integrations,
         "students": students,
         "interviewingStudents": interviewing_students,
         "documents": [{**d, "fileAvailable": file_available(d.get("file_url")), "linkedSkills": safe_json_parse(d.get("linked_skills_json"), [])} for d in documents],
@@ -1071,11 +1235,235 @@ def delete_admin_user(target_id: int, current_user: dict = Depends(require_roles
 @router.post("/college-admin/departments", status_code=201)
 def create_department(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
     college_id = resolve_college_id(current_user, body.get("collegeId"))
-    if not str(body.get("name") or "").strip():
-        raise HTTPException(status_code=400, detail="Department name is required.")
-    row = query_one("INSERT INTO departments (college_id, name, code, hod_name) VALUES ($1,$2,$3,$4) RETURNING *", [college_id, body.get("name"), body.get("code"), body.get("hodName")])
+    name = str(body.get("name") or "").strip()
+    code = str(body.get("code") or "").strip().upper()
+    hod = str(body.get("hodName") or "").strip()
+    if not name or not code:
+        raise HTTPException(status_code=400, detail="Department name and code are required.")
+    coord_id = int(body["coordinatorUserId"]) if body.get("coordinatorUserId") else None
+    row = query_one(
+        "INSERT INTO departments (college_id, name, code, hod_name, coordinator_user_id, status) VALUES ($1,$2,$3,$4,$5,'active') RETURNING *",
+        [college_id, name, code, hod, coord_id],
+    )
+    if coord_id:
+        query("UPDATE users SET department = $1 WHERE id = $2 AND college_id = $3", [code, coord_id, college_id])
     _audit("DEPARTMENT_CREATED", current_user, college_id, "department", row["id"], {"name": row.get("name"), "code": row.get("code")})
     return row
+
+
+@router.put("/college-admin/departments/{dept_id}")
+def update_department(dept_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
+    dept = get_tenant_row(current_user, "departments", dept_id)
+    college_id = dept["college_id"]
+    name = str(body.get("name") or dept["name"]).strip()
+    code = str(body.get("code") or dept["code"]).strip().upper()
+    hod = str(body.get("hodName") if body.get("hodName") is not None else (dept.get("hod_name") or "")).strip()
+    status = str(body.get("status") or dept.get("status") or "active").strip().lower()
+    if status not in ("active", "inactive"):
+        raise HTTPException(status_code=400, detail="Department status must be 'active' or 'inactive'.")
+    coord_id = dept.get("coordinator_user_id")
+    if "coordinatorUserId" in body:
+        coord_id = int(body["coordinatorUserId"]) if body["coordinatorUserId"] else None
+        if coord_id:
+            coord_user = query_one("SELECT id, college_id FROM users WHERE id = $1 AND status <> 'deleted'", [coord_id])
+            if not coord_user or int(coord_user.get("college_id") or -1) != int(college_id):
+                raise HTTPException(status_code=400, detail="Coordinator must belong to this college.")
+            query("UPDATE users SET department = $1 WHERE id = $2", [code, coord_id])
+
+    updated = query_one(
+        "UPDATE departments SET name = $1, code = $2, hod_name = $3, coordinator_user_id = $4, status = $5 WHERE id = $6 RETURNING *",
+        [name, code, hod, coord_id, status, dept_id],
+    )
+    _audit("DEPARTMENT_UPDATED", current_user, college_id, "department", dept_id, {"name": name, "code": code, "status": status, "coordinatorUserId": coord_id})
+    return updated
+
+
+@router.post("/college-admin/academic-years", status_code=201)
+def create_academic_year(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    college_id = resolve_college_id(current_user, body.get("collegeId"))
+    label = str(body.get("label") or "").strip()
+    start_year = int(body.get("startYear") or 2025)
+    end_year = int(body.get("endYear") or (start_year + 1))
+    if not label:
+        label = f"{start_year}-{str(end_year)[-2:]}"
+    row = query_one(
+        "INSERT INTO academic_years (college_id, label, start_year, end_year, status) VALUES ($1,$2,$3,$4,$5) RETURNING *",
+        [college_id, label, start_year, end_year, str(body.get("status") or "active")],
+    )
+    _audit("ACADEMIC_YEAR_CREATED", current_user, college_id, "academic_year", row["id"], {"label": label})
+    return row
+
+
+@router.put("/college-admin/academic-years/{ay_id}")
+def update_academic_year(ay_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    ay = get_tenant_row(current_user, "academic_years", ay_id)
+    label = str(body.get("label") or ay["label"]).strip()
+    start_year = int(body.get("startYear") or ay["start_year"])
+    end_year = int(body.get("endYear") or ay["end_year"])
+    status = str(body.get("status") or ay["status"]).strip().lower()
+    updated = query_one(
+        "UPDATE academic_years SET label = $1, start_year = $2, end_year = $3, status = $4 WHERE id = $5 RETURNING *",
+        [label, start_year, end_year, status, ay_id],
+    )
+    _audit("ACADEMIC_YEAR_UPDATED", current_user, ay["college_id"], "academic_year", ay_id, {"label": label, "status": status})
+    return updated
+
+
+@router.post("/college-admin/batches", status_code=201)
+def create_academic_batch(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    college_id = resolve_college_id(current_user, body.get("collegeId"))
+    dept_code = str(body.get("departmentCode") or "").strip().upper()
+    batch_name = str(body.get("batchName") or "").strip()
+    admission_year = int(body.get("admissionYear") or 2022)
+    graduation_year = int(body.get("graduationYear") or 2026)
+    if not dept_code or not batch_name:
+        raise HTTPException(status_code=400, detail="Department code and batch name are required.")
+    dept_row = query_one("SELECT id FROM departments WHERE college_id = $1 AND UPPER(code) = $2", [college_id, dept_code])
+    ay_id = int(body["academicYearId"]) if body.get("academicYearId") else None
+    row = query_one(
+        """INSERT INTO academic_batches (college_id, department_id, department_code, academic_year_id, batch_name, admission_year, graduation_year, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",
+        [college_id, (dept_row or {}).get("id"), dept_code, ay_id, batch_name, admission_year, graduation_year, str(body.get("status") or "active")],
+    )
+    _audit("BATCH_CREATED", current_user, college_id, "academic_batch", row["id"], {"batchName": batch_name, "departmentCode": dept_code})
+    return row
+
+
+@router.put("/college-admin/batches/{batch_id}")
+def update_academic_batch(batch_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    batch = get_tenant_row(current_user, "academic_batches", batch_id)
+    batch_name = str(body.get("batchName") or batch["batch_name"]).strip()
+    status = str(body.get("status") or batch["status"]).strip().lower()
+    admission_year = int(body.get("admissionYear") or batch["admission_year"])
+    graduation_year = int(body.get("graduationYear") or batch["graduation_year"])
+    updated = query_one(
+        "UPDATE academic_batches SET batch_name = $1, admission_year = $2, graduation_year = $3, status = $4 WHERE id = $5 RETURNING *",
+        [batch_name, admission_year, graduation_year, status, batch_id],
+    )
+    _audit("BATCH_UPDATED", current_user, batch["college_id"], "academic_batch", batch_id, {"batchName": batch_name, "status": status})
+    return updated
+
+
+@router.put("/admin/users/{target_id}")
+def update_admin_user(target_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "university_admin", "main_admin"))):
+    target = query_one("SELECT * FROM users WHERE id = $1 AND status <> 'deleted'", [target_id])
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+    college_allowed = ("tnp_officer", "dept_coordinator", "mentor", "recruiter", "student")
+    if current_user["role"] in ("college_admin", "tnp_officer"):
+        if int(target.get("college_id") or -1) != int(current_user.get("collegeId") or -2) or target["role"] in ("college_admin", "university_admin", "main_admin"):
+            raise HTTPException(status_code=403, detail="Cannot modify admin accounts or users from another college.")
+    new_name = str(body.get("name") or target["name"]).strip()
+    new_role = str(body.get("role") or target["role"]).strip()
+    new_dept = str(body.get("department") if body.get("department") is not None else (target.get("department") or "")).strip()
+    new_status = str(body.get("status") or target["status"]).strip().lower()
+    if new_status not in ("active", "inactive"):
+        raise HTTPException(status_code=400, detail="Status must be 'active' or 'inactive'.")
+    if current_user["role"] in ("college_admin", "tnp_officer") and new_role not in college_allowed:
+        raise HTTPException(status_code=403, detail=f"Cannot assign role '{new_role}'.")
+
+    updated = query_one(
+        "UPDATE users SET name = $1, role = $2, department = $3, status = $4, session_version = session_version + 1 WHERE id = $5 RETURNING id, name, email, role, college_id, department, status",
+        [new_name, new_role, new_dept, new_status, target_id],
+    )
+    invalidate_user(target_id)
+    _audit("ADMIN_UPDATED_USER", current_user, target.get("college_id"), "user", target_id, {"role": new_role, "department": new_dept, "status": new_status})
+    return {"user": updated}
+
+
+@router.post("/college-admin/policies", status_code=201)
+def upsert_college_policy(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "university_admin", "main_admin"))):
+    college_id = resolve_college_id(current_user, body.get("collegeId"))
+    policy_id = body.get("id")
+    company_name = str(body.get("companyName") or body.get("policyName") or "").strip()
+    min_cgpa = float(body.get("minCgpa") or 6.5)
+    max_backlogs = int(body.get("maxBacklogs") or 0)
+    min_readiness = int(body.get("minReadiness") or 65)
+    effective_date = str(body.get("effectiveDate") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    if not company_name:
+        raise HTTPException(status_code=400, detail="Policy / standard name is required.")
+
+    if policy_id:
+        existing = get_tenant_row(current_user, "eligibility_policies", int(policy_id))
+        if existing.get("is_university_policy") and current_user["role"] not in ("university_admin", "main_admin"):
+            raise HTTPException(status_code=403, detail="University-level policies are read-only for College Admins.")
+        updated = query_one(
+            """UPDATE eligibility_policies
+               SET company_name = $1, min_cgpa = $2, max_backlogs = $3, min_readiness = $4,
+                   version = COALESCE(version, 1) + 1, effective_date = $5, updated_by = $6, updated_at = NOW()
+               WHERE id = $7 RETURNING *""",
+            [company_name, min_cgpa, max_backlogs, min_readiness, effective_date, current_user["name"], int(policy_id)],
+        )
+        _audit("POLICY_UPDATED", current_user, college_id, "policy", policy_id, {"name": company_name, "version": updated.get("version")})
+        return updated
+
+    created = query_one(
+        """INSERT INTO eligibility_policies (college_id, company_name, min_cgpa, max_backlogs, min_readiness, allowed_branches_json, version, effective_date, updated_by, is_university_policy, acknowledged)
+           VALUES ($1,$2,$3,$4,$5,'["CSE","IT","ECE","MECH"]',1,$6,$7,FALSE,TRUE) RETURNING *""",
+        [college_id, company_name, min_cgpa, max_backlogs, min_readiness, effective_date, current_user["name"]],
+    )
+    _audit("POLICY_CREATED", current_user, college_id, "policy", created["id"], {"name": company_name})
+    return created
+
+
+@router.post("/college-admin/policies/{policy_id}/acknowledge")
+def acknowledge_college_policy(policy_id: int, current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin"))):
+    pol = get_tenant_row(current_user, "eligibility_policies", policy_id)
+    updated = query_one(
+        "UPDATE eligibility_policies SET acknowledged = TRUE, acknowledged_by = $1, acknowledged_at = NOW() WHERE id = $2 RETURNING *",
+        [current_user["name"], policy_id],
+    )
+    _audit("POLICY_ACKNOWLEDGED", current_user, pol["college_id"], "policy", policy_id, {"name": pol.get("company_name")})
+    return updated
+
+
+@router.get("/college-admin/audit/export")
+def export_college_audit_csv(
+    actorRole: Optional[str] = Query(None),
+    action: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "main_admin")),
+):
+    import csv
+    college_id = resolve_college_id(current_user, None)
+    logs = query_all("SELECT * FROM audit_logs WHERE college_id = $1 ORDER BY id DESC LIMIT 500", [college_id])
+    if actorRole:
+        logs = [l for l in logs if str(l.get("actor_role") or "").lower() == actorRole.lower()]
+    if action:
+        logs = [l for l in logs if action.lower() in str(l.get("action") or "").lower()]
+    if search:
+        s = search.lower()
+        logs = [l for l in logs if s in str(l.get("action") or "").lower() or s in str(l.get("actor_name") or "").lower() or s in str(l.get("target_type") or "").lower()]
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "Timestamp", "Action", "Actor Name", "Actor Role", "Target Type", "Target ID", "Entry Hash"])
+    for l in logs:
+        writer.writerow([l.get("id"), l.get("ts") or l.get("created_at"), l.get("action"), l.get("actor_name"), l.get("actor_role"), l.get("target_type"), l.get("target_id"), l.get("entry_hash")])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="college_audit_logs.csv"'},
+    )
+
+
+@router.post("/college-admin/integrations/github/test")
+def test_college_github_integration(current_user: dict = Depends(require_roles("college_admin", "main_admin"))):
+    import httpx
+    from ..services.integrations import Timer, get_secret, record_event
+    timer = Timer()
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "CampusProof-IQ-Platform"}
+    token = get_secret("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        resp = httpx.get("https://api.github.com/rate_limit", headers=headers, timeout=8.0)
+        ok = resp.is_success
+        record_event("github", "live", ok, timer.ms, resp.status_code, None if ok else resp.text[:150], {"testedBy": current_user["name"]})
+        return {"ok": ok, "statusCode": resp.status_code, "latencyMs": timer.ms}
+    except Exception as err:
+        record_event("github", "live", False, timer.ms, None, str(err)[:150], {"testedBy": current_user["name"]})
+        return {"ok": False, "error": str(err), "latencyMs": timer.ms}
 
 
 def _university_scope(user: dict, requested: Optional[int]) -> int:

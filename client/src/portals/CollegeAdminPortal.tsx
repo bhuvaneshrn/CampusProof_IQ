@@ -16,29 +16,44 @@ import {
   ClipboardCheck,
   Plus,
   FileCheck,
-  ExternalLink,
+  Building2,
+  HeartHandshake,
+  Download,
+  ShieldCheck,
+  Edit3,
+  RefreshCw,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadFile } from '../lib/api';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { BrandingEditor } from '../components/BrandingEditor';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
+import {
+  DriveHierarchyPanel,
+  MentorsAndInterventionsPanel,
+  PlacementAnalyticsPanel,
+} from '../components/PlacementOpsPanels';
 
 export const COLLEGE_ADMIN_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'documents', label: 'Document Verification', icon: FileCheck },
-  { id: 'mock_drives', label: 'Mock Drives Setup', icon: ClipboardCheck },
-  { id: 'users', label: 'Users & Roles', icon: Users },
   { id: 'departments', label: 'Departments & Batches', icon: FolderTree },
+  { id: 'drives', label: 'Placement Drives', icon: Building2 },
+  { id: 'mock_drives', label: 'Mock Drives Setup', icon: ClipboardCheck },
+  { id: 'mentors', label: 'Mentors & Support', icon: HeartHandshake },
+  { id: 'documents', label: 'Document Verification', icon: FileCheck },
+  { id: 'analytics', label: 'Reports & Analytics', icon: BarChart3 },
   { id: 'policies', label: 'Policies & Taxonomy', icon: BookMarked },
-  { id: 'analytics', label: 'College Analytics', icon: BarChart3 },
+  { id: 'users', label: 'Users & Roles', icon: Users },
   { id: 'fairness', label: 'Fairness Overview', icon: Scale },
   { id: 'audit', label: 'Audit Logs', icon: History },
   { id: 'settings', label: 'Settings & Integrations', icon: Settings },
 ];
 
-export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
+export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (page: string) => void }> = ({
+  activePage,
+  onNavigate,
+}) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
@@ -57,6 +72,51 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
   const [deptName, setDeptName] = useState('');
   const [deptCode, setDeptCode] = useState('');
   const [deptHod, setDeptHod] = useState('');
+
+  // Dashboard & Roster filters
+  const [rosterDept, setRosterDept] = useState('All');
+  const [rosterBatch, setRosterBatch] = useState('All');
+  const [rosterSearch, setRosterSearch] = useState('');
+
+  // Dept & Batch editing
+  const [deptCoordId, setDeptCoordId] = useState('');
+  const [editingDeptId, setEditingDeptId] = useState<number | null>(null);
+  const [editDeptForm, setEditDeptForm] = useState<{ name: string; code: string; hodName: string; coordinatorUserId: string; status: string }>({
+    name: '',
+    code: '',
+    hodName: '',
+    coordinatorUserId: '',
+    status: 'active',
+  });
+  const [ayLabel, setAyLabel] = useState('');
+  const [ayStart, setAyStart] = useState('2026');
+  const [ayEnd, setAyEnd] = useState('2027');
+  const [batchName, setBatchName] = useState('');
+  const [batchDept, setBatchDept] = useState('CSE');
+  const [batchGradYear, setBatchGradYear] = useState('2027');
+
+  // Users filter & edit
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('All');
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editUserForm, setEditUserForm] = useState<{ name: string; role: string; department: string; status: string }>({
+    name: '',
+    role: 'student',
+    department: 'CSE',
+    status: 'active',
+  });
+
+  // Policies form
+  const [polName, setPolName] = useState('');
+  const [polCgpa, setPolCgpa] = useState('6.5');
+  const [polBacklogs, setPolBacklogs] = useState('0');
+  const [polReadiness, setPolReadiness] = useState('65');
+
+  // Audit filters & chain verify
+  const [auditRoleFilter, setAuditRoleFilter] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [chainVerify, setChainVerify] = useState<any>(null);
+  const [testingGithub, setTestingGithub] = useState(false);
 
   // Mock Drive form
   const [mockTitle, setMockTitle] = useState('');
@@ -114,8 +174,27 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
     );
   }
 
-  const { college, kpis, branchBreakdown, users, departments, students, interviewingStudents, documents, auditLogs, fairness, mockDrives = [] } =
-    data;
+  const {
+    college,
+    kpis,
+    branchBreakdown,
+    users,
+    departments,
+    departmentComparison = [],
+    academicYears = [],
+    batches = [],
+    policies = [],
+    skillCoverage = {},
+    mentorshipSummary = {},
+    driveSummary = {},
+    integrations = [],
+    students,
+    interviewingStudents,
+    documents,
+    auditLogs,
+    fairness,
+    mockDrives = [],
+  } = data;
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,13 +219,30 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
     }
   };
 
-  const handleDeleteUser = async (id: number) => {
+  const handleDeleteUser = async (id: number, name?: string) => {
+    if (!window.confirm(`Deactivate and anonymize account ${name || `#${id}`}? Historical audit & evidence records will be preserved.`)) {
+      return;
+    }
     try {
       await apiRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
-      showToast('User account deleted.');
+      showToast('User account deactivated.');
       load();
     } catch (err: any) {
       showToast(err.message);
+    }
+  };
+
+  const handleSaveUserEdit = async (id: number) => {
+    try {
+      await apiRequest(`/api/admin/users/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(editUserForm),
+      });
+      setEditingUserId(null);
+      showToast('User account updated.');
+      load();
+    } catch (err: any) {
+      showToast(err.message || 'Could not update user.');
     }
   };
 
@@ -172,32 +268,110 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
         </div>
       )}
 
-      {/* C1. DASHBOARD (Interviews Appearing + Document Verification + Student Overview) */}
+      {/* C1. DASHBOARD (College Overview, Dept Comparison, Skill Coverage, Mentorship, Roster) */}
       {activePage === 'dashboard' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">College Students</div>
-              <div className="dashboard-metric text-[#17151B] mt-1">{kpis.totalStudents}</div>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('analytics')}
+              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+            >
+              <div className="text-xs text-[#6A6158]">College Students &amp; Placement</div>
+              <div className="dashboard-metric text-[#17151B] mt-1">
+                {kpis.totalStudents} <span className="text-sm text-brand-accent-ink">({kpis.placementRate}%)</span>
+              </div>
               <div className="text-[11px] text-brand-accent-ink mt-0.5">
-                Placed: {kpis.placedCount} | Unplaced: {kpis.unplacedCount}
+                Placed: {kpis.placedCount} | Unplaced: {kpis.unplacedCount} | Avg {kpis.avgPackageLpa ?? '—'} LPA
               </div>
-            </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">Appearing for Interviews</div>
-              <div className="dashboard-metric text-brand-ink mt-1">{interviewingStudents.length}</div>
-              <div className="text-[11px] text-[#6A6158] mt-0.5">Active drive pipeline</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">Documents Verified / Pending</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate?.('documents')}
+              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+            >
+              <div className="text-xs text-[#6A6158]">Verified Skill Coverage</div>
+              <div className="dashboard-metric text-brand-ink mt-1">{skillCoverage.verifiedCoveragePct ?? 0}%</div>
+              <div className="text-[11px] text-[#6A6158] mt-0.5">
+                {skillCoverage.studentsWithVerifiedSkills ?? 0}/{skillCoverage.totalStudents ?? kpis.totalStudents} students • {skillCoverage.openSkillGaps ?? 0} skill gaps
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate?.('drives')}
+              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+            >
+              <div className="text-xs text-[#6A6158]">Recruitment &amp; Mock Drives</div>
               <div className="dashboard-metric text-brand-ink mt-1">
-                {kpis.verifiedDocsCount} <span className="text-sm text-[#6A6158]">/ {kpis.pendingDocsCount} pending</span>
+                {(driveSummary.totalCompanyDrives ?? 0) + (driveSummary.totalMockDrives ?? 0)}
               </div>
+              <div className="text-[11px] text-[#6A6158] mt-0.5">
+                Company: {driveSummary.ongoingCompanyDrives ?? 0} live / {driveSummary.upcomingCompanyDrives ?? 0} upcoming • Mock: {driveSummary.totalMockDrives ?? 0}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate?.('mentors')}
+              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+            >
+              <div className="text-xs text-[#6A6158]">Mentorship &amp; Support</div>
+              <div className="dashboard-metric text-brand-accent-ink mt-1">{mentorshipSummary.assignedMentors ?? 0} Mentors</div>
+              <div className="text-[11px] text-[#6A6158] mt-0.5">
+                Support flagged: {mentorshipSummary.studentsRequiringSupport ?? 0} • Active: {mentorshipSummary.activeInterventions ?? 0} • Done: {mentorshipSummary.completedInterventions ?? 0}
+              </div>
+            </button>
+          </div>
+
+          {/* Department-Wise Interactive Comparison */}
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#17151B]">
+                Department-Wise Comparison (Click any department to filter roster)
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('departments')}
+                className="text-xs font-semibold text-brand-ink hover:underline cursor-pointer"
+              >
+                Manage Departments &amp; Batches →
+              </button>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">Placement Rate</div>
-              <div className="dashboard-metric text-brand-accent-ink mt-1">{kpis.placementRate}%</div>
-              <div className="text-[11px] text-[#6A6158] mt-0.5">Avg Pkg: {kpis.avgPackageLpa ?? '—'} LPA</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F3EFE7] text-[#6A6158]">
+                  <tr>
+                    <th className="px-3 py-2">Department</th>
+                    <th className="px-3 py-2">Coordinator</th>
+                    <th className="px-3 py-2">Students</th>
+                    <th className="px-3 py-2">Placed</th>
+                    <th className="px-3 py-2">Placement %</th>
+                    <th className="px-3 py-2">Avg Readiness</th>
+                    <th className="px-3 py-2">Verified Skills %</th>
+                    <th className="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DFD7C8]">
+                  {departmentComparison.map((d: any) => (
+                    <tr
+                      key={d.id}
+                      onClick={() => setRosterDept(d.code)}
+                      className="cursor-pointer hover:bg-[#F3EFE7]/70"
+                    >
+                      <td className="px-3 py-2.5 font-semibold text-[#17151B]">{d.name} ({d.code})</td>
+                      <td className="px-3 py-2.5 text-[#4A433C]">{d.coordinatorName}</td>
+                      <td className="px-3 py-2.5">{d.totalStudents}</td>
+                      <td className="px-3 py-2.5 text-brand-accent-ink font-semibold">{d.placedCount}</td>
+                      <td className="px-3 py-2.5 font-semibold">{d.placementRate}%</td>
+                      <td className="px-3 py-2.5">{d.avgReadiness}%</td>
+                      <td className="px-3 py-2.5">{d.verifiedSkillPct}%</td>
+                      <td className="px-3 py-2.5 capitalize">{d.status || 'active'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -267,13 +441,48 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
             </div>
           </div>
 
-          {/* All College Students — Tap to see Groq AI Student Overview & Skill % */}
+          {/* All College Students — Filterable Roster */}
           <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <h3 className="text-sm font-bold text-[#17151B]">
-              {college?.code} Student Roster — Tap any student for Groq AI Overview & Skill Percentages
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-[#17151B]">
+                {college?.code} Student Roster — Tap any student for Groq AI Overview &amp; Skill Percentages
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  placeholder="Search student or roll..."
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+                />
+                <select
+                  value={rosterDept}
+                  onChange={(e) => setRosterDept(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+                >
+                  <option value="All">All Depts</option>
+                  {departments.map((d: any) => (
+                    <option key={d.id} value={d.code}>{d.code}</option>
+                  ))}
+                </select>
+                <select
+                  value={rosterBatch}
+                  onChange={(e) => setRosterBatch(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+                >
+                  <option value="All">All Batches</option>
+                  {Array.from(new Set(students.map((s: any) => String(s.batch_year || '2026')))).map((b: any) => (
+                    <option key={b} value={b}>Batch {b}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {students.map((st: any) => (
+              {students
+                .filter((st: any) => rosterDept === 'All' || String(st.branch || '').toUpperCase() === rosterDept.toUpperCase())
+                .filter((st: any) => rosterBatch === 'All' || String(st.batch_year || '') === rosterBatch)
+                .filter((st: any) => !rosterSearch.trim() || `${st.name} ${st.roll_no} ${st.email}`.toLowerCase().includes(rosterSearch.toLowerCase()))
+                .map((st: any) => (
                 <button
                   key={st.id}
                   onClick={() => setSelectedStudentId(st.id)}
@@ -290,7 +499,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                     </span>
                   </div>
                   <div className="text-xs text-[#6A6158] mt-1">
-                    {st.branch} • CGPA {st.cgpa} • Readiness {st.readiness_score}%
+                    {st.branch} (Batch {st.batch_year || '2026'}) • CGPA {st.cgpa} • Readiness {st.readiness_score}%
                   </div>
                 </button>
               ))}
@@ -324,6 +533,29 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
             </button>
           </form>
 
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap gap-2 items-center justify-between">
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Search user name or email..."
+              className="px-3 py-1.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs w-60"
+            />
+            <select
+              value={userRoleFilter}
+              onChange={(e) => setUserRoleFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+            >
+              <option value="All">All Roles</option>
+              <option value="student">Student</option>
+              <option value="tnp_officer">T&amp;P Officer</option>
+              <option value="dept_coordinator">Department Coordinator</option>
+              <option value="mentor">Mentor / Assessor</option>
+              <option value="recruiter">Recruiter</option>
+              <option value="college_admin">College Admin</option>
+            </select>
+          </div>
+
           <div className="overflow-x-auto rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4]">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F3EFE7] text-[#6A6158]">
@@ -332,96 +564,483 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   <th className="px-4 py-3">Email</th>
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Department</th>
-                  <th className="px-4 py-3">Action</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DFD7C8]">
-                {users.map((u: any) => (
-                  <tr key={u.id}>
-                    <td className="px-4 py-3 font-semibold text-[#17151B]">{u.name}</td>
-                    <td className="px-4 py-3 text-[#4A433C]">{u.email}</td>
-                    <td className="px-4 py-3 uppercase text-brand-ink">{u.role}</td>
-                    <td className="px-4 py-3 text-[#6A6158]">{u.department || '—'}</td>
-                    <td className="px-4 py-3">
-                      {u.role !== 'college_admin' && (
-                        <button
-                          onClick={() => handleDeleteUser(u.id)}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600/12 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Delete
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {users
+                  .filter((u: any) => userRoleFilter === 'All' || u.role === userRoleFilter)
+                  .filter((u: any) => !userSearch.trim() || `${u.name} ${u.email}`.toLowerCase().includes(userSearch.toLowerCase()))
+                  .map((u: any) => (
+                    <tr key={u.id}>
+                      <td className="px-4 py-3 font-semibold text-[#17151B]">
+                        {editingUserId === u.id ? (
+                          <input
+                            value={editUserForm.name}
+                            onChange={(e) => setEditUserForm((p) => ({ ...p, name: e.target.value }))}
+                            className="px-2 py-1 rounded border border-[#CFC4B2] text-xs"
+                          />
+                        ) : (
+                          u.name
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-[#4A433C]">{u.email}</td>
+                      <td className="px-4 py-3 uppercase text-brand-ink">
+                        {editingUserId === u.id ? (
+                          <select
+                            value={editUserForm.role}
+                            onChange={(e) => setEditUserForm((p) => ({ ...p, role: e.target.value }))}
+                            className="px-2 py-1 rounded border border-[#CFC4B2] text-xs"
+                          >
+                            <option value="student">Student</option>
+                            <option value="tnp_officer">T&amp;P Officer</option>
+                            <option value="dept_coordinator">Department Coordinator</option>
+                            <option value="mentor">Mentor</option>
+                            <option value="recruiter">Recruiter</option>
+                          </select>
+                        ) : (
+                          u.role
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-[#6A6158]">
+                        {editingUserId === u.id ? (
+                          <input
+                            value={editUserForm.department}
+                            onChange={(e) => setEditUserForm((p) => ({ ...p, department: e.target.value }))}
+                            className="px-2 py-1 rounded border border-[#CFC4B2] text-xs w-20"
+                          />
+                        ) : (
+                          u.department || '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 capitalize">
+                        {editingUserId === u.id ? (
+                          <select
+                            value={editUserForm.status}
+                            onChange={(e) => setEditUserForm((p) => ({ ...p, status: e.target.value }))}
+                            className="px-2 py-1 rounded border border-[#CFC4B2] text-xs"
+                          >
+                            <option value="active">active</option>
+                            <option value="inactive">inactive</option>
+                          </select>
+                        ) : (
+                          u.status || 'active'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 flex flex-wrap gap-1.5">
+                        {u.role !== 'college_admin' && (
+                          editingUserId === u.id ? (
+                            <>
+                              <button
+                                onClick={() => handleSaveUserEdit(u.id)}
+                                className="px-2.5 py-1 rounded-lg bg-brand-accent text-brand-accent-on text-xs cursor-pointer"
+                              >
+                                Save
+                              </button>
+                              <button
+                                onClick={() => setEditingUserId(null)}
+                                className="px-2.5 py-1 rounded-lg bg-[#EAE3D5] text-xs cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setEditingUserId(u.id);
+                                  setEditUserForm({
+                                    name: u.name,
+                                    role: u.role,
+                                    department: u.department || 'CSE',
+                                    status: u.status || 'active',
+                                  });
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] flex items-center gap-1 cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3" /> Edit
+                              </button>
+                              <button
+                                onClick={() => handleDeleteUser(u.id, u.name)}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600/12 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" /> Deactivate
+                              </button>
+                            </>
+                          )
+                        )}
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* C3. DEPARTMENTS & BATCHES */}
+      {/* C3. DEPARTMENTS, ACADEMIC YEARS & BATCHES */}
       {activePage === 'departments' && (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiRequest('/api/college-admin/departments', {
-                method: 'POST',
-                body: JSON.stringify({ name: deptName, code: deptCode, hodName: deptHod }),
-              });
-              setDeptName('');
-              setDeptCode('');
-              setDeptHod('');
-              showToast('Department added.');
-              load();
+              try {
+                await apiRequest('/api/college-admin/departments', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    name: deptName,
+                    code: deptCode,
+                    hodName: deptHod,
+                    coordinatorUserId: deptCoordId ? Number(deptCoordId) : null,
+                  }),
+                });
+                setDeptName('');
+                setDeptCode('');
+                setDeptHod('');
+                setDeptCoordId('');
+                showToast('Department added.');
+                load();
+              } catch (err: any) {
+                showToast(err.message);
+              }
             }}
-            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] grid grid-cols-1 md:grid-cols-4 gap-3"
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] grid grid-cols-1 md:grid-cols-5 gap-3"
           >
             <input required placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input required placeholder="Code (e.g. MECH)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
             <input required placeholder="HOD Name" value={deptHod} onChange={(e) => setDeptHod(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+            <select value={deptCoordId} onChange={(e) => setDeptCoordId(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]">
+              <option value="">Assign Coordinator (optional)</option>
+              {users.filter((u: any) => u.role === 'dept_coordinator').map((u: any) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </select>
             <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
               Add Department
             </button>
           </form>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {departments.map((d: any) => (
-              <div key={d.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-                <div className="text-sm font-bold text-[#17151B]">
-                  {d.name} ({d.code})
-                </div>
-                <div className="text-xs text-[#6A6158]">HOD: {d.hod_name} • Batches: 2025, 2026, 2027</div>
+            {departmentComparison.map((d: any) => (
+              <div key={d.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2">
+                {editingDeptId === d.id ? (
+                  <div className="space-y-2 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input value={editDeptForm.name} onChange={(e) => setEditDeptForm((p) => ({ ...p, name: e.target.value }))} placeholder="Name" className="px-2.5 py-1.5 rounded-lg border" />
+                      <input value={editDeptForm.code} onChange={(e) => setEditDeptForm((p) => ({ ...p, code: e.target.value }))} placeholder="Code" className="px-2.5 py-1.5 rounded-lg border" />
+                      <input value={editDeptForm.hodName} onChange={(e) => setEditDeptForm((p) => ({ ...p, hodName: e.target.value }))} placeholder="HOD" className="px-2.5 py-1.5 rounded-lg border" />
+                      <select value={editDeptForm.coordinatorUserId} onChange={(e) => setEditDeptForm((p) => ({ ...p, coordinatorUserId: e.target.value }))} className="px-2.5 py-1.5 rounded-lg border">
+                        <option value="">Unassigned</option>
+                        {users.filter((u: any) => u.role === 'dept_coordinator').map((u: any) => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <select value={editDeptForm.status} onChange={(e) => setEditDeptForm((p) => ({ ...p, status: e.target.value }))} className="px-2.5 py-1.5 rounded-lg border">
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive (Preserve History)</option>
+                      </select>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiRequest(`/api/college-admin/departments/${d.id}`, {
+                                method: 'PUT',
+                                body: JSON.stringify({
+                                  ...editDeptForm,
+                                  coordinatorUserId: editDeptForm.coordinatorUserId ? Number(editDeptForm.coordinatorUserId) : null,
+                                }),
+                              });
+                              setEditingDeptId(null);
+                              showToast('Department updated.');
+                              load();
+                            } catch (err: any) {
+                              showToast(err.message);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-lg bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setEditingDeptId(null)} className="px-3 py-1 rounded-lg bg-[#EAE3D5] cursor-pointer">
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-bold text-[#17151B]">
+                        {d.name} ({d.code})
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${d.status === 'inactive' ? 'bg-rose-600/12 text-rose-700' : 'bg-brand-accent/12 text-brand-accent-ink'}`}>
+                          {d.status || 'active'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingDeptId(d.id);
+                            setEditDeptForm({
+                              name: d.name || '',
+                              code: d.code || '',
+                              hodName: d.hod_name || '',
+                              coordinatorUserId: d.coordinator_user_id ? String(d.coordinator_user_id) : '',
+                              status: d.status || 'active',
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#EAE3D5] text-xs cursor-pointer flex items-center gap-1"
+                        >
+                          <Edit3 className="w-3 h-3" /> Edit
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-xs text-[#6A6158]">
+                      HOD: {d.hod_name || '—'} • Coordinator: <strong>{d.coordinatorName}</strong>
+                    </div>
+                    <div className="text-xs text-[#4A433C]">
+                      Students: {d.totalStudents} • Placed: {d.placedCount} ({d.placementRate}%) • Avg Readiness: {d.avgReadiness}% • Batches: {d.batchesCount}
+                    </div>
+                  </>
+                )}
               </div>
             ))}
           </div>
-        </div>
-      )}
 
-      {/* C4. POLICIES & TAXONOMY */}
-      {activePage === 'policies' && (
-        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 text-xs">
-          <h3 className="text-base font-bold text-[#17151B]">College Evidence Policies & Taxonomy Mapping (ESCO / O*NET / NSQF)</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-brand-ink">Evidence-Acceptance Policy</div>
-              <div className="text-[#4A433C] mt-1">Read-only GitHub, QR Certificates, Lab Submissions, and Mentor Viva Attestations accepted equally.</div>
+          {/* Academic Years & Graduating Batches */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+              <h3 className="text-sm font-bold text-[#17151B]">Academic Years ({academicYears.length})</h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await apiRequest('/api/college-admin/academic-years', {
+                      method: 'POST',
+                      body: JSON.stringify({ label: ayLabel, startYear: Number(ayStart), endYear: Number(ayEnd) }),
+                    });
+                    setAyLabel('');
+                    showToast('Academic year added.');
+                    load();
+                  } catch (err: any) {
+                    showToast(err.message);
+                  }
+                }}
+                className="flex flex-wrap gap-2"
+              >
+                <input placeholder="Label (e.g. 2026-27)" value={ayLabel} onChange={(e) => setAyLabel(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs flex-1" />
+                <input type="number" placeholder="Start" value={ayStart} onChange={(e) => setAyStart(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs w-20" />
+                <input type="number" placeholder="End" value={ayEnd} onChange={(e) => setAyEnd(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs w-20" />
+                <button type="submit" className="px-3 py-1.5 rounded-lg bg-brand text-brand-on text-xs font-semibold cursor-pointer">
+                  Add Year
+                </button>
+              </form>
+              <div className="space-y-2">
+                {academicYears.map((ay: any) => (
+                  <div key={ay.id} className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#17151B]">{ay.label} ({ay.start_year}–{ay.end_year})</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiRequest(`/api/college-admin/academic-years/${ay.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify({ status: ay.status === 'active' ? 'archived' : 'active' }),
+                        });
+                        showToast('Academic year status updated.');
+                        load();
+                      }}
+                      className="px-2 py-0.5 rounded bg-brand/12 text-brand-ink cursor-pointer capitalize"
+                    >
+                      {ay.status}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-brand-accent-ink">DPDP Retention Schedule</div>
-              <div className="text-[#4A433C] mt-1">1,095 days post-graduation; instant consent revocation supported.</div>
-            </div>
-            <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-              <div className="font-semibold text-brand-ink">Skill Expiry Window</div>
-              <div className="text-[#4A433C] mt-1">365 days; expired skills require fresh repo/test proof.</div>
+
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+              <h3 className="text-sm font-bold text-[#17151B]">Graduating Batches ({batches.length})</h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await apiRequest('/api/college-admin/batches', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        batchName,
+                        departmentCode: batchDept,
+                        graduationYear: Number(batchGradYear),
+                        admissionYear: Number(batchGradYear) - 4,
+                        academicYearId: academicYears[0]?.id || null,
+                      }),
+                    });
+                    setBatchName('');
+                    showToast('Batch created.');
+                    load();
+                  } catch (err: any) {
+                    showToast(err.message);
+                  }
+                }}
+                className="flex flex-wrap gap-2"
+              >
+                <input required placeholder="Batch Name (e.g. CSE 2027)" value={batchName} onChange={(e) => setBatchName(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs flex-1" />
+                <select value={batchDept} onChange={(e) => setBatchDept(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs">
+                  {departments.map((d: any) => (
+                    <option key={d.id} value={d.code}>{d.code}</option>
+                  ))}
+                </select>
+                <input type="number" value={batchGradYear} onChange={(e) => setBatchGradYear(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs w-20" />
+                <button type="submit" className="px-3 py-1.5 rounded-lg bg-brand text-brand-on text-xs font-semibold cursor-pointer">
+                  Add Batch
+                </button>
+              </form>
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {batches.map((b: any) => {
+                  const stCount = students.filter(
+                    (s: any) =>
+                      String(s.branch || '').toUpperCase() === String(b.department_code || '').toUpperCase() &&
+                      String(s.batch_year || '') === String(b.graduation_year)
+                  ).length;
+                  return (
+                    <div key={b.id} className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-semibold text-[#17151B]">{b.batch_name}</span>
+                        <span className="text-[#6A6158] ml-2">
+                          {b.department_code} • {b.admission_year}–{b.graduation_year} • {stCount} students
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiRequest(`/api/college-admin/batches/${b.id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify({ status: b.status === 'active' ? 'completed' : 'active' }),
+                          });
+                          showToast('Batch status updated.');
+                          load();
+                        }}
+                        className="px-2 py-0.5 rounded bg-brand/12 text-brand-ink cursor-pointer capitalize"
+                      >
+                        {b.status}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* C5. COLLEGE ANALYTICS + GITHUB VERIFIER */}
+      {/* C3B. PLACEMENT DRIVES MONITORING */}
+      {activePage === 'drives' && <DriveHierarchyPanel onMessage={showToast} />}
+
+      {/* C3C. MENTORS & STUDENT SUPPORT OVERSIGHT */}
+      {activePage === 'mentors' && <MentorsAndInterventionsPanel students={students} onMessage={showToast} />}
+
+      {/* C4. POLICIES & TAXONOMY */}
+      {activePage === 'policies' && (
+        <div className="space-y-5 text-xs">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest('/api/college-admin/policies', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    companyName: polName,
+                    minCgpa: Number(polCgpa),
+                    maxBacklogs: Number(polBacklogs),
+                    minReadiness: Number(polReadiness),
+                  }),
+                });
+                setPolName('');
+                showToast('College policy saved.');
+                load();
+              } catch (err: any) {
+                showToast(err.message);
+              }
+            }}
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] grid grid-cols-1 md:grid-cols-5 gap-3"
+          >
+            <input required placeholder="Policy / Standard Name" value={polName} onChange={(e) => setPolName(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
+            <input type="number" step="0.1" placeholder="Min CGPA" value={polCgpa} onChange={(e) => setPolCgpa(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
+            <input type="number" placeholder="Max Backlogs" value={polBacklogs} onChange={(e) => setPolBacklogs(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
+            <input type="number" placeholder="Min Readiness %" value={polReadiness} onChange={(e) => setPolReadiness(e.target.value)} className="px-3 py-2 rounded-xl border text-xs" />
+            <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
+              Save College Policy
+            </button>
+          </form>
+
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <h3 className="text-sm font-bold text-[#17151B]">Active Eligibility Policies &amp; Versioning ({policies.length})</h3>
+            <div className="space-y-2">
+              {policies.map((p: any) => (
+                <div key={p.id} className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-[#17151B]">
+                      {p.company_name} <span className="text-brand-ink">v{p.version || 1}</span>
+                      {p.is_university_policy && (
+                        <span className="ml-2 px-2 py-0.5 rounded bg-brand/12 text-brand-ink text-[10px]">University Standard (Read-Only)</span>
+                      )}
+                    </div>
+                    <div className="text-[#6A6158] mt-0.5">
+                      Min CGPA: {p.min_cgpa} • Max Backlogs: {p.max_backlogs} • Min Readiness: {p.min_readiness}% • Effective: {p.effective_date || '2026-01-01'}
+                      {p.updated_by ? ` • Updated by ${p.updated_by}` : ''}
+                    </div>
+                  </div>
+                  <div>
+                    {p.acknowledged ? (
+                      <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink font-semibold">
+                        Acknowledged {p.acknowledged_by ? `by ${p.acknowledged_by}` : ''}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiRequest(`/api/college-admin/policies/${p.id}/acknowledge`, { method: 'POST' });
+                          showToast('Policy acknowledged.');
+                          load();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
+                      >
+                        Acknowledge Policy
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <h3 className="text-sm font-bold text-[#17151B]">College Evidence Policies &amp; Taxonomy Mapping (ESCO / O*NET / NSQF)</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Evidence-Acceptance Policy</div>
+                <div className="text-[#4A433C] mt-1">Read-only GitHub, QR Certificates, Lab Submissions, and Mentor Viva Attestations accepted equally.</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-accent-ink">DPDP Retention Schedule</div>
+                <div className="text-[#4A433C] mt-1">1,095 days post-graduation; instant consent revocation supported.</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Skill Expiry Window</div>
+                <div className="text-[#4A433C] mt-1">365 days; expired skills require fresh repo/test proof.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* C5. COLLEGE REPORTS, ANALYTICS + GITHUB VERIFIER */}
       {activePage === 'analytics' && (
         <div className="space-y-6">
+          <PlacementAnalyticsPanel onMessage={showToast} />
           <div className="glass-card p-5 rounded-2xl">
             <h3 className="text-sm font-bold text-[#17151B] mb-3">Branch-Wise Placed vs Unplaced Students</h3>
             <div className="h-64">
@@ -466,29 +1085,149 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
 
       {/* C7. AUDIT LOGS */}
       {activePage === 'audit' && (
-        <div className="rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] divide-y divide-[#DFD7C8]">
-          {auditLogs.map((l: any) => (
-            <div key={l.id} className="p-3.5 text-xs flex justify-between">
-              <span>
-                <strong className="text-brand-ink">{l.action}</strong> — {l.actor_name} ({l.actor_role})
-              </span>
-              <span className="font-mono text-[#7E746A]">{l.entry_hash}</span>
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Filter by action or actor..."
+                className="px-3 py-1.5 rounded-xl border text-xs w-56"
+              />
+              <select
+                value={auditRoleFilter}
+                onChange={(e) => setAuditRoleFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border text-xs"
+              >
+                <option value="">All Roles</option>
+                <option value="college_admin">College Admin</option>
+                <option value="tnp_officer">T&amp;P Officer</option>
+                <option value="dept_coordinator">Dept Coordinator</option>
+                <option value="mentor">Mentor</option>
+                <option value="student">Student</option>
+              </select>
             </div>
-          ))}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await apiRequest<any>('/api/audit/verify');
+                    setChainVerify(res);
+                    showToast(res.valid ? 'Audit hash chain verified!' : 'Audit chain tamper detected!');
+                  } catch (err: any) {
+                    showToast(err.message);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Verify Hash Chain
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile(
+                    `/api/college-admin/audit/export?actorRole=${encodeURIComponent(auditRoleFilter)}&search=${encodeURIComponent(auditSearch)}`,
+                    'college_audit_logs.csv'
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </button>
+            </div>
+          </div>
+
+          {chainVerify && (
+            <div className={`p-3 rounded-xl border text-xs font-semibold ${chainVerify.valid ? 'bg-emerald-600/10 border-emerald-600/30 text-emerald-700' : 'bg-rose-600/10 border-rose-600/30 text-rose-700'}`}>
+              Hash Chain Integrity: {chainVerify.valid ? 'VERIFIED (No tampering detected)' : 'TAMPER DETECTED'} • Entries Checked: {chainVerify.checked ?? chainVerify.count ?? auditLogs.length}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] divide-y divide-[#DFD7C8]">
+            {auditLogs
+              .filter((l: any) => !auditRoleFilter || l.actor_role === auditRoleFilter)
+              .filter((l: any) => !auditSearch.trim() || `${l.action} ${l.actor_name} ${l.target_type}`.toLowerCase().includes(auditSearch.toLowerCase()))
+              .map((l: any) => (
+                <div key={l.id} className="p-3.5 text-xs flex flex-wrap justify-between gap-2">
+                  <span>
+                    <strong className="text-brand-ink">{l.action}</strong> — {l.actor_name} ({l.actor_role})
+                    {l.target_type ? ` • ${l.target_type} #${l.target_id}` : ''}
+                  </span>
+                  <span className="font-mono text-[#7E746A]">{l.ts || l.created_at || ''} • #{l.entry_hash}</span>
+                </div>
+              ))}
+          </div>
         </div>
       )}
 
       {/* C8. SETTINGS & INTEGRATIONS */}
       {activePage === 'settings' && (
-        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4 text-xs">
-          <h3 className="text-base font-bold text-[#17151B]">
-            College Branding ({college?.code} • tenant #{college?.id})
-          </h3>
-          {college?.id ? <BrandingEditor collegeId={college.id} /> : null}
-          <p className="text-[11px] text-[#6A6158] border-t border-[#DFD7C8] pt-3">
-            Integrations (GitHub, Groq, Deepgram) are managed platform-wide by the Main Admin, who monitors their live status.
-            Report integration problems through Help & Support.
-          </p>
+        <div className="space-y-5 text-xs">
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[#17151B]">
+                College Profile &amp; Branding ({college?.code} • Tenant #{college?.id})
+              </h3>
+              <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink font-semibold">
+                Tenant Isolated
+              </span>
+            </div>
+            {college?.id ? <BrandingEditor collegeId={college.id} /> : null}
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#17151B]">College Integration Health Monitor</h3>
+                <p className="text-[#6A6158]">
+                  Live status of platform integrations used by {college?.code}. Credentials remain securely managed by Main Admin.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={testingGithub}
+                onClick={async () => {
+                  setTestingGithub(true);
+                  try {
+                    const res = await apiRequest<any>('/api/college-admin/integrations/github/test', { method: 'POST' });
+                    showToast(res.ok ? `GitHub API connected (${res.latencyMs}ms)` : `GitHub check failed: ${res.error || res.statusCode}`);
+                    load();
+                  } finally {
+                    setTestingGithub(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-brand text-brand-on font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${testingGithub ? 'animate-spin' : ''}`} /> Test GitHub Connection
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {integrations.map((intg: any) => (
+                <div key={intg.service} className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#17151B]">{intg.label}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        intg.status === 'Connected' || intg.status === 'Configured'
+                          ? 'bg-emerald-600/12 text-emerald-700'
+                          : intg.status === 'Failed'
+                          ? 'bg-rose-600/12 text-rose-700'
+                          : 'bg-[#EAE3D5] text-[#4A433C]'
+                      }`}
+                    >
+                      {intg.status}
+                    </span>
+                  </div>
+                  <div className="text-[#6A6158]">
+                    Last Success: {intg.lastSuccessAt || 'No recent events'} • Events: {intg.recentEventsCount}
+                  </div>
+                  {intg.lastError && <div className="text-rose-700">Last Error: {intg.lastError}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
