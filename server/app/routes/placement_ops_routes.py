@@ -387,7 +387,7 @@ def mock_drive_report(
         [mock_id],
     )
     regs, attempts = _dept_only(current_user, regs), _dept_only(current_user, attempts)
-    total_students = len(query_all("SELECT id FROM student_profiles WHERE college_id = $1", [cid]))
+    total_students = len(_dept_only(current_user, query_all("SELECT id, branch FROM student_profiles WHERE college_id = $1", [cid])))
     present_cnt = sum(1 for r in regs if r.get("attendance") == "present") + sum(1 for a in attempts if not any(r["student_id"] == a["student_id"] for r in regs))
     qualified_cnt = sum(1 for a in attempts if a.get("qualified") or ((a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0)) >= 42)
     pcts = []
@@ -561,6 +561,12 @@ def drives_hierarchy(
     apps = query_all("SELECT * FROM drive_applications WHERE college_id = $1", [cid])
     mock_regs = query_all("SELECT * FROM mock_registrations WHERE college_id = $1", [cid])
     mock_attempts = query_all("SELECT * FROM mock_attempts WHERE college_id = $1", [cid])
+    if current_user.get("role") == "dept_coordinator":
+        # counts cover the coordinator's own department only
+        dept_ids = {r["id"] for r in _dept_only(current_user, query_all("SELECT id, branch FROM student_profiles WHERE college_id = $1", [cid]))}
+        apps = [a for a in apps if a["student_id"] in dept_ids]
+        mock_regs = [r for r in mock_regs if r["student_id"] in dept_ids]
+        mock_attempts = [a for a in mock_attempts if a["student_id"] in dept_ids]
 
     tree: Dict[str, Dict[str, Dict[str, List[dict]]]] = {}
 
@@ -1028,6 +1034,81 @@ def create_mentor_programme(
 # =====================================================================
 # 6. STUDENT SUPPORT & INTERVENTION MONITORING
 # =====================================================================
+IV_STATUSES = ("Pending", "In Progress", "Completed")
+IV_CATEGORIES = ("Academic", "Technical", "Assessment", "Placement", "General")
+FOLLOWUP_STATUSES = ("scheduled", "completed", "missed", "cancelled")
+
+
+def _iso_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _txt(v: Any, limit: int = 2000) -> Optional[str]:
+    if v is None:
+        return None
+    t = str(v).strip()
+    return t[:limit] if t else None
+
+
+def _valid_date(v: Any, field: str) -> Optional[str]:
+    if v in (None, ""):
+        return None
+    t = str(v).strip()[:10]
+    try:
+        datetime.strptime(t, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{field} must be a date (YYYY-MM-DD).")
+    return t
+
+
+def _intervention_mentor(current_user: dict, student: dict, mentor_id: Optional[int], allocate: bool) -> Optional[int]:
+    """The mentor an intervention may name. Officers: any mentor of the college. A coordinator: a mentor already
+    actively allocated to the student; any other mentor goes through the allocation rules (direct assignment of their
+    own department's College Mentors, otherwise a recommendation to the T&P cell)."""
+    if not mentor_id:
+        return None
+    if not query_one("SELECT id FROM mentors WHERE id = $1 AND college_id = $2", [mentor_id, student["college_id"]]):
+        raise HTTPException(status_code=400, detail="That mentor does not belong to this college.")
+    allocated = query_one("SELECT id FROM mentor_allocations WHERE mentor_id = $1 AND student_id = $2 AND status IN ('active','paused')",
+                          [mentor_id, student["id"]])
+    if allocated:
+        return mentor_id
+    if allocate:
+        from .allocation_routes import allocate as allocate_mentor
+        res = allocate_mentor({"mentorId": mentor_id, "studentIds": [student["id"]], "allocationType": "General",
+                               "skillFocus": "Placement Readiness", "notes": "Assigned for a student support intervention"},
+                              current_user=current_user)
+        return mentor_id if res.get("status") == "active" else None
+    if current_user.get("role") == "dept_coordinator":
+        raise HTTPException(status_code=403, detail="That mentor is not allocated to this student. Tick 'allocate this mentor' "
+                                                    "to assign or recommend them first.")
+    return mentor_id
+
+
+def _iv_out(iv: dict, followups: List[dict], figures: Optional[dict] = None) -> dict:
+    iv = dict(iv)
+    iv.pop("observations", None)          # the mentor's private observations stay in the Mentor Portal
+    today = _today()
+    cur_r = (figures or {}).get("readiness", iv.get("current_readiness") or 0)
+    nxt = next((f for f in followups if f.get("status") == "scheduled"), None)
+    return {
+        **iv,
+        "currentReadiness": cur_r,
+        "readinessDelta": round(float(cur_r or 0) - float(iv.get("readiness_before") or 0), 1),
+        "currentVerifiedSkills": (figures or {}).get("verifiedSkills"),
+        "skillsDelta": ((figures or {}).get("verifiedSkills") - int(iv.get("skills_before_count") or 0)) if figures else None,
+        "currentAssessmentPct": (figures or {}).get("latestAssessmentPct"),
+        "assessmentDelta": (round(figures["latestAssessmentPct"] - float(iv["assessment_before"]), 1)
+                            if figures and figures.get("latestAssessmentPct") is not None and iv.get("assessment_before") is not None else None),
+        "flags": safe_json_parse(iv.get("flags_json"), []) or [],
+        "overdue": bool(iv.get("follow_up_date") and str(iv["follow_up_date"])[:10] < today and iv.get("status") != "Completed"),
+        "history": safe_json_parse(iv.get("history_json"), []),
+        "followUps": followups,
+        "nextFollowUp": nxt,
+        "overdueFollowUps": sum(1 for f in followups if f.get("status") == "scheduled" and str(f.get("scheduled_date"))[:10] < today),
+    }
+
+
 @router.get("/tnp/interventions")
 def list_interventions(
     collegeId: Optional[int] = Query(None),
@@ -1035,29 +1116,22 @@ def list_interventions(
 ):
     cid = resolve_college_id(current_user, collegeId)
     interventions = query_all(
-        """SELECT si.*, u.name AS student_name, sp.branch, sp.roll_no, sp.readiness_score AS current_readiness,
-                  sp.backlogs, m.name AS mentor_name, m.mentor_type
+        """SELECT si.*, u.name AS student_name, sp.branch, sp.roll_no, sp.batch_year, sp.readiness_score AS current_readiness,
+                  sp.backlogs, m.name AS mentor_name, m.mentor_type, cu.name AS created_by_name
            FROM student_interventions si
            JOIN student_profiles sp ON sp.id = si.student_id
            JOIN users u ON u.id = sp.user_id
            LEFT JOIN mentors m ON m.id = si.mentor_id
+           LEFT JOIN users cu ON cu.id = si.created_by
            WHERE si.college_id = $1 ORDER BY si.id DESC""",
         [cid],
     )
     interventions = _dept_only(current_user, interventions)
-    today = _today()
-    out = []
-    for iv in interventions:
-        iv.pop("observations", None)          # the mentor's private observations stay in the Mentor Portal
-        cur_r = iv.get("current_readiness") or 0
-        before_r = iv.get("readiness_before") or 0
-        out.append({
-            **iv,
-            "readinessDelta": round(cur_r - before_r, 1),
-            "overdue": bool(iv.get("follow_up_date") and str(iv["follow_up_date"])[:10] < today and iv.get("status") != "Completed"),
-            "history": safe_json_parse(iv.get("history_json"), []),
-        })
-    return {"interventions": out}
+    fus = query_all("SELECT * FROM intervention_followups WHERE college_id = $1 ORDER BY scheduled_date ASC, id ASC", [cid])
+    by_iv: Dict[int, List[dict]] = {}
+    for f in fus:
+        by_iv.setdefault(f["intervention_id"], []).append(f)
+    return {"interventions": [_iv_out(iv, by_iv.get(iv["id"], [])) for iv in interventions]}
 
 
 @router.post("/tnp/interventions", status_code=201)
@@ -1066,27 +1140,60 @@ def create_intervention(
     body: Dict[str, Any],
     current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
-    student = get_tenant_row(current_user, "student_profiles", int(body.get("studentId") or 0))
     from ..services.access import require_student_access
+    from ..services.department import student_figures
+
+    try:
+        sid = int(body.get("studentId") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="studentId must be a number.")
+    student = get_tenant_row(current_user, "student_profiles", sid)
     require_student_access(current_user, student)
+    reason = _txt(body.get("reason"), 300)
+    if not reason:
+        raise HTTPException(status_code=400, detail="Give the reason for the intervention.")
+    category = body.get("category") or "General"
+    if category not in IV_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"category must be one of: {', '.join(IV_CATEGORIES)}.")
+    priority = body.get("priority") or "Medium"
+    if priority not in ("Low", "Medium", "High"):
+        raise HTTPException(status_code=400, detail="priority must be Low, Medium or High.")
+    follow_up = _valid_date(body.get("followUpDate"), "followUpDate")
     mentor_id = int(body["mentorId"]) if body.get("mentorId") else None
-    if mentor_id and not query_one("SELECT id FROM mentors WHERE id = $1 AND college_id = $2", [mentor_id, student["college_id"]]):
-        raise HTTPException(status_code=400, detail="That mentor does not belong to this college.")
-    skills_cnt = len(query_all("SELECT id FROM skills WHERE student_id = $1 AND state = 'Verified'", [student["id"]]))
-    hist = [{"at": datetime.now(timezone.utc).isoformat(), "by": current_user["name"], "status": "Pending", "note": "Intervention created"}]
+    mentor_id = _intervention_mentor(current_user, student, mentor_id, bool(body.get("allocateMentor")))
+    fig = student_figures(student)
+    flags = body.get("flags") if isinstance(body.get("flags"), list) else []
+    now = _iso_now()
+    hist = [{"at": now, "by": current_user["name"], "role": current_user["role"], "event": "Created", "status": "Pending",
+             "note": "Intervention created"}]
+    if body.get("mentorId") and not mentor_id:
+        hist.append({"at": now, "by": current_user["name"], "role": current_user["role"], "event": "Mentor recommended",
+                     "status": "Pending", "note": "Mentor recommended to the T&P cell for approval"})
+    elif mentor_id:
+        hist.append({"at": now, "by": current_user["name"], "role": current_user["role"], "event": "Mentor assigned",
+                     "status": "Pending", "note": f"Mentor #{mentor_id} responsible"})
     row = query_one(
         """INSERT INTO student_interventions
-           (college_id, student_id, mentor_id, reason, status, priority, follow_up_date, readiness_before, skills_before_count, action_plan, history_json, created_by)
-           VALUES ($1,$2,$3,$4,'Pending',$5,$6,$7,$8,$9,$10,$11) RETURNING *""",
+           (college_id, student_id, mentor_id, reason, status, priority, follow_up_date, readiness_before, skills_before_count,
+            action_plan, history_json, created_by, category, objectives, expected_outcomes, flags_json, assessment_before, updated_at)
+           VALUES ($1,$2,$3,$4,'Pending',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,CURRENT_TIMESTAMP) RETURNING *""",
         [
-            student["college_id"], student["id"], mentor_id,
-            body.get("reason") or "Low Readiness", body.get("priority") or "Medium",
-            body.get("followUpDate") or _today(), float(student.get("readiness_score") or 0),
-            skills_cnt, body.get("actionPlan") or "", json.dumps(hist), current_user["id"],
+            student["college_id"], student["id"], mentor_id, reason, priority, follow_up, float(fig["readiness"]),
+            fig["verifiedSkills"], _txt(body.get("actionPlan")) or "", json.dumps(hist), current_user["id"], category,
+            _txt(body.get("objectives")), _txt(body.get("expectedOutcomes")), json.dumps(flags[:12]), fig["latestAssessmentPct"],
         ],
     )
-    _audit("INTERVENTION_CREATED", current_user, student["college_id"], "student_intervention", row["id"], {"studentId": student["id"], "reason": row["reason"]})
-    return {"intervention": row}
+    if follow_up:
+        query("""INSERT INTO intervention_followups (college_id, intervention_id, student_id, scheduled_date, mode, agenda, status,
+                     created_by, created_by_name, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,$9,$9)""",
+              [student["college_id"], row["id"], student["id"], follow_up, _txt(body.get("followUpMode"), 60) or "In person",
+               "First review of the intervention", current_user["id"], current_user["name"], now])
+    _audit("INTERVENTION_CREATED", current_user, student["college_id"], "student_intervention", row["id"],
+           {"studentId": student["id"], "reason": reason, "category": category, "mentorId": mentor_id})
+    msg = "Intervention created."
+    if body.get("mentorId") and not mentor_id:
+        msg += " The mentor was sent to the T&P cell as a recommendation."
+    return {"intervention": row, "message": msg}
 
 
 @router.put("/tnp/interventions/{intervention_id}")
@@ -1096,51 +1203,129 @@ def update_intervention(
     body: Dict[str, Any],
     current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
+    from ..services.access import changes, require_student_access
+    from ..services.department import student_figures
+
     iv = get_tenant_row(current_user, "student_interventions", intervention_id)
     student = query_one("SELECT * FROM student_profiles WHERE id = $1", [iv["student_id"]]) or {}
-    from ..services.access import require_student_access
     require_student_access(current_user, student)
-    if body.get("mentorId") and not query_one("SELECT id FROM mentors WHERE id = $1 AND college_id = $2", [int(body["mentorId"]), iv["college_id"]]):
-        raise HTTPException(status_code=400, detail="That mentor does not belong to this college.")
-    skills_cnt = len(query_all("SELECT id FROM skills WHERE student_id = $1 AND state = 'Verified'", [iv["student_id"]]))
     new_status = body.get("status") or iv["status"]
-    if new_status not in ("Pending", "In Progress", "Completed"):
+    if new_status not in IV_STATUSES:
         raise HTTPException(status_code=400, detail="status must be Pending, In Progress, or Completed.")
+    if iv["status"] == "Completed" and new_status != "Completed" and not body.get("reopen"):
+        raise HTTPException(status_code=409, detail="This intervention is completed. Reopen it explicitly to change its status.")
+    note = _txt(body.get("progressNote") or body.get("outcomeNotes"))
+    if new_status == "Completed" and iv["status"] != "Completed" and not (_txt(body.get("outcomeNotes")) or iv.get("outcome_notes")):
+        raise HTTPException(status_code=400, detail="Record completion remarks (outcome) to complete the intervention.")
+    category = body.get("category")
+    if category is not None and category not in IV_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"category must be one of: {', '.join(IV_CATEGORIES)}.")
+    priority = body.get("priority")
+    if priority is not None and priority not in ("Low", "Medium", "High"):
+        raise HTTPException(status_code=400, detail="priority must be Low, Medium or High.")
+    mentor_id = None
+    if body.get("mentorId"):
+        mentor_id = _intervention_mentor(current_user, student, int(body["mentorId"]), bool(body.get("allocateMentor")))
+    follow_up = _valid_date(body.get("followUpDate"), "followUpDate")
+    fig = student_figures(student)
     hist = safe_json_parse(iv.get("history_json"), []) or []
-    hist.append({
-        "at": datetime.now(timezone.utc).isoformat(),
-        "by": current_user["name"],
-        "status": new_status,
-        "note": body.get("outcomeNotes") or f"Updated status to {new_status}",
-    })
+    entry = {"at": _iso_now(), "by": current_user["name"], "role": current_user["role"], "status": new_status,
+             "event": "Status changed" if new_status != iv["status"] else "Progress update",
+             "note": note or f"Updated status to {new_status}", "readiness": fig["readiness"],
+             "verifiedSkills": fig["verifiedSkills"], "assessmentPct": fig["latestAssessmentPct"]}
+    if mentor_id and mentor_id != iv.get("mentor_id"):
+        entry["event"] = "Mentor assigned" if new_status == iv["status"] else entry["event"]
+        entry["mentorId"] = mentor_id
+    elif body.get("mentorId") and not mentor_id:
+        entry["event"] = "Mentor recommended"
+    hist.append(entry)
+    closed_at = _iso_now() if new_status == "Completed" and iv["status"] != "Completed" else (None if new_status != "Completed" else iv.get("closed_at"))
     query(
         """UPDATE student_interventions
-           SET status = $1,
-               mentor_id = COALESCE($2, mentor_id),
-               follow_up_date = COALESCE($3, follow_up_date),
-               outcome_notes = COALESCE($4, outcome_notes),
-               readiness_after = $5,
-               skills_after_count = $6,
-               history_json = $7,
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = $8""",
-        [
-            new_status,
-            int(body["mentorId"]) if body.get("mentorId") else None,
-            body.get("followUpDate"),
-            body.get("outcomeNotes"),
-            float(student.get("readiness_score") or 0),
-            skills_cnt,
-            json.dumps(hist),
-            intervention_id,
-        ],
+           SET status = $1, mentor_id = COALESCE($2, mentor_id), follow_up_date = COALESCE($3, follow_up_date),
+               outcome_notes = COALESCE($4, outcome_notes), readiness_after = $5, skills_after_count = $6, history_json = $7,
+               category = COALESCE($8, category), priority = COALESCE($9, priority), objectives = COALESCE($10, objectives),
+               expected_outcomes = COALESCE($11, expected_outcomes), action_plan = COALESCE($12, action_plan),
+               assessment_after = $13, closed_at = $14, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $15""",
+        [new_status, mentor_id, follow_up, _txt(body.get("outcomeNotes")), float(fig["readiness"]), fig["verifiedSkills"],
+         json.dumps(hist), category, priority, _txt(body.get("objectives")), _txt(body.get("expectedOutcomes")),
+         _txt(body.get("actionPlan")), fig["latestAssessmentPct"], closed_at, intervention_id],
     )
-    from ..services.access import changes
     _audit("INTERVENTION_UPDATED", current_user, iv["college_id"], "student_intervention", intervention_id,
-           {"studentId": iv["student_id"], "changes": changes(iv, {"status": new_status, "follow_up_date": body.get("followUpDate"),
-                                                                   "mentor_id": int(body["mentorId"]) if body.get("mentorId") else None,
-                                                                   "outcome_notes": body.get("outcomeNotes")})})
-    return {"message": f"Intervention updated to {new_status}."}
+           {"studentId": iv["student_id"], "changes": changes(iv, {"status": new_status, "follow_up_date": follow_up,
+                                                                   "mentor_id": mentor_id, "outcome_notes": _txt(body.get("outcomeNotes")),
+                                                                   "priority": priority, "category": category})})
+    msg = f"Intervention updated to {new_status}."
+    if body.get("mentorId") and not mentor_id:
+        msg += " The mentor was sent to the T&P cell as a recommendation."
+    return {"message": msg}
+
+
+@router.post("/tnp/interventions/{intervention_id}/followups", status_code=201)
+@transactional
+def schedule_followup(intervention_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles(*OPS_ROLES))):
+    from ..services.access import require_student_access
+
+    iv = get_tenant_row(current_user, "student_interventions", intervention_id)
+    student = query_one("SELECT * FROM student_profiles WHERE id = $1", [iv["student_id"]]) or {}
+    require_student_access(current_user, student)
+    if iv["status"] == "Completed":
+        raise HTTPException(status_code=409, detail="This intervention is completed; reopen it to schedule follow-ups.")
+    date = _valid_date(body.get("scheduledDate"), "scheduledDate")
+    if not date:
+        raise HTTPException(status_code=400, detail="Choose the follow-up date.")
+    now = _iso_now()
+    row = query_one("""INSERT INTO intervention_followups (college_id, intervention_id, student_id, scheduled_date, mode, agenda, status,
+                           created_by, created_by_name, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,$9,$9) RETURNING *""",
+                    [iv["college_id"], iv["id"], iv["student_id"], date, _txt(body.get("mode"), 60) or "In person",
+                     _txt(body.get("agenda")), current_user["id"], current_user["name"], now])
+    hist = safe_json_parse(iv.get("history_json"), []) or []
+    hist.append({"at": now, "by": current_user["name"], "role": current_user["role"], "status": iv["status"], "event": "Follow-up scheduled",
+                 "note": f"Follow-up on {date}" + (f": {_txt(body.get('agenda'))}" if body.get("agenda") else "")})
+    nxt = query_one("SELECT MIN(scheduled_date) AS d FROM intervention_followups WHERE intervention_id = $1 AND status = 'scheduled'", [iv["id"]])
+    query("UPDATE student_interventions SET history_json = $1, follow_up_date = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+          [json.dumps(hist), (nxt or {}).get("d") or date, iv["id"]])
+    _audit("INTERVENTION_FOLLOWUP_SCHEDULED", current_user, iv["college_id"], "intervention_followup", row["id"],
+           {"studentId": iv["student_id"], "interventionId": iv["id"], "date": date})
+    return {"followUp": row, "message": f"Follow-up scheduled for {date}."}
+
+
+@router.put("/tnp/intervention-followups/{followup_id}")
+@transactional
+def update_followup(followup_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles(*OPS_ROLES))):
+    from ..services.access import require_student_access
+    from ..services.department import student_figures
+
+    fu = get_tenant_row(current_user, "intervention_followups", followup_id)
+    iv = get_tenant_row(current_user, "student_interventions", fu["intervention_id"])
+    student = query_one("SELECT * FROM student_profiles WHERE id = $1", [iv["student_id"]]) or {}
+    require_student_access(current_user, student)
+    status = body.get("status") or fu["status"]
+    if status not in FOLLOWUP_STATUSES:
+        raise HTTPException(status_code=400, detail=f"status must be one of: {', '.join(FOLLOWUP_STATUSES)}.")
+    notes = _txt(body.get("notes"))
+    if status in ("completed", "missed") and not (notes or fu.get("notes")):
+        raise HTTPException(status_code=400, detail="Record what happened at the follow-up.")
+    date = _valid_date(body.get("scheduledDate"), "scheduledDate")
+    now = _iso_now()
+    readiness = student_figures(student)["readiness"] if status == "completed" else fu.get("readiness_at")
+    query("""UPDATE intervention_followups SET status = $1, notes = COALESCE($2, notes), scheduled_date = COALESCE($3, scheduled_date),
+                 readiness_at = $4, completed_at = $5, updated_at = $6 WHERE id = $7""",
+          [status, notes, date, readiness, now if status in ("completed", "missed") else None, now, followup_id])
+    hist = safe_json_parse(iv.get("history_json"), []) or []
+    label = {"completed": "Follow-up completed", "missed": "Follow-up missed", "cancelled": "Follow-up cancelled",
+             "scheduled": "Follow-up rescheduled"}[status]
+    hist.append({"at": now, "by": current_user["name"], "role": current_user["role"], "status": iv["status"], "event": label,
+                 "note": notes or f"{fu['scheduled_date']}" + (f" → {date}" if date and date != fu["scheduled_date"] else ""),
+                 **({"readiness": readiness} if status == "completed" else {})})
+    nxt = query_one("SELECT MIN(scheduled_date) AS d FROM intervention_followups WHERE intervention_id = $1 AND status = 'scheduled'", [iv["id"]])
+    new_iv_status = "In Progress" if status == "completed" and iv["status"] == "Pending" else iv["status"]
+    query("UPDATE student_interventions SET history_json = $1, follow_up_date = $2, status = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4",
+          [json.dumps(hist), (nxt or {}).get("d"), new_iv_status, iv["id"]])
+    _audit("INTERVENTION_FOLLOWUP_UPDATED", current_user, iv["college_id"], "intervention_followup", followup_id,
+           {"studentId": iv["student_id"], "interventionId": iv["id"], "status": status})
+    return {"message": f"{label}."}
 
 
 # =====================================================================

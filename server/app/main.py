@@ -53,6 +53,7 @@ from .routes import (
     admin_routes,
     ai_routes,
     allocation_routes,
+    dept_routes,
     audit_routes,
     auth_routes,
     branding_routes,
@@ -310,3 +311,4 @@ app.include_router(browser_checks_routes.router, prefix="/api")
 app.include_router(mentor_routes.router, prefix="/api")
 app.include_router(mentor_records_routes.router, prefix="/api")
 app.include_router(allocation_routes.router, prefix="/api")
+app.include_router(dept_routes.router, prefix="/api")

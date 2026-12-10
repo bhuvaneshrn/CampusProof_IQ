@@ -33,17 +33,14 @@ def _attempt_month(attempt: dict) -> str:
 
 
 def _attempt_pct(attempt: dict) -> float:
-    apt = float(attempt.get("aptitude_score") or 0)
-    apt_t = float(attempt.get("aptitude_total") or 30) or 30.0
-    mac = float(attempt.get("machine_score") or 0)
-    mac_t = float(attempt.get("machine_total") or 20) or 20.0
-    itv = float(attempt.get("interview_score") or 0)
-    itv_t = float(attempt.get("interview_total") or 20) or 20.0
-    cod = float(attempt.get("coding_score") or 0)
-    cod_t = float(attempt.get("coding_total") or 0)
-    total_scored = apt + mac + itv + cod
-    total_max = apt_t + mac_t + itv_t + (cod_t if cod_t > 0 else 0.0)
-    return round((total_scored / total_max) * 100, 1) if total_max > 0 else 0.0
+    """An attempt's machine score as a percentage: the same figure the Mentor and Department Coordinator portals show.
+
+    Only rounds that actually ran count (evaluations.machine_rounds). Counting coding_total's default of 30 on attempts
+    that never had a coding round used to deflate readiness against what every other view showed for the same attempt.
+    """
+    from .evaluations import machine_overall
+
+    return machine_overall(attempt)["pct"] or 0.0
 
 
 def get_effective_mock_result(student_id: int, attempts: Optional[List[dict]] = None) -> Dict[str, Any]:
@@ -79,19 +76,14 @@ def get_effective_mock_result(student_id: int, attempts: Optional[List[dict]] = 
             "attemptId": None,
         }
 
-    apt = int(chosen.get("aptitude_score") or 0)
-    mac = int(chosen.get("machine_score") or 0)
-    itv = int(chosen.get("interview_score") or 0)
-    cod = int(chosen.get("coding_score") or 0)
-    apt_t = int(chosen.get("aptitude_total") or 30)
-    mac_t = int(chosen.get("machine_total") or 20)
-    itv_t = int(chosen.get("interview_total") or 20)
-    cod_t = int(chosen.get("coding_total") or 0)
+    from .evaluations import machine_overall
+
+    overall = machine_overall(chosen)
     return {
         "available": True,
         "percentage": _attempt_pct(chosen),
-        "rawScore": apt + mac + itv + cod,
-        "rawTotal": apt_t + mac_t + itv_t + cod_t,
+        "rawScore": overall["score"],
+        "rawTotal": overall["total"],
         "sourceMonth": source_month,
         "attemptId": chosen.get("id"),
     }

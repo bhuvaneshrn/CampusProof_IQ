@@ -97,7 +97,21 @@ def seed_if_empty() -> dict:
     create_user(spit_id, None, "college_admin", "Demo College Administrator B", "college-admin-b@example.test", demo_password, True)
     vpp_tnp_id = create_user(vppcoe_id, "T&P Cell", "tnp_officer", "Demo Placement Officer A", "placement-officer-a@example.test", demo_password, True)
     create_user(spit_id, "T&P Cell", "tnp_officer", "Demo Placement Officer B", "placement-officer-b@example.test", demo_password, True)
-    create_user(vppcoe_id, "CSE", "dept_coordinator", "Demo Department Coordinator", "coordinator@example.test", demo_password, False)
+    cse_coord_id = create_user(vppcoe_id, "CSE", "dept_coordinator", "Demo Department Coordinator", "coordinator@example.test", demo_password, False)
+    it_coord_id = create_user(vppcoe_id, "IT", "dept_coordinator", "Demo IT Department Coordinator", "coordinator-it@example.test", demo_password, False)
+    b_coord_id = create_user(spit_id, "CSE", "dept_coordinator", "Demo Department Coordinator B", "coordinator-b@example.test", demo_password, False)
+    for cid_, code_, uid_ in ((vppcoe_id, "CSE", cse_coord_id), (vppcoe_id, "IT", it_coord_id), (spit_id, "CSE", b_coord_id)):
+        query("UPDATE departments SET coordinator_user_id = $1 WHERE college_id = $2 AND code = $3", [uid_, cid_, code_])
+    # Academic years and the department batches the College Admin manages (students are associated by graduation year).
+    ay_ids = {}
+    for label, sy in (("2025-26", 2025), ("2026-27", 2026)):
+        ay_ids[label] = query_one("INSERT INTO academic_years (college_id, label, start_year, end_year, status) VALUES ($1,$2,$3,$4,'active') RETURNING id",
+                                  [vppcoe_id, label, sy, sy + 1])["id"]
+    for d in query_all("SELECT id, code FROM departments WHERE college_id = $1", [vppcoe_id]):
+        for grad in (2026, 2027):
+            query("""INSERT INTO academic_batches (college_id, department_id, department_code, academic_year_id, batch_name, admission_year, graduation_year, status)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,'active')""",
+                  [vppcoe_id, d["id"], d["code"], ay_ids["2025-26"] if grad == 2026 else ay_ids["2026-27"], f"{d['code']} {grad}", grad - 4, grad])
     vpp_mentor_id = create_user(vppcoe_id, "CSE", "mentor", "Demo Mentor", "mentor@example.test", demo_password, False)
     vpp_recruiter_id = create_user(vppcoe_id, "Talent Acquisition", "recruiter", "Demo Recruiter", "recruiter@example.test", demo_password, False)
 

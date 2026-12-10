@@ -944,3 +944,28 @@ CREATE INDEX IF NOT EXISTS idx_mentor_evaluations_mentor ON mentor_evaluations (
 CREATE INDEX IF NOT EXISTS idx_learning_tasks_mentor ON learning_tasks (mentor_id, status);
 CREATE INDEX IF NOT EXISTS idx_mentors_user ON mentors (user_id);
 CREATE INDEX IF NOT EXISTS idx_mentor_allocations_student ON mentor_allocations (student_id, status);
+
+-- 0012_department_coordinator
+ALTER TABLE student_interventions ADD COLUMN category TEXT;
+ALTER TABLE student_interventions ADD COLUMN objectives TEXT;
+ALTER TABLE student_interventions ADD COLUMN expected_outcomes TEXT;
+ALTER TABLE student_interventions ADD COLUMN flags_json TEXT DEFAULT '[]';
+ALTER TABLE student_interventions ADD COLUMN assessment_before REAL;
+ALTER TABLE student_interventions ADD COLUMN assessment_after REAL;
+CREATE TABLE IF NOT EXISTS intervention_followups (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  intervention_id INTEGER REFERENCES student_interventions(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  scheduled_date TEXT NOT NULL,
+  mode TEXT,
+  agenda TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  notes TEXT,
+  readiness_at REAL,
+  created_by INTEGER,
+  created_by_name TEXT,
+  completed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_intervention_followups_iv ON intervention_followups (intervention_id, scheduled_date)
