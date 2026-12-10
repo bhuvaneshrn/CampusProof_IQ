@@ -38,6 +38,7 @@ import {
   PlacementAnalyticsPanel,
 } from '../components/PlacementOpsPanels';
 import { MockDriveBuilder, MockDriveReportModal, downloadMockDrivePdf } from '../components/MockDriveBuilder';
+import { AtsResumeScorer, AtsScoreCard, AtsScoreResult } from '../components/AtsResumeScorer';
 
 export const TNP_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'CORE' },
@@ -111,6 +112,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   const [overrideReason, setOverrideReason] = useState('');
   const [evFilter, setEvFilter] = useState('All');
   const [evNotes, setEvNotes] = useState<Record<number, string>>({});
+  const [evAtsResults, setEvAtsResults] = useState<Record<number, AtsScoreResult>>({});
+  const [scoringEvId, setScoringEvId] = useState<number | null>(null);
 
   // Policy form
   const [polName, setPolName] = useState('');
@@ -227,6 +230,23 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       showToast(err.message || 'Could not record the decision.');
     }
     load();
+  };
+
+  const scoreEvidenceResume = async (id: number) => {
+    setScoringEvId(id);
+    try {
+      const res = await apiRequest<AtsScoreResult>(`/api/tnp/evidence/${id}/ats-score`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setEvAtsResults((prev) => ({ ...prev, [id]: res }));
+      showToast(`ATS Score: ${res.atsScore}/100 (${res.verdict})`);
+      load();
+    } catch (err: any) {
+      showToast(err.message || 'Could not score this resume.');
+    } finally {
+      setScoringEvId(null);
+    }
   };
 
   const decideAi = async (id: number, decision: string) => {
@@ -523,6 +543,12 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
         <div className="space-y-6">
           <GitHubInspector title="T&P Verification Queue — GitHub Repository Inspector" />
 
+          <AtsResumeScorer
+            title="ATS Resume Screener (Score Any Resume)"
+            subtitle="Upload any student or external resume (PDF/TXT/MD) or paste resume text to run an instant ATS evaluation."
+            showToast={showToast}
+          />
+
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-[#17151B]">Submitted Certificates, Resumes, Documents & Evidence Queue</h3>
@@ -570,10 +596,26 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       {e.file_url && (
                         <ProtectedFileLink fileUrl={e.file_url} fileAvailable={e.fileAvailable} />
                       )}
+                      {e.type === 'resume' && (
+                        <button
+                          type="button"
+                          onClick={() => scoreEvidenceResume(e.id)}
+                          disabled={scoringEvId === e.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          {scoringEvId === e.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                          {scoringEvId === e.id ? 'Scoring...' : 'Run ATS Score'}
+                        </button>
+                      )}
                     </div>
                     <div className="text-xs text-brand-ink bg-brand/10 border border-brand/30 px-2.5 py-1.5 rounded-lg">
                       <strong>AI Suggestion (Advisory):</strong> {e.ai_suggestion}
                     </div>
+                    {evAtsResults[e.id] && (
+                      <div className="pt-1">
+                        <AtsScoreCard result={evAtsResults[e.id]} />
+                      </div>
+                    )}
                     {e.verifier_note && (
                       <div className="text-xs text-[#4A433C]">Last Officer Note: {e.verifier_note}</div>
                     )}
