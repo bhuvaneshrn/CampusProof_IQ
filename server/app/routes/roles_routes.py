@@ -423,7 +423,9 @@ def decide_evidence(
     if decision == "Verified" and ev.get("file_url") and not file_available(ev["file_url"]) and not ev.get("source_url"):
         raise HTTPException(status_code=409, detail="The uploaded file for this evidence is missing on the server and no Google Drive/external link is attached. Mark it 'Needs Info' and ask the student to re-upload or attach a Google Drive link.")
 
-    query("UPDATE evidence_items SET status = $1, verifier_note = $2, verified_by = $3 WHERE id = $4", [decision, note, current_user["name"], ev["id"]])
+    decided = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    query("UPDATE evidence_items SET status = $1, verifier_note = $2, verified_by = $3, decided_at = $4, updated_at = $4 WHERE id = $5",
+          [decision, note, current_user["name"], decided, ev["id"]])
 
     st = query_one("SELECT user_id FROM student_profiles WHERE id = $1", [ev["student_id"]])
     if st:
@@ -609,8 +611,17 @@ def decide_appeal(appeal_id: int, body: Dict[str, Any],
     appeal = get_tenant_row(current_user, "appeals", appeal_id)
     if appeal.get("status") != "open":
         raise HTTPException(status_code=409, detail=f"Appeal is already {appeal.get('status')}.")
-    query("UPDATE appeals SET status = $1, officer_reason = $2, reviewed_by = $3, updated_at = CURRENT_TIMESTAMP "
-          "WHERE id = $4 AND college_id = $5", [status, reason, current_user["id"], appeal_id, appeal["college_id"]])
+    decided = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    query("UPDATE appeals SET status = $1, officer_reason = $2, reviewed_by = $3, decided_at = $4, updated_at = CURRENT_TIMESTAMP "
+          "WHERE id = $5 AND college_id = $6", [status, reason, current_user["id"], decided, appeal_id, appeal["college_id"]])
+    if status == "accepted" and appeal.get("evidence_id"):
+        # an upheld evidence appeal re-opens the evidence for a fresh review; it does not verify anything by itself
+        query("""UPDATE evidence_items SET status = 'Pending', ai_suggestion = $1, updated_at = $2
+                 WHERE id = $3 AND student_id = $4 AND status IN ('Rejected', 'Needs Info')""",
+              [f"Appeal accepted by {current_user['name']}: {reason[:300]}. Awaiting a fresh review.", decided, appeal["evidence_id"], appeal["student_id"]])
+    from ..services.student_portal import notify_student_id
+    notify_student_id(appeal.get("student_id"), f"Appeal {status}: {appeal.get('decision_ref') or 'your appeal'}", f"Decision: {reason}",
+                      "success" if status == "accepted" else "warning")
     _audit(f"APPEAL_{status.upper()}", current_user, appeal["college_id"], "appeal", appeal_id, {"officerReason": reason})
     return {"message": f"Appeal {status}."}
 
@@ -1138,6 +1149,9 @@ def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require
         target_id=str(ins["id"]),
         details={"title": title, "targetRole": target_role, "roundsCount": num_rounds, "roundsConfig": rounds_config},
     )
+    from ..services.student_portal import notify_college_students
+    notify_college_students(college_id, f"New mock drive: {title}",
+                            f"{target_role} mock drive on {ins.get('scheduled_date')}. Check your eligibility and register from Mock Drives.")
     return {"mockDrive": {**ins, "roundsCount": num_rounds, "roundsConfig": rounds_config, "registeredCount": 0}}
 
 
@@ -1905,6 +1919,8 @@ def record_interview_feedback(app_id: int, body: Dict[str, Any],
             raise HTTPException(status_code=400, detail="offerPackageLpa must be a number.")
         if not 0 <= pkg <= 500:
             raise HTTPException(status_code=400, detail="offerPackageLpa out of range.")
+    from ..services.student_portal import notify_application_change
+    notify_application_change(app, stage)
     query("""UPDATE drive_applications SET stage = COALESCE($1, stage), interview_feedback = COALESCE($2, interview_feedback),
              offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status)
              WHERE id = $5 AND college_id = $6""",

@@ -105,82 +105,140 @@ def compute_drive_status(drive: dict, today_str: Optional[str] = None) -> str:
     return "upcoming"
 
 
-def effective_github_status(student: dict, evidence: List[dict]) -> Dict[str, Any]:
-    """Ensure GitHub integration reflects verified/linked repos in My Projects as well as profile."""
+GITHUB_REPO_TYPES = ("github_repo", "GitHub Repo")
+
+
+def _is_github_repo(e: dict) -> bool:
+    return e.get("type") in GITHUB_REPO_TYPES or (e.get("type") != "github_profile" and "github.com" in str(e.get("source_url") or "").lower())
+
+
+def effective_github_status(student: dict, evidence: List[dict], checks: Optional[List[dict]] = None) -> Dict[str, Any]:
+    """GitHub status, with account connection, repository linking and authorised verification kept apart.
+
+    - accountConnected: the student linked a GitHub account (username, or an analysed github_profile record).
+    - repositories / repoLinked: repositories submitted as evidence (a link only; nothing is verified by linking).
+    - verifiedRepo: a mentor/officer verified a repository (evidence status Verified, or a github_verifications decision).
+    - connected: kept for existing callers and the readiness formula: any GitHub link (account or repository).
+    """
     gh_user = (student.get("github_username") or "").strip()
     gh_proj = (student.get("github_project_url") or "").strip()
-    repo_ev = next(
-        (
-            e for e in evidence
-            if (e.get("type") == "GitHub Repo" or "github.com" in str(e.get("source_url") or "").lower())
-        ),
-        None,
-    )
-    connected = bool(student.get("github_connected") or gh_user or gh_proj or repo_ev)
-    verified_repo = any(
-        (e.get("type") == "GitHub Repo" or "github.com" in str(e.get("source_url") or "").lower())
-        and e.get("status") == "Verified"
-        for e in evidence
-    )
+    profile_ev = next((e for e in evidence if e.get("type") == "github_profile"), None)
+    repos = [e for e in evidence if _is_github_repo(e)]
+    checks = checks or []
+    verified_urls = {str(c.get("repo_url") or "").rstrip("/").lower() for c in checks if c.get("decision") == "Verified"}
+    repo_out = []
+    for e in repos:
+        url = str(e.get("source_url") or "")
+        verified = e.get("status") == "Verified" or (url and url.rstrip("/").lower() in verified_urls)
+        repo_out.append({"evidenceId": e.get("id"), "title": e.get("title"), "url": url or None, "status": e.get("status") or "Pending",
+                         "verified": bool(verified), "verifiedBy": e.get("verified_by"), "verifierNote": e.get("verifier_note"),
+                         "submittedAt": str(e.get("created_at") or "") or None})
+    account_connected = bool(gh_user or profile_ev)
+    last_sync = None
+    if profile_ev:
+        analysis = safe_json_parse(profile_ev.get("github_analysis_json"), {}) or {}
+        last_sync = analysis.get("analyzedAt") or analysis.get("fetchedAt") or str(profile_ev.get("updated_at") or profile_ev.get("created_at") or "") or None
     return {
-        "connected": connected,
-        "verifiedRepo": verified_repo,
-        "projectUrl": gh_proj or (repo_ev.get("source_url") if repo_ev else None),
+        "connected": bool(student.get("github_connected") or gh_user or gh_proj or repos),
+        "accountConnected": account_connected,
         "username": gh_user or None,
+        "lastSyncAt": last_sync,
+        "repoLinked": bool(repos or gh_proj),
+        "repositories": repo_out,
+        "verifiedRepo": any(r["verified"] for r in repo_out) or bool(verified_urls),
+        "verifiedRepoCount": sum(1 for r in repo_out if r["verified"]),
+        "pendingRepoCount": sum(1 for r in repo_out if not r["verified"] and r["status"] in ("Pending", "Needs Info")),
+        "projectUrl": gh_proj or (repos[0].get("source_url") if repos else None),
     }
+
+
+GAP_DEFINITION = ("Open learning gaps = missing target-role skills + weak-evidence skills. A required skill is weak-evidence when "
+                  "it is only self-declared (Claimed), has expired, or its evidence confidence is below 75%. Skills awaiting "
+                  "verification with confidence of 75% or more, and verified skills, are not gaps.")
+GAP_CATEGORY_LABELS = {"verified": "Verified", "awaiting_verification": "Awaiting verification", "weak_evidence": "Weak evidence",
+                       "expired": "Expired (weak evidence)", "missing": "Missing"}
+
+
+def _gap_item(req: str, sk: Optional[dict], must: bool) -> Dict[str, Any]:
+    base = {"skill": req, "requirement": "Must-have" if must else "Preferred"}
+    if not sk:
+        return {**base, "category": "missing", "isGap": True, "skillId": None, "state": None, "confidence": None,
+                "reason": "No skill record or evidence for this target-role requirement yet."}
+    state, conf = sk.get("state"), int(sk.get("confidence") or 0)
+    out = {**base, "skillId": sk.get("id"), "state": state, "confidence": conf, "proficiency": sk.get("proficiency_level")}
+    if state == "Verified":
+        return {**out, "category": "verified", "isGap": False,
+                "reason": f"Verified by {sk.get('verified_by') or 'an authorised reviewer'}" + (f" on {sk['verified_at']}" if sk.get("verified_at") else "") + "."}
+    if state == "Expired":
+        return {**out, "category": "expired", "isGap": True,
+                "reason": f"Verification expired{(' on ' + str(sk['expires_at'])) if sk.get('expires_at') else ''}; submit fresh evidence and request re-verification."}
+    if state == "Claimed":
+        return {**out, "category": "weak_evidence", "isGap": True, "reason": "Self-declared only: no evidence has been linked to it yet."}
+    if conf < 75:
+        return {**out, "category": "weak_evidence", "isGap": True,
+                "reason": f"Evidence confidence is {conf}% (below the 75% threshold): add stronger evidence such as a project, test or attestation."}
+    return {**out, "category": "awaiting_verification", "isGap": False,
+            "reason": f"Evidence confidence {conf}%: waiting for a mentor or officer to verify it."}
 
 
 def compute_learning_gaps(
     student: dict,
     skills: List[dict],
     role_catalog: dict,
+    target_role: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Canonical gap definition:
-    Open Learning Gaps = Missing Target-Role Skills + Weak-Evidence Skills (confidence < 75 or Claimed/Expired).
+    """Canonical gap definition (every view uses this; see GAP_DEFINITION):
+    Open Learning Gaps = Missing Target-Role Skills + Weak-Evidence Skills (Claimed, Expired, or confidence < 75).
+    Each required skill is counted once (case-insensitive), so the counts are unique-skill counts.
     """
     target_roles = safe_json_parse(student.get("target_roles_json"), ["Backend Developer"]) or ["Backend Developer"]
-    primary_role = target_roles[0] if target_roles else "Backend Developer"
+    primary_role = target_role or (target_roles[0] if target_roles else "Backend Developer")
     reqs = role_catalog.get(primary_role) or {"mustHave": ["Python", "SQL", "REST APIs", "Git"], "preferred": ["Docker", "React"]}
-    required_all = []
+    must = {str(x).lower() for x in reqs.get("mustHave") or []}
+    required_all: List[str] = []
+    seen = set()
     for s in (reqs.get("mustHave") or []) + (reqs.get("preferred") or []):
-        if s not in required_all:
+        if s.lower() not in seen:
+            seen.add(s.lower())
             required_all.append(s)
 
     skill_by_name = {str(s.get("name") or "").strip().lower(): s for s in skills}
-    missing_skills: List[str] = []
-    weak_evidence_skills: List[str] = []
-
-    for req in required_all:
-        sk = skill_by_name.get(req.lower())
-        if not sk:
-            missing_skills.append(req)
-        elif sk.get("state") in ("Claimed", "Expired") or (sk.get("confidence") or 0) < 75:
-            weak_evidence_skills.append(req)
+    items = [_gap_item(req, skill_by_name.get(req.lower()), req.lower() in must) for req in required_all]
+    missing_skills = [i["skill"] for i in items if i["category"] == "missing"]
+    weak_evidence_skills = [i["skill"] for i in items if i["category"] in ("weak_evidence", "expired")]
 
     return {
         "targetRole": primary_role,
+        "requiredCount": len(required_all),
+        "items": items,
         "missingSkills": missing_skills,
         "weakEvidenceSkills": weak_evidence_skills,
+        "expiredSkills": [i["skill"] for i in items if i["category"] == "expired"],
+        "awaitingVerificationSkills": [i["skill"] for i in items if i["category"] == "awaiting_verification"],
+        "verifiedSkills": [i["skill"] for i in items if i["category"] == "verified"],
         "missingSkillsCount": len(missing_skills),
         "weakEvidenceSkillsCount": len(weak_evidence_skills),
         "openGapsCount": len(missing_skills) + len(weak_evidence_skills),
+        "categoryLabels": GAP_CATEGORY_LABELS,
         "definition": "Missing target-role skills + weak-evidence skills (Claimed, Expired, or confidence < 75%)",
+        "definitionLong": GAP_DEFINITION,
     }
 
 
-def compute_canonical_readiness(
-    student: dict,
-    skills: List[dict],
-    evidence: List[dict],
-    mock_attempts: List[dict],
-    persist: bool = False,
-) -> int:
-    """Single canonical readiness formula used across all dashboards and modals:
-      - 35% Officer-Verified & Evidence-Linked Skills (Verified=1.0, Evidence-linked=0.65; target 6 skills)
-      - 25% Academic Standing (CGPA / 10, penalized by 8 pts per active backlog)
-      - 25% Effective Mock Drive Performance (current month or previous month fallback)
-      - 15% Verified Evidence & GitHub Proof (verified evidence count + verified GitHub repo)
-    """
+READINESS_FORMULA = [
+    {"key": "skills", "label": "Verified & evidence-linked skills", "weight": 35,
+     "rule": "Verified skill = 1 unit, evidence-linked skill = 0.65 unit; 6 units earn the full 35 points."},
+    {"key": "academic", "label": "Academic standing", "weight": 25,
+     "rule": "CGPA / 10 x 25, minus 6 points per active backlog."},
+    {"key": "mock", "label": "Mock drive performance", "weight": 25,
+     "rule": "Best machine-scored mock result of the current month (previous month if none this month) x 25; 10 points when there is no recent result."},
+    {"key": "evidence", "label": "Verified evidence & GitHub", "weight": 15,
+     "rule": "Each verified evidence item = 1 unit, a linked GitHub account or repository = 1 unit; 3 units earn the full 15 points."},
+]
+
+
+def readiness_breakdown(student: dict, skills: List[dict], evidence: List[dict], mock_attempts: List[dict]) -> Dict[str, Any]:
+    """The canonical readiness score with each component, its inputs and the rule that produced it."""
     verified_skills = sum(1 for s in skills if s.get("state") == "Verified")
     linked_skills = sum(1 for s in skills if s.get("state") == "Evidence-linked")
     skill_units = min(6.0, verified_skills + 0.65 * linked_skills)
@@ -199,14 +257,42 @@ def compute_canonical_readiness(
     ev_score = (ev_units / 3.0) * 15.0
 
     total = max(0, min(100, round(skill_score + academic_score + mock_score + ev_score)))
+    inputs = {
+        "skills": f"{verified_skills} verified, {linked_skills} evidence-linked",
+        "academic": f"CGPA {cgpa:g}, {backlogs} active backlog(s)",
+        "mock": (f"{mock_eff['percentage']}% ({mock_eff['sourceMonth']} month)" if mock_eff["available"] else "No mock result this month or last month"),
+        "evidence": f"{verified_ev} verified evidence item(s); GitHub {'linked' if gh['connected'] else 'not linked'}",
+    }
+    scores = {"skills": skill_score, "academic": academic_score, "mock": mock_score, "evidence": ev_score}
+    return {
+        "score": total,
+        "components": [{**f, "points": round(scores[f["key"]], 1), "input": inputs[f["key"]]} for f in READINESS_FORMULA],
+        "mock": mock_eff,
+    }
+
+
+def compute_canonical_readiness(
+    student: dict,
+    skills: List[dict],
+    evidence: List[dict],
+    mock_attempts: List[dict],
+    persist: bool = False,
+) -> int:
+    """Single canonical readiness formula used across all dashboards and modals (READINESS_FORMULA):
+      - 35% Officer-Verified & Evidence-Linked Skills (Verified=1.0, Evidence-linked=0.65; target 6 skills)
+      - 25% Academic Standing (CGPA / 10, penalized by 6 pts per active backlog)
+      - 25% Effective Mock Drive Performance (current month or previous month fallback)
+      - 15% Verified Evidence & GitHub link (verified evidence count + a linked GitHub account or repository)
+    """
+    b = readiness_breakdown(student, skills, evidence, mock_attempts)
+    total = b["score"]
     if persist and student.get("id") and total != student.get("readiness_score"):
         previous = student.get("readiness_score")
         query("UPDATE student_profiles SET readiness_score = $1 WHERE id = $2", [total, student["id"]])
         student["readiness_score"] = total
         from .progress import record_readiness_change  # history for the mentor's progress comparisons
 
-        record_readiness_change(student["id"], previous, total, {
-            "skills": round(skill_score, 1), "academic": round(academic_score, 1), "mock": round(mock_score, 1), "evidence": round(ev_score, 1)})
+        record_readiness_change(student["id"], previous, total, {c["key"]: c["points"] for c in b["components"]})
     return total
 
 

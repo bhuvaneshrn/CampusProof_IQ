@@ -278,12 +278,13 @@ Return valid JSON with exact keys:
         "provider": "fallback-after-error" if api_key else "built-in-evidence-builder (set GROQ_RESUME_API_KEY for live LLM)",
         "model": "deterministic-evidence-v1",
         "resume": {
-            "headline": f"{role} | {student.get('branch')} ({student.get('batch_year')}) | {len(verified_skills)} Officer-Verified Skills",
+            "headline": " | ".join(x for x in (role, student.get("branch"), f"Class of {student['batch_year']}" if student.get("batch_year") else None,
+                                                f"{len(verified_skills)} verified skill(s)" if verified_skills else None) if x),
             "summary": (
-                f"{student.get('branch')} undergraduate (CGPA {student.get('cgpa')}) targeting {role} roles. "
-                f"Backed by {len(verified_skills)} officer-verified competencies"
-                + (f", {student.get('leetcode_solved')}+ DSA problems solved" if student.get("leetcode_solved") else "")
-                + (f", and linked GitHub (@{student.get('github_username')})" if student.get("github_username") else "")
+                f"{student.get('branch') or 'Engineering'} undergraduate" + (f" (CGPA {student.get('cgpa')})" if student.get("cgpa") else "")
+                + f" targeting {role} roles"
+                + (f", with {len(verified_skills)} skill(s) verified by mentors or officers" if verified_skills else "")
+                + (f" and {student.get('leetcode_solved')} DSA problems solved" if student.get("leetcode_solved") else "")
                 + "."
             ),
             "verifiedSkills": [f"{s['name']} (Verified)" for s in verified_skills],
@@ -291,7 +292,7 @@ Return valid JSON with exact keys:
             "projects": [
                 {
                     "title": p["title"],
-                    "techStack": safe_json_parse(p.get("linked_skills_json"), []) or ["Git"],
+                    "techStack": safe_json_parse(p.get("linked_skills_json"), []) or [],
                     "highlights": [
                         f"Status: {_project_badge(p)} ({p['type'].replace('_', ' ')})"
                         + (f" - Security scan: {p['security_scan_status']}" if p.get("security_scan_status") else ""),
@@ -306,15 +307,13 @@ Return valid JSON with exact keys:
                 for p in github_projects
             ],
             "education": {
-                "degree": f"B.E. / B.Tech in {student.get('branch')}",
-                "institution": student.get("collegeName") or "Affiliated Engineering College",
-                "cgpa": f"{student.get('cgpa')} / 10.0",
-                "batch": f"Class of {student.get('batch_year')}",
+                "degree": f"B.E. / B.Tech in {student['branch']}" if student.get("branch") else "B.E. / B.Tech",
+                "institution": student.get("collegeName") or "",
+                "cgpa": f"{student['cgpa']} / 10.0" if student.get("cgpa") else "",
+                "batch": f"Class of {student['batch_year']}" if student.get("batch_year") else "",
             },
             "achievements": [
                 *([f"Solved {student.get('leetcode_solved')} algorithmic problems on LeetCode"] if student.get("leetcode_solved") else []),
-                *(["Enhanced from student-submitted resume draft"] if draft_resume_text else []),
-                "CampusProof IQ Evidence-Backed Competency Transcript",
             ],
             "atsScore": min(96, 68 + len(verified_skills) * 4 + (8 if github_projects else 0)),
             "improvementTips": [

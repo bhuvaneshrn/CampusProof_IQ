@@ -37,7 +37,7 @@ def mods(auth):
     db.get_db_mode = lambda: "test"
     ai = types.ModuleType("app.services.ai"); sys.modules["app.services.ai"] = ai
     for f in ("evaluate_mock_interview_answers", "generate_mock_interview_from_resume", "generate_resume_with_groq",
-              "extract_text_from_resume_bytes", "score_resume_with_ats", "generate_mock_drive_questions_from_pdf"): setattr(ai, f, lambda *a, **k: None)
+              "extract_text_from_resume_bytes", "score_resume_with_ats", "generate_mock_drive_questions_from_pdf", "build_candidate_resume_pdf"): setattr(ai, f, lambda *a, **k: None)
     gh = types.ModuleType("app.services.github"); gh.analyze_github_repository = gh.analyze_github_profile = lambda *a, **k: None; sys.modules["app.services.github"] = gh
     audit = types.ModuleType("app.services.audit"); audit.log_audit = lambda a, **kw: AUDITS.append((a, kw)); sys.modules["app.services.audit"] = audit
     spec = importlib.util.spec_from_file_location("app.services.learning_tasks", ROOT / "app" / "services" / "learning_tasks.py")
@@ -57,6 +57,9 @@ def mods(auth):
     spec = importlib.util.spec_from_file_location("app.services.consistency", ROOT / "app" / "services" / "consistency.py")
     con = importlib.util.module_from_spec(spec); sys.modules["app.services.consistency"] = con; spec.loader.exec_module(con)  # real module, fake db
     svc.access = acc
+    spec = importlib.util.spec_from_file_location("app.services.student_portal", ROOT / "app" / "services" / "student_portal.py")
+    spm = importlib.util.module_from_spec(spec); sys.modules["app.services.student_portal"] = spm; spec.loader.exec_module(spm)  # real module, fake db
+    svc.student_portal = spm
     routes = types.ModuleType("app.routes"); routes.__path__ = [str(ROOT / "app" / "routes")]; sys.modules["app.routes"] = routes
     out = []
     for n in ("roles_routes", "student_routes"):
