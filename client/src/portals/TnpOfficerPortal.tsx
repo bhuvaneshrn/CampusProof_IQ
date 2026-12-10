@@ -25,6 +25,7 @@ import {
   Sparkles,
   Trash2,
   RefreshCw,
+  GitBranch,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, CartesianGrid } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
@@ -60,6 +61,7 @@ export const TNP_NAV = [
   { id: 'heatmap', label: 'Cohort Heatmap & Profiler', icon: Flame, group: 'INSIGHTS' },
   { id: 'fairness', label: 'Fairness Diagnostic', icon: BarChart2, group: 'INSIGHTS' },
   { id: 'reports', label: 'NAAC / NIRF Exports', icon: FileSpreadsheet, group: 'INSIGHTS' },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch, group: 'GOVERNANCE' },
   { id: 'audit', label: 'Audit / Flight Recorder', icon: History, group: 'GOVERNANCE' },
 ];
 
@@ -1836,6 +1838,11 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
             </div>
           </div>
         </div>
+      )}
+
+      {/* T15B. GIT VERIFICATION (REPO + PROFILE) */}
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="T&P Officer — Git Repository & Profile Verification" />
       )}
 
       {/* T16. AUDIT / FLIGHT RECORDER */}

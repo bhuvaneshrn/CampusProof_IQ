@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Edit3,
   RefreshCw,
+  GitBranch,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
@@ -46,6 +47,7 @@ export const COLLEGE_ADMIN_NAV = [
   { id: 'policies', label: 'Policies & Taxonomy', icon: BookMarked },
   { id: 'users', label: 'Users & Roles', icon: Users },
   { id: 'fairness', label: 'Fairness Overview', icon: Scale },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'audit', label: 'Audit Logs', icon: History },
   { id: 'settings', label: 'Settings & Integrations', icon: Settings },
 ];
@@ -1081,6 +1083,11 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             </div>
           ))}
         </div>
+      )}
+
+      {/* C6B. GIT VERIFICATION (REPO + PROFILE) */}
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="College Admin — Git Repository & Profile Verification" />
       )}
 
       {/* C7. AUDIT LOGS */}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Building2, CheckCircle2, Lock, MonitorSmartphone, Palette, Plug, Server, ShieldAlert, Ticket, Trash2, UserPlus } from 'lucide-react';
+import { Activity, Building2, CheckCircle2, GitBranch, Lock, MonitorSmartphone, Palette, Plug, Server, ShieldAlert, Ticket, Trash2, UserPlus } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { AuditPage } from '../components/admin/AuditPage';
 import { BrowserChecksPage } from '../components/admin/BrowserChecksPage';
@@ -8,6 +8,7 @@ import { HealthPage } from '../components/admin/HealthPage';
 import { SecurityPage } from '../components/admin/SecurityPage';
 import { Button, ErrorNote, Loading, Panel, formatTime, inputClass, LiveIndicator, useApi } from '../components/admin/ui';
 import { BrandingEditor } from '../components/BrandingEditor';
+import { GitHubInspector } from '../components/GitHubInspector';
 import { PortalPreview } from '../components/BrandScope';
 import { DEFAULT_ACCENT, DEFAULT_PRIMARY, brandReport, brandTokens } from '../lib/brand';
 import { TicketList } from '../components/support/TicketList';
@@ -21,6 +22,7 @@ export const MAIN_ADMIN_NAV = [
   { id: 'browsers', label: 'Browser Compatibility', icon: MonitorSmartphone },
   { id: 'tickets', label: 'Support Tickets', icon: Ticket },
   { id: 'security', label: 'Security & Tenancy', icon: ShieldAlert },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'audit', label: 'Audit & Config History', icon: Lock },
 ];
 
@@ -33,6 +35,8 @@ export const MainAdminPortal: React.FC<{ activePage: string; onNavigate?: (page:
       return <HealthPage onOpenConnectors={() => onNavigate?.('connectors')} />;
     case 'connectors':
       return <ConnectorsPage />;
+    case 'git_verify':
+      return <GitHubInspector title="Main Admin — Git Repository & Profile Verification" />;
     case 'tickets':
       return <TicketList admin />;
     case 'security':

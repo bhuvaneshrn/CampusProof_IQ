@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Loader2,
   MousePointerClick,
+  GitBranch,
 } from 'lucide-react';
 import {
   BarChart,
@@ -28,6 +29,7 @@ import {
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
 import { BrandScope } from '../components/BrandScope';
+import { GitHubInspector } from '../components/GitHubInspector';
 
 /** KPIs the backend cannot measure yet come back as null: show a dash, never a made-up number. */
 const fmtKpi = (value: number | null | undefined, unit: string) => (value == null ? '—' : `${value}${unit}`);
@@ -39,6 +41,7 @@ export const UNIV_ADMIN_NAV = [
   { id: 'users', label: 'Manage Role Accounts', icon: Users },
   { id: 'reports', label: 'Accreditation Reports', icon: FileSpreadsheet },
   { id: 'policies', label: 'University Policies', icon: BookMarked },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'audit', label: 'Audit Summary', icon: History },
 ];
 
@@ -471,6 +474,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
             Publish Standards to All Colleges
           </button>
         </div>
+      )}
+
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="University Admin — Git Repository & Profile Verification" />
       )}
 
       {/* U6. AUDIT SUMMARY */}

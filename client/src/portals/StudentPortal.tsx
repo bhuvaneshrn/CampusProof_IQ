@@ -2531,6 +2531,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             initialUrl={profile.github_project_url || 'https://github.com/expressjs/express'}
             studentUsername={profile.github_username || ''}
             title="My Projects — Live GitHub Verification, Contributors & Main Branch Commit Analysis"
+            showProfileVerifier={false}
           />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {evidence

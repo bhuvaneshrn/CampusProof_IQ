@@ -18,6 +18,7 @@ import {
   Eye,
   Loader2,
   Mail,
+  GitBranch,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { GitHubInspector } from '../components/GitHubInspector';
@@ -30,6 +31,7 @@ export const DEPT_NAV = [
   { id: 'heatmap', label: 'Skill Heatmap', icon: Flame },
   { id: 'drives', label: 'Drive Participation', icon: CalendarCheck },
   { id: 'support', label: 'Support List', icon: HeartHandshake },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'reports', label: 'Department Reports', icon: FileSpreadsheet },
 ];
 
@@ -39,6 +41,7 @@ export const MENTOR_NAV = [
   { id: 'walkthrough', label: 'Walkthrough / Viva', icon: Video },
   { id: 'assessment', label: 'Assessment Evaluation', icon: Award },
   { id: 'rubric', label: 'Interview Rubric Review', icon: CheckCircle },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'history', label: 'My History', icon: History },
 ];
 
@@ -49,6 +52,7 @@ export const RECRUITER_NAV = [
   { id: 'shortlist', label: 'Shortlist', icon: Star },
   { id: 'interviews', label: 'Interviews & Schedule', icon: Calendar },
   { id: 'offers', label: 'Offers & Outcomes', icon: CheckCircle },
+  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
 ];
 
 // =====================================================================
@@ -151,6 +155,10 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
         </div>
       )}
 
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="Department Coordinator — Git Repository & Profile Verification" />
+      )}
+
       {activePage === 'reports' && (
         <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#4A433C]">
           Department {data.department}: {data.kpis.totalStudents} students, {data.kpis.placedCount} placed, Average Readiness {data.kpis.avgReadiness}%.
@@ -243,6 +251,9 @@ export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) =
             </div>
           ))}
         </div>
+      )}
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="Mentor — Git Repository & Profile Verification" />
       )}
     </div>
   );
@@ -465,6 +476,10 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
             </div>
           ))}
         </div>
+      )}
+
+      {activePage === 'git_verify' && (
+        <GitHubInspector title="Recruiter — Git Repository & Profile Verification" />
       )}
     </div>
   );
