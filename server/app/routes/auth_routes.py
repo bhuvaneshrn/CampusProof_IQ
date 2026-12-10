@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from pypdf import PdfReader
 
 from ..auth import APP_ENV, decode_token, get_current_user, invalidate_user, sign_token
-from ..db import query, query_all, query_one
+from ..db import get_db_mode, query, query_all, query_one
 from ..redis_store import cache_get, cache_set
 from ..security import RESUME_TYPES, demo_mode, login_throttle, read_validated_upload, store_upload
 from ..services.audit import log_audit
@@ -108,6 +108,9 @@ def get_colleges():
 def login(body: LoginBody, request: Request):
     if not body.email or not body.password:
         raise HTTPException(status_code=400, detail="Email and password are required.")
+
+    if get_db_mode() == "sqlite-fallback":
+        raise HTTPException(status_code=503, detail="Sign-in is temporarily unavailable because the account database could not be reached.")
 
     key = "account:" + body.email.strip().lower()
     login_throttle.check(key)
