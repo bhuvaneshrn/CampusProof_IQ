@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bell,
   LogOut,
@@ -22,7 +22,8 @@ import { STUDENT_NAV, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
 import { COLLEGE_ADMIN_NAV, CollegeAdminPortal } from './portals/CollegeAdminPortal';
 import { UNIV_ADMIN_NAV, UniversityAdminPortal } from './portals/UniversityAdminPortal';
-import { DEPT_NAV, DeptCoordinatorPortal, MENTOR_NAV, MentorPortal, RECRUITER_NAV, RecruiterPortal } from './portals/OtherPortals';
+import { DEPT_NAV, DeptCoordinatorPortal, RECRUITER_NAV, RecruiterPortal } from './portals/OtherPortals';
+import { MENTOR_NAV, MentorPortal, mentorNavFor } from './portals/mentor/MentorPortal';
 import { MAIN_ADMIN_NAV, MainAdminPortal } from './portals/MainAdminPortal';
 import { SupportCenter } from './components/support/SupportCenter';
 import { VoiceCommandWidget } from './components/VoiceCommandWidget';
@@ -77,6 +78,9 @@ export function App() {
   const [booting, setBooting] = useState(true);
   const [activePage, setActivePage] = useState('dashboard');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mentorCaps, setMentorCaps] = useState<string[] | null>(null);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  useEffect(() => setMentorCaps(null), [user?.id]); // a different sign-in starts from that mentor's own capabilities
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [loginGhAnalysis, setLoginGhAnalysis] = useState<GitHubAnalysis | null>(null);
@@ -197,7 +201,7 @@ export function App() {
     );
   }
 
-  const navItems = getNavForRole(user.role);
+  const navItems = user.role === 'mentor' ? mentorNavFor(mentorCaps) : getNavForRole(user.role);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   return (
@@ -426,7 +430,9 @@ export function App() {
           {user.role === 'college_admin' && <CollegeAdminPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'university_admin' && <UniversityAdminPortal activePage={activePage} />}
           {user.role === 'dept_coordinator' && <DeptCoordinatorPortal activePage={activePage} />}
-          {user.role === 'mentor' && <MentorPortal activePage={activePage} />}
+          {user.role === 'mentor' && (
+            <MentorPortal activePage={activePage} onNavigate={setActivePage} onOpenSettings={openSettings} onCapabilities={setMentorCaps} />
+          )}
           {user.role === 'recruiter' && <RecruiterPortal activePage={activePage} />}
           {user.role === 'main_admin' && <MainAdminPortal activePage={activePage} onNavigate={setActivePage} />}
         </main>

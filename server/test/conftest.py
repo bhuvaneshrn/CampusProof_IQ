@@ -1,5 +1,5 @@
 """Loads the patched auth.py against a stub `app.db` so it can be tested without Postgres/psycopg2."""
-import importlib.util, sys, types, pathlib, pytest
+import contextlib, importlib.util, sys, types, pathlib, pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAKE = {"users": {}, "colleges": {}, "tables": {}}
@@ -24,6 +24,7 @@ def load_auth(env=None):
     pkg = types.ModuleType("app"); pkg.__path__ = [str(ROOT / "app")]
     sys.modules["app"] = pkg
     db = types.ModuleType("app.db"); db.query_one = fake_query_one
+    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn
     sys.modules["app.db"] = db
     spec = importlib.util.spec_from_file_location("app.auth", ROOT / "app" / "auth.py")
     mod = importlib.util.module_from_spec(spec); sys.modules["app.auth"] = mod

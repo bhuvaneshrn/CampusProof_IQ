@@ -41,6 +41,8 @@ TENANT_TABLES = frozenset(
         "learning_tasks", "student_profiles", "recruiter_shortlists", "skills",
         "mentors", "mentor_allocations", "mentor_training_programmes", "student_interventions",
         "departments", "academic_years", "academic_batches", "eligibility_policies",
+        "mentor_meetings", "mentor_feedback", "mentor_evaluations", "mentor_programme_enrollments", "mock_attempts", "interview_reviews",
+        "learning_task_submissions",
     }
 )
 

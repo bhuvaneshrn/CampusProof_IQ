@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import COLLEGE_SCOPED_ROLES, get_tenant_row, invalidate_user, require_roles, resolve_college_id
-from ..db import get_db_mode, query, query_all, query_one, safe_json_parse
+from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transactional
 from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
 from ..services.audit import log_audit
 from .files_routes import UPLOAD_DIR, file_available, stored_name
@@ -406,6 +406,7 @@ ALL_ROLES = ("main_admin", "university_admin", "college_admin", "tnp_officer", "
 
 
 @router.post("/tnp/evidence/{ev_id}/decide")
+@transactional
 def decide_evidence(
     ev_id: int,
     body: Dict[str, Any],
@@ -416,6 +417,9 @@ def decide_evidence(
     if decision not in EVIDENCE_DECISIONS:
         raise HTTPException(status_code=400, detail=f"decision must be one of: {', '.join(EVIDENCE_DECISIONS)}.")
     ev = get_tenant_row(current_user, "evidence_items", ev_id)            # other colleges' evidence -> 404
+    if current_user["role"] == "mentor":                                  # mentors decide only for students actively allocated to them
+        from ..services.access import require_student_access
+        require_student_access(current_user, query_one("SELECT * FROM student_profiles WHERE id = $1", [ev["student_id"]]), act=True)
     if decision == "Verified" and ev.get("file_url") and not file_available(ev["file_url"]) and not ev.get("source_url"):
         raise HTTPException(status_code=409, detail="The uploaded file for this evidence is missing on the server and no Google Drive/external link is attached. Mark it 'Needs Info' and ask the student to re-upload or attach a Google Drive link.")
 
@@ -429,9 +433,13 @@ def decide_evidence(
             [st["user_id"], ev["college_id"], f"Document {decision}: {ev['title']}", f"{current_user['name']} marked \"{ev['title']}\" as {decision}.{note_suffix}", "success" if decision == "Verified" else "warning"],
         )
 
+    skill_changes = []
     if decision == "Verified":
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         for sk in safe_json_parse(ev.get("linked_skills_json"), []) or []:
+            prior = query_one("SELECT state FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
+            if (prior or {}).get("state") != "Verified":
+                skill_changes.append({"skill": sk, "from": (prior or {}).get("state"), "to": "Verified"})
             existing = query_one("SELECT id FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
             if existing:
                 query("UPDATE skills SET state = 'Verified', confidence = 90, verified_by = $1, verified_at = $2, expires_at = '2027-12-01' WHERE id = $3", [current_user["name"], today_str, existing["id"]])
@@ -449,7 +457,10 @@ def decide_evidence(
         actor_role=current_user["role"],
         target_type="evidence",
         target_id=str(ev["id"]),
-        details={"title": ev["title"], "note": note},
+        details={"title": ev["title"], "note": note, "studentId": ev["student_id"],
+                 "status": {"from": ev.get("status"), "to": decision}, "previousVerifier": ev.get("verified_by"),
+                 "previousNote": ev.get("verifier_note"), "skills": skill_changes},
+        student_id=ev["student_id"],
     )
     return {"message": f"Evidence marked as {decision}."}
 
@@ -856,7 +867,11 @@ def naac_pdf(
 @router.get("/dept/workspace")
 def dept_workspace(current_user: dict = Depends(require_roles("dept_coordinator", "tnp_officer", "college_admin"))):
     college_id = resolve_college_id(current_user)
-    dept = current_user.get("department") or "CSE"
+    if current_user["role"] == "dept_coordinator":
+        from ..services.access import coordinator_department
+        dept = coordinator_department(current_user)       # no silent fallback to another department
+    else:
+        dept = current_user.get("department") or "T&P Cell"
     students = query_all(
         "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND ($2 = 'T&P Cell' OR sp.branch = $2) ORDER BY sp.id ASC",
         [college_id, dept],
@@ -1541,6 +1556,17 @@ def update_university_policies(body: Dict[str, Any], universityId: Optional[int]
 @router.get("/mentor/workspace")
 def mentor_workspace(current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
     college_id = resolve_college_id(current_user)
+    if current_user["role"] == "mentor":   # a mentor sees only the students allocated to them
+        from ..services.access import mentor_student_ids
+        allowed = mentor_student_ids(current_user)
+        out = _mentor_workspace_rows(college_id)
+        return {"requests": [r for r in out["requests"] if r["student_id"] in allowed or r.get("mentor_id") == current_user["id"]],
+                "students": [x for x in out["students"] if x["id"] in allowed],
+                "mockAttempts": [a for a in out["mockAttempts"] if a["student_id"] in allowed]}
+    return _mentor_workspace_rows(college_id)
+
+
+def _mentor_workspace_rows(college_id: int) -> dict:
     requests = query_all(
         "SELECT mr.*, u.name AS student_name, sp.branch, sp.cgpa, sp.github_project_url FROM mentor_requests mr JOIN student_profiles sp ON sp.id = mr.student_id JOIN users u ON u.id = sp.user_id WHERE mr.college_id = $1 ORDER BY mr.id DESC",
         [college_id],
@@ -1554,10 +1580,17 @@ def mentor_workspace(current_user: dict = Depends(require_roles("mentor", "tnp_o
 
 
 @router.post("/mentor/requests/{req_id}/evaluate")
+@transactional
 def evaluate_mentor_request(req_id: int, body: Dict[str, Any],
                                   current_user: dict = Depends(require_roles("mentor", "tnp_officer", "college_admin"))):
     req = get_tenant_row(current_user, "mentor_requests", req_id)
+    if current_user["role"] == "mentor":
+        # the request must be addressed to this mentor, or be an unaddressed request from a student actively allocated to them
+        from ..services.access import mentor_student_ids
+        if not (req.get("mentor_id") == current_user["id"] or (req.get("mentor_id") is None and req["student_id"] in mentor_student_ids(current_user, active_only=True))):
+            raise HTTPException(status_code=404, detail="Not found.")
     status = body.get("status")            # NOT defaulted: scheduling a viva must not mark the request completed
+    status = {"confirmed": "completed", "approved": "completed", "declined": "rejected"}.get(status, status)  # older clients
     if status is not None and status not in ("pending", "scheduled", "completed", "rejected"):
         raise HTTPException(status_code=400, detail="Invalid status.")
     score = None
@@ -1570,11 +1603,34 @@ def evaluate_mentor_request(req_id: int, body: Dict[str, Any],
             raise HTTPException(status_code=400, detail="score must be between 0 and 100.")
     notes = body.get("rubricNotes") if body.get("rubricNotes") else None     # blank must not wipe existing notes
     sched = body.get("scheduledAt") or None
+    is_decision = req.get("request_type") == "attestation" and status in ("completed", "rejected") and req.get("status") != status
+    if is_decision and req.get("status") in ("completed", "rejected"):
+        raise HTTPException(status_code=409, detail=f"This attestation is already {req['status']}.")
+    if is_decision and status == "rejected" and not notes:
+        raise HTTPException(status_code=400, detail="A reason is required to reject an attestation.")
     query("UPDATE mentor_requests SET status = COALESCE($1, status), score = COALESCE($2, score), "
           "rubric_notes = COALESCE($3, rubric_notes), scheduled_at = COALESCE($4, scheduled_at) WHERE id = $5 AND college_id = $6",
           [status, score, notes, sched, req_id, req["college_id"]])
+    if is_decision:
+        # The same record-keeping as the mentor attestation workflow: decision owner/time, history, skill record, student notice.
+        from ..services import attestations as att
+        now = att.now_iso()
+        query("UPDATE mentor_requests SET decided_by = $1, decided_at = $2, outcome_notes = COALESCE($3, outcome_notes), updated_at = $2 WHERE id = $4",
+              [current_user["id"], now, notes, req_id])
+        skill = att.claimed_skill(req)
+        if skill and status == "completed":
+            att.verify_skill(skill, current_user["name"], max(70, score or 80), notes, "Mentor Attestation", 12, None, req_id)
+        elif skill and skill.get("state") != "Verified":
+            query("UPDATE skills SET state = 'Claimed', explanation = $1 WHERE id = $2", [f"Attestation declined: {notes}"[:1000], skill["id"]])
+        att.record_event(req, current_user, "approved" if status == "completed" else "rejected", req.get("status"), status, notes,
+                         None, None, None, score, None, att.snapshot(req))
+        st = query_one("SELECT user_id FROM student_profiles WHERE id = $1", [req["student_id"]])
+        att.notify_user((st or {}).get("user_id"), req["college_id"],
+                        f"Attestation {'approved' if status == 'completed' else 'declined'}: {req['title']}",
+                        notes or f"{current_user['name']} approved your attestation.", "success" if status == "completed" else "warning")
     _audit("MENTOR_EVALUATION_SUBMITTED", current_user, req["college_id"], "mentor_request", req_id,
-           {"status": status, "score": score, "rubricNotes": notes})
+           {"studentId": req["student_id"], "status": {"from": req.get("status"), "to": status or req.get("status")},
+            "score": {"from": req.get("score"), "to": score} if score is not None else None, "rubricNotes": notes})
     return {"message": "Evaluation saved."}
 
 
@@ -1753,8 +1809,10 @@ def _pct(value):
 
 
 def _audit(action, user, college_id, target_type, target_id, details=None):
+    sid = (details or {}).get("studentId")
     log_audit(action, college_id=college_id, actor_id=user["id"], actor_name=user["name"], actor_role=user["role"],
-              target_type=target_type, target_id=str(target_id), details=details or {})
+              target_type=target_type, target_id=str(target_id), details=details or {},
+              student_id=sid if isinstance(sid, int) else None)
 
 
 STAGES = ("Registered", "Shortlisted", "Interviewing", "Offered", "Joined", "Rejected", "Withdrawn")

@@ -16,13 +16,15 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import require_roles
-from ..db import query, query_all, query_one, safe_json_parse
+from ..db import query, query_all, query_one, safe_json_parse, transaction, transactional
 from ..services.ai import (
     evaluate_mock_interview_answers,
     generate_mock_interview_from_resume,
     generate_resume_with_groq,
 )
 from ..security import EVIDENCE_TYPES, RESUME_TYPES, read_validated_upload, store_upload
+from ..services import attestations as att
+from ..services import learning_tasks as lt
 from ..services.audit import log_audit
 from ..services.github import analyze_github_profile, analyze_github_repository
 from functools import partial
@@ -409,6 +411,7 @@ def add_skill(body: Dict[str, Any], current_user: dict = Depends(require_roles("
 
 
 @router.post("/skills/{skill_id}/reverify")
+@transactional
 def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("student"))):
     student = query_one("SELECT id, college_id FROM student_profiles WHERE user_id = $1", [current_user["id"]])
     skill = query_one("SELECT * FROM skills WHERE id = $1 AND student_id = $2", [skill_id, student["id"]])
@@ -423,8 +426,21 @@ def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("st
         raise HTTPException(status_code=400, detail="Attach evidence linked to this skill before requesting re-verification.")
     query("UPDATE skills SET state = 'Evidence-linked', explanation = 'Re-verification requested by student.' WHERE id = $1 AND student_id = $2",
           [skill_id, student["id"]])
-    query("INSERT INTO mentor_requests (student_id, college_id, request_type, title, status) VALUES ($1,$2,'attestation',$3,'pending')",
-          [student["id"], student["college_id"], f"Skill Re-Verification Request #{skill_id}"])
+    open_req = query_one("""SELECT id FROM mentor_requests WHERE student_id = $1 AND request_type = 'attestation' AND skill_id = $2
+                            AND status IN ('pending', 'scheduled', 'resubmission_requested')""", [student["id"], skill_id])
+    if open_req:
+        raise HTTPException(status_code=409, detail="A verification request for this skill is already open.")
+    linked = [e.get("id") for e in query_all("SELECT id, linked_skills_json FROM evidence_items WHERE student_id = $1", [student["id"]])
+              if att.linked_to(e, skill["name"]) and e.get("id")]
+    req = query_one(
+        """INSERT INTO mentor_requests (student_id, college_id, request_type, title, status, skill_id, skill_name, description,
+               evidence_ids_json, attempt_count, practical_status, updated_at)
+           VALUES ($1,$2,'attestation',$3,'pending',$4,$5,$6,$7,1,'none',$8) RETURNING *""",
+        [student["id"], student["college_id"], f"Skill Re-Verification Request #{skill_id} ({skill['name']})", skill_id, skill["name"],
+         f"Re-verification of {skill['name']} ({skill.get('state')}) using the linked evidence.", json.dumps(linked), att.now_iso()])
+    if req:
+        att.record_event(req, {"id": current_user["id"], "name": current_user["name"], "role": "student"}, "requested", None, "pending",
+                         "Re-verification requested.", snapshot=att.snapshot(req))
     log_audit("SKILL_REVERIFICATION_REQUESTED", college_id=student["college_id"], actor_id=current_user["id"],
               actor_name=current_user["name"], actor_role="student", target_type="skill", target_id=str(skill_id))
     return {"message": "Re-verification request queued for Mentor/T&P review."}
@@ -461,14 +477,257 @@ def generate_learning_path(body: Dict[str, Any], current_user: dict = Depends(re
     return {"message": f"Generated {len(created)} evidence-producing task(s) for {target_role}.", "created": created}
 
 
-@router.post("/learning-path/{task_id}/submit")
-def submit_learning_task(task_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+# ---------------------------------------------------------------------------------------------------------------
+# competency attestation requests (reviewed by the student's allocated mentors)
+# ---------------------------------------------------------------------------------------------------------------
+def _attestation_evidence_ids(student: dict, value: Any) -> List[int]:
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list):
+        raise HTTPException(status_code=400, detail="evidenceIds must be a list.")
+    ids = sorted({att.to_int(v) for v in value if att.to_int(v) is not None})
+    if ids:
+        ph = ",".join(f"${i}" for i in range(2, len(ids) + 2))
+        owned = {r["id"] for r in query_all(f"SELECT id FROM evidence_items WHERE student_id = $1 AND id IN ({ph})", [student["id"]] + ids)}
+        if owned != set(ids):
+            raise HTTPException(status_code=400, detail="Attach only your own evidence items.")
+    return ids
+
+
+def _clean_project_url(value: Any) -> Optional[str]:
+    from urllib.parse import urlparse
+    text = str(value or "").strip()[:500]
+    if not text:
+        return None
+    if urlparse(text).scheme not in ("http", "https") or not urlparse(text).netloc:
+        raise HTTPException(status_code=400, detail="Project link must be a full http:// or https:// address.")
+    return text
+
+
+@router.get("/attestations")
+def my_attestations(current_user: dict = Depends(require_roles("student"))):
     _, student, _ = _get_student_context(current_user["id"])
-    query(
-        "UPDATE learning_tasks SET status = 'submitted', submission_url = $1, submission_note = $2 WHERE id = $3 AND student_id = $4",
-        [body.get("submissionUrl") or "", body.get("submissionNote") or "", task_id, student["id"]],
-    )
-    return {"message": "Task submitted for mentor/T&P review."}
+    reqs = query_all("SELECT * FROM mentor_requests WHERE student_id = $1 AND request_type = 'attestation' ORDER BY id DESC", [student["id"]])
+    evidence = query_all("SELECT id, student_id, title, type, status, source_url, file_url, linked_skills_json FROM evidence_items WHERE student_id = $1 ORDER BY id DESC",
+                         [student["id"]])
+    skills = query_all("SELECT id, name, state, proficiency_level, verified_by, verified_at FROM skills WHERE student_id = $1 ORDER BY name", [student["id"]])
+    events = att.events_by_request([r["id"] for r in reqs])
+    out = []
+    for r in reqs:
+        skill = att.claimed_skill(r)
+        name = (skill or {}).get("name") or r.get("skill_name")
+        history = []
+        for e in reversed(events.get(r["id"], [])):
+            # mentor observations are internal assessment notes; the student sees comments, corrections and the outcome
+            history.append({k: e.get(k) for k in ("id", "event", "label", "actor_name", "actor_role", "from_status", "to_status",
+                                                     "proficiency_level", "comments", "corrections", "score", "created_at")})
+        out.append({"id": r["id"], "title": r["title"], "status": r.get("status"), "statusLabel": att.label(r.get("status")),
+                    "skillName": name, "skill": skill and {k: skill.get(k) for k in ("id", "name", "state", "proficiency_level", "verified_by", "verified_at", "expires_at")},
+                    "description": r.get("description"), "projectUrl": r.get("artifact_url"), "evidenceIds": att.evidence_ids(r),
+                    "evidence": [{k: e.get(k) for k in ("id", "title", "type", "status", "source_url", "file_url")}
+                                 for e in att.evidence_for(r, name, evidence)],
+                    "attempt": int(r.get("attempt_count") or 1), "proficiencyLevel": r.get("proficiency_level"),
+                    "comments": r.get("outcome_notes"), "corrections": r.get("corrections"), "resubmissionDue": r.get("resubmission_due"),
+                    "scheduledAt": r.get("scheduled_at") if r.get("status") == "scheduled" else None, "mode": r.get("mode"),
+                    "location": r.get("location"), "practicalInstructions": r.get("practical_notes"),
+                    "createdAt": r.get("created_at"), "decidedAt": r.get("decided_at"),
+                    "canResubmit": r.get("status") == "resubmission_requested", "history": history})
+    return {"requests": out, "evidenceOptions": [{**e, "linkedSkills": safe_json_parse(e.get("linked_skills_json"), []) or []} for e in evidence],
+            "skills": skills, "statusLabels": att.STATUS_LABELS}
+
+
+@router.post("/attestations", status_code=201)
+@transactional
+def request_attestation(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    skill = None
+    if body.get("skillId"):
+        skill = query_one("SELECT * FROM skills WHERE id = $1 AND student_id = $2", [att.to_int(body["skillId"]), student["id"]])
+        if not skill:
+            raise HTTPException(status_code=404, detail="Skill not found.")
+    else:
+        name = str(body.get("skillName") or "").strip()[:120]
+        if not name:
+            raise HTTPException(status_code=400, detail="Choose the skill or competency you want confirmed.")
+        skill = att.find_or_create_skill(student["id"], student["college_id"], name)
+    if skill.get("state") == "Verified" and not body.get("reattest"):
+        raise HTTPException(status_code=409, detail=f"{skill['name']} is already verified.")
+    open_req = query_one("""SELECT id FROM mentor_requests WHERE student_id = $1 AND request_type = 'attestation' AND skill_id = $2
+                            AND status IN ('pending', 'scheduled', 'resubmission_requested')""", [student["id"], skill["id"]])
+    if open_req:
+        raise HTTPException(status_code=409, detail=f"You already have an open attestation request for {skill['name']}.")
+    description = str(body.get("description") or "").strip()[:4000]
+    if len(description) < 20:
+        raise HTTPException(status_code=400, detail="Describe what you can do with this skill and how your evidence shows it (at least 20 characters).")
+    ev_ids = _attestation_evidence_ids(student, body.get("evidenceIds"))
+    project = _clean_project_url(body.get("projectUrl"))
+    if not ev_ids and not project:
+        raise HTTPException(status_code=400, detail="Attach at least one evidence item or a project link for the mentor to review.")
+    now = att.now_iso()
+    req = query_one(
+        """INSERT INTO mentor_requests (student_id, college_id, request_type, title, artifact_url, status, skill_id, skill_name, description,
+               evidence_ids_json, attempt_count, practical_status, updated_at)
+           VALUES ($1,$2,'attestation',$3,$4,'pending',$5,$6,$7,$8,1,'none',$9) RETURNING *""",
+        [student["id"], student["college_id"], f"Attestation: {skill['name']}", project, skill["id"], skill["name"], description,
+         json.dumps(ev_ids), now])
+    if skill.get("state") == "Claimed":
+        query("UPDATE skills SET state = 'Evidence-linked', explanation = 'Mentor attestation requested.' WHERE id = $1", [skill["id"]])
+    actor = {"id": current_user["id"], "name": current_user.get("name"), "role": "student"}
+    att.record_event(req, actor, "requested", None, "pending", description, snapshot=att.snapshot(req))
+    for uid in att.mentor_user_ids_for(student["id"]):
+        att.notify_user(uid, student["college_id"], f"Attestation request: {skill['name']}", f"{current_user.get('name')} asked you to confirm {skill['name']}.")
+    log_audit("ATTESTATION_REQUESTED", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user.get("name"),
+              actor_role="student", target_type="mentor_request", target_id=str(req["id"]), details={"skill": skill["name"]})
+    return {"message": "Attestation request sent to your mentor.", "request": req}
+
+
+@router.post("/attestations/{req_id}/resubmit")
+def resubmit_attestation(req_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    req = query_one("SELECT * FROM mentor_requests WHERE id = $1 AND student_id = $2 AND request_type = 'attestation'", [req_id, student["id"]])
+    if not req:
+        raise HTTPException(status_code=404, detail="Request not found.")
+    if req.get("status") != "resubmission_requested":
+        raise HTTPException(status_code=409, detail="You can resubmit only when your mentor has asked for more evidence.")
+    response = str(body.get("response") or "").strip()[:4000]
+    if not response:
+        raise HTTPException(status_code=400, detail="Explain what you changed or added in response to the mentor's corrections.")
+    ev_ids = _attestation_evidence_ids(student, body.get("evidenceIds")) if "evidenceIds" in body else att.evidence_ids(req)
+    project = _clean_project_url(body.get("projectUrl")) if "projectUrl" in body else req.get("artifact_url")
+    description = str(body.get("description") or "").strip()[:4000] or req.get("description")
+    if not ev_ids and not project:
+        raise HTTPException(status_code=400, detail="Attach at least one evidence item or a project link.")
+    attempt = int(req.get("attempt_count") or 1) + 1
+    now = att.now_iso()
+    query("""UPDATE mentor_requests SET status = 'pending', evidence_ids_json = $1, artifact_url = $2, description = $3, attempt_count = $4,
+             updated_at = $5 WHERE id = $6""", [json.dumps(ev_ids), project, description, attempt, now, req_id])
+    updated = {**req, "evidence_ids_json": json.dumps(ev_ids), "artifact_url": project, "description": description, "attempt_count": attempt}
+    att.record_event(updated, {"id": current_user["id"], "name": current_user.get("name"), "role": "student"}, "resubmitted",
+                     "resubmission_requested", "pending", response, snapshot=att.snapshot(updated))
+    targets = {req.get("decided_by")} if req.get("decided_by") else set(att.mentor_user_ids_for(student["id"]))
+    for uid in targets:
+        att.notify_user(uid, student["college_id"], f"Attestation resubmitted: {req.get('skill_name') or req['title']}",
+                        f"{current_user.get('name')} responded to your corrections (attempt {attempt}).")
+    log_audit("ATTESTATION_RESUBMITTED", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user.get("name"),
+              actor_role="student", target_type="mentor_request", target_id=str(req_id), details={"attempt": attempt})
+    return {"message": "Resubmitted for mentor review.", "attempt": attempt}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# learning tasks (mentor-assigned and learning-path tasks): view, start, submit / resubmit with evidence
+# ---------------------------------------------------------------------------------------------------------------
+def _own_task(student: dict, task_id: int) -> dict:
+    task = query_one("SELECT * FROM learning_tasks WHERE id = $1 AND student_id = $2", [task_id, student["id"]])
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return task
+
+
+def _student_actor(current_user: dict) -> dict:
+    return {"id": current_user["id"], "name": current_user.get("name"), "role": "student"}
+
+
+@router.get("/tasks")
+def list_my_tasks(current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    rows = query_all("SELECT * FROM learning_tasks WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
+    today = datetime.now().date().isoformat()
+    tasks = lt.serialize_many(rows, today, lt.mentor_names_for(rows))
+    for t in tasks:   # the student sees the review, not the mentor's internal reviewer bookkeeping
+        for sub in t.get("submissions", []):
+            sub.pop("reviewer_id", None)
+    return {"tasks": tasks, "summary": lt.progress_summary(rows, today), "statusLabels": lt.STATUS_LABELS}
+
+
+@router.post("/tasks/{task_id}/start")
+@transactional
+def start_my_task(task_id: int, current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    task = _own_task(student, task_id)
+    if task.get("status") != "pending":
+        raise HTTPException(status_code=409, detail=f"This task is already {lt.STATUS_LABELS.get(task.get('status'), task.get('status')).lower()}.")
+    now = lt.now_iso()
+    query("UPDATE learning_tasks SET status = 'in_progress', started_at = $1, updated_at = $1 WHERE id = $2 AND status = 'pending'", [now, task_id])
+    lt.record_event(task, _student_actor(current_user), "started", "pending", "in_progress")
+    log_audit("STUDENT_TASK_STARTED", college_id=task.get("college_id"), actor_id=current_user["id"], actor_name=current_user.get("name"),
+              actor_role="student", target_type="learning_task", target_id=str(task_id), student_id=student["id"],
+              details={"studentId": student["id"], "status": {"from": "pending", "to": "in_progress"}})
+    return {"message": "Task started. Submit your work before the deadline."}
+
+
+def _submit_task(current_user: dict, task_id: int, url: Optional[str], note: Optional[str], upload) -> dict:
+    _, student, _ = _get_student_context(current_user["id"])
+    task = _own_task(student, task_id)
+    status = task.get("status")
+    if status == "under_review":
+        raise HTTPException(status_code=409, detail="Your mentor is reviewing this submission. You can resubmit if they request changes.")
+    if status not in lt.SUBMITTABLE:
+        raise HTTPException(status_code=409, detail=f"A {lt.STATUS_LABELS.get(status, status).lower()} task cannot be submitted.")
+    url = lt.clean_link(url)
+    note = (note or "").strip()[:4000] or None
+    file_url = file_name = None
+    if upload is not None:
+        raw, ext = from_thread.run(read_validated_upload, upload, EVIDENCE_TYPES)
+        file_url = file_url_for(store_upload(raw, ext, UPLOAD_DIR))
+        file_name = (upload.filename or "evidence")[:200]
+    if not (url or file_url or note):
+        raise HTTPException(status_code=400, detail="Add a link, upload a file, or describe what you did.")
+
+    now = lt.now_iso()
+    prev = query_one("SELECT * FROM learning_task_submissions WHERE task_id = $1 ORDER BY attempt_no DESC, id DESC LIMIT 1", [task_id])
+    if not prev and (task.get("submission_url") or task.get("submission_note")):
+        prev = lt.ensure_current_submission(task)       # keep a legacy submission as attempt 1
+    replacing = status == "submitted" and prev is not None
+    if replacing:
+        query("UPDATE learning_task_submissions SET status = 'superseded' WHERE id = $1", [prev["id"]])
+    attempt = (int(prev["attempt_no"]) if prev else 0) + 1
+    due = lt.day_of(task.get("due_date"))
+    late = bool(due and now[:10] > due)
+    sub = query_one(
+        """INSERT INTO learning_task_submissions (college_id, task_id, student_id, attempt_no, submission_url, submission_note,
+               file_url, file_name, status, late, submitted_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'submitted',$9,$10) RETURNING *""",
+        [task.get("college_id"), task_id, student["id"], attempt, url, note, file_url, file_name, late, now])
+    query("""UPDATE learning_tasks SET status = 'submitted', submission_url = $1, submission_note = $2, submitted_at = $3,
+             attempt_count = $4, started_at = COALESCE(started_at, $3), updated_at = $3 WHERE id = $5""",
+          [url or "", note or "", now, attempt, task_id])
+    event = "replaced" if replacing else ("resubmitted" if status == "needs_revision" else "submitted")
+    lt.record_event(task, _student_actor(current_user), event, status, "submitted",
+                    f"Attempt {attempt}" + (" (after the deadline)" if late else ""), sub["id"])
+    if task.get("mentor_id"):
+        mentor = query_one("SELECT user_id FROM mentors WHERE id = $1", [task["mentor_id"]])
+        verb = "resubmitted" if event == "resubmitted" else "submitted"
+        lt.notify_user((mentor or {}).get("user_id"), task.get("college_id"), f"Submission to review: {task['title']}",
+                       f"{current_user.get('name')} {verb} attempt {attempt}" + (" after the deadline." if late else "."))
+    log_audit("STUDENT_TASK_SUBMITTED", college_id=task.get("college_id"), actor_id=current_user["id"], actor_name=current_user.get("name"),
+              actor_role="student", target_type="learning_task", target_id=str(task_id), student_id=student["id"],
+              details={"studentId": student["id"], "attempt": attempt, "late": late, "status": {"from": status, "to": "submitted"}, "event": event})
+    return {"message": "Submitted for mentor review." if task.get("mentor_id") else "Submitted for review.",
+            "attempt": attempt, "late": late}
+
+
+@router.post("/tasks/{task_id}/submit")
+def submit_my_task(task_id: int, request: Request, current_user: dict = Depends(require_roles("student"))):
+    """JSON {submissionUrl, submissionNote} or multipart with an optional `file` (supporting evidence)."""
+    content_type = (request.headers.get("content-type") or "").lower()
+    upload = None
+    if "multipart/form-data" in content_type:
+        form = from_thread.run(request.form)
+        url, note = form.get("submissionUrl"), form.get("submissionNote")
+        f_obj = form.get("file")
+        if f_obj is not None and hasattr(f_obj, "filename") and f_obj.filename:
+            upload = f_obj
+    else:
+        body = from_thread.run(request.json)
+        url, note = body.get("submissionUrl"), body.get("submissionNote")
+    with transaction():                                  # the request body is read first: no lock is held while it uploads
+        return _submit_task(current_user, task_id, str(url or ""), str(note or ""), upload)
+
+
+@router.post("/learning-path/{task_id}/submit")
+@transactional
+def submit_learning_task(task_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    """Earlier link-only submit; kept for older clients and recorded like any other submission."""
+    return _submit_task(current_user, task_id, body.get("submissionUrl"), body.get("submissionNote"), None)
 
 
 def _check_mock_drive_eligibility(student: dict, md: dict) -> dict:
@@ -661,6 +920,7 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
                 "score": q_score,
                 "maxScore": per_q_max,
                 "passed": q_score >= round(per_q_max * 0.6),
+                "code": code_txt[:20000],  # kept so a mentor can review the submitted code
             })
         coding_score = min(coding_total, coding_score)
         if coding_score < round(coding_total * 0.6):
@@ -721,16 +981,21 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     par_ans_list = [str(a or "") for a in paragraph_answers] if isinstance(paragraph_answers, list) else []
     paragraph_total = sum(int(pq.get("maxMarks") or 15) for pq in paragraph_questions) if paragraph_questions else 0
     paragraph_score = 0
+    paragraph_marks = []
     for idx, pq in enumerate(paragraph_questions):
         ans_txt = par_ans_list[idx] if idx < len(par_ans_list) else ""
         words = len(ans_txt.strip().split())
         mx = int(pq.get("maxMarks") or 15)
         if words >= 35:
-            paragraph_score += mx
+            mark = mx
         elif words >= 18:
-            paragraph_score += round(mx * 0.75)
+            mark = round(mx * 0.75)
         elif words >= 6:
-            paragraph_score += round(mx * 0.45)
+            mark = round(mx * 0.45)
+        else:
+            mark = 0
+        paragraph_score += mark
+        paragraph_marks.append({"score": mark, "maxScore": mx, "words": words})
 
     apt_pct = round((apt_score / apt_total) * 100, 1)
     mac_pct = round((machine_score / machine_total) * 100, 1)
@@ -778,7 +1043,7 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             interview_score, interview_total, json.dumps(round_scores), qualified, month_label, academic_year,
             proctoring_status, esc_count,
             json.dumps(weak_topics), json.dumps(reason_codes),
-            json.dumps({"aptitudeAnswers": apt_answers, "machineCode": machine_code, "codingSubmissions": evaluated_coding, "paragraphAnswers": par_ans_list, "interviewAnswers": interview_answers, "interviewEvaluation": interview_eval, "proctoringFlagged": proctoring_flagged, "proctoringStatus": proctoring_status, "escCount": esc_count}),
+            json.dumps({"aptitudeAnswers": apt_answers, "machineCode": machine_code, "codingSubmissions": evaluated_coding, "paragraphAnswers": par_ans_list, "paragraphMarks": paragraph_marks, "interviewAnswers": interview_answers, "interviewEvaluation": interview_eval, "proctoringFlagged": proctoring_flagged, "proctoringStatus": proctoring_status, "escCount": esc_count}),
             summary_line,
         ],
     )

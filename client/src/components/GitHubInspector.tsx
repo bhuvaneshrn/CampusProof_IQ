@@ -10,6 +10,8 @@ interface Props {
   title?: string;
   compact?: boolean;
   showProfileVerifier?: boolean;
+  /** Called with each completed analysis, e.g. so a verification form can save a snapshot of the repository details. */
+  onAnalysis?: (analysis: GitHubAnalysis) => void;
 }
 
 const COLORS = ['var(--brand)', 'var(--brand-accent)', 'var(--highlight)', 'var(--brand)', 'var(--status-neutral)', 'var(--brand-ink)'];
@@ -20,6 +22,7 @@ export const GitHubInspector: React.FC<Props> = ({
   title = 'GitHub Live Verification & Project Analyzer',
   compact = false,
   showProfileVerifier = true,
+  onAnalysis,
 }) => {
   const [mode, setMode] = useState<'repo' | 'profile'>('repo');
   const [repoUrl, setRepoUrl] = useState(initialUrl);
@@ -73,12 +76,14 @@ export const GitHubInspector: React.FC<Props> = ({
           );
           if (job.status === 'complete') {
             setData(job.analysis);
+            onAnalysis?.(job.analysis);
             return;
           }
         }
         throw new Error('Repository analysis timed out. Please try again.');
       }
       setData(res);
+      onAnalysis?.(res);
     } catch (err: any) {
       setError(err.message || 'Failed to analyze repository');
     } finally {

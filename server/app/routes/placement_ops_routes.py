@@ -16,7 +16,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from ..auth import get_tenant_row, require_roles, resolve_college_id
-from ..db import query, query_all, query_one, safe_json_parse
+from ..db import query, query_all, query_one, safe_json_parse, transactional
 from ..security import EVIDENCE_TYPES, read_validated_upload, store_upload
 from ..services.ai import generate_mock_drive_questions_from_pdf
 from ..services.audit import log_audit
@@ -28,6 +28,18 @@ router = APIRouter()
 
 OFFICER_ROLES = ("tnp_officer", "college_admin", "main_admin")
 STAFF_ROLES = ("tnp_officer", "college_admin", "dept_coordinator", "mentor", "main_admin")
+# Per-student placement data: officers college-wide, coordinators for their own department. Mentors use the Mentor
+# Portal, which shows only their allocated students.
+OPS_ROLES = ("tnp_officer", "college_admin", "dept_coordinator", "main_admin")
+
+
+def _dept_only(user: dict, rows: List[dict], key: str = "branch") -> List[dict]:
+    """A department coordinator sees only rows of their own department's students."""
+    if user.get("role") != "dept_coordinator":
+        return rows
+    from ..services.access import coordinator_department, same_text
+    dept = coordinator_department(user)
+    return [r for r in rows if same_text(r.get(key), dept)]
 
 
 def _audit(action: str, user: dict, college_id: int, target_type: str, target_id: Any, details: Optional[dict] = None):
@@ -40,6 +52,7 @@ def _audit(action: str, user: dict, college_id: int, target_type: str, target_id
         target_type=target_type,
         target_id=str(target_id),
         details=details or {},
+        student_id=(details or {}).get("studentId") if isinstance((details or {}).get("studentId"), int) else None,
     )
 
 
@@ -353,7 +366,7 @@ def update_mock_drive_attendance(
 @router.get("/tnp/mock-drives/{mock_id}/report")
 def mock_drive_report(
     mock_id: int,
-    current_user: dict = Depends(require_roles(*STAFF_ROLES, "recruiter")),
+    current_user: dict = Depends(require_roles(*OPS_ROLES, "recruiter")),
 ):
     md = get_tenant_row(current_user, "mock_drives", mock_id)
     cid = md["college_id"]
@@ -373,6 +386,7 @@ def mock_drive_report(
            WHERE ma.mock_drive_id = $1 ORDER BY ma.id DESC""",
         [mock_id],
     )
+    regs, attempts = _dept_only(current_user, regs), _dept_only(current_user, attempts)
     total_students = len(query_all("SELECT id FROM student_profiles WHERE college_id = $1", [cid]))
     present_cnt = sum(1 for r in regs if r.get("attendance") == "present") + sum(1 for a in attempts if not any(r["student_id"] == a["student_id"] for r in regs))
     qualified_cnt = sum(1 for a in attempts if a.get("qualified") or ((a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0)) >= 42)
@@ -442,7 +456,7 @@ def mock_drive_report(
 @router.get("/tnp/mock-drives/{mock_id}/report/pdf")
 def export_mock_drive_pdf(
     mock_id: int,
-    current_user: dict = Depends(require_roles(*STAFF_ROLES, "recruiter")),
+    current_user: dict = Depends(require_roles(*OPS_ROLES, "recruiter")),
 ):
     rep = mock_drive_report(mock_id=mock_id, current_user=current_user)
     md = rep["mockDrive"]
@@ -539,7 +553,7 @@ def export_mock_drive_pdf(
 def drives_hierarchy(
     collegeId: Optional[int] = Query(None),
     academicYear: Optional[str] = Query(None),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     cid = resolve_college_id(current_user, collegeId)
     drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY drive_date DESC, id DESC", [cid])
@@ -664,9 +678,12 @@ def placement_analytics(
     department: Optional[str] = Query(None),
     batchYear: Optional[str] = Query(None),
     academicYear: Optional[str] = Query(None),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     cid = resolve_college_id(current_user, collegeId)
+    if current_user.get("role") == "dept_coordinator":
+        from ..services.access import coordinator_department
+        department = coordinator_department(current_user)
     students = query_all(
         "SELECT sp.*, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
         [cid],
@@ -801,7 +818,7 @@ def _build_csv_bytes(headers: List[str], rows: List[List[Any]]) -> bytes:
 def export_drive_report(
     drive_id: int,
     format: str = Query("pdf"),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     drive = get_tenant_row(current_user, "drives", drive_id)
     apps = query_all(
@@ -812,6 +829,7 @@ def export_drive_report(
            WHERE da.drive_id = $1 ORDER BY u.name ASC""",
         [drive_id],
     )
+    apps = _dept_only(current_user, apps)
     headers = ["Roll No", "Student", "Dept", "Div", "Batch", "CGPA", "Eligible", "Attendance", "Score", "Stage", "Package (LPA)"]
     rows = [
         [
@@ -858,7 +876,7 @@ def export_consolidated_report(
     batchYear: Optional[str] = Query(None),
     format: str = Query("pdf"),
     collegeId: Optional[int] = Query(None),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     cid = resolve_college_id(current_user, collegeId)
     analytics = placement_analytics(collegeId=cid, department=department, batchYear=batchYear, academicYear=academicYear, current_user=current_user)
@@ -986,105 +1004,7 @@ def annual_leaderboards(
 # =====================================================================
 # 5. MENTOR ALLOCATION & MONITORING
 # =====================================================================
-@router.get("/tnp/mentors")
-def list_mentors_and_allocations(
-    collegeId: Optional[int] = Query(None),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
-):
-    cid = resolve_college_id(current_user, collegeId)
-    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 ORDER BY id DESC", [cid])
-    allocations = query_all(
-        """SELECT ma.*, m.name AS mentor_name, m.mentor_type, u.name AS student_name, sp.branch, sp.roll_no, sp.readiness_score
-           FROM mentor_allocations ma
-           JOIN mentors m ON m.id = ma.mentor_id
-           JOIN student_profiles sp ON sp.id = ma.student_id
-           JOIN users u ON u.id = sp.user_id
-           WHERE ma.college_id = $1 ORDER BY ma.id DESC""",
-        [cid],
-    )
-    programmes = query_all(
-        """SELECT mtp.*, m.name AS mentor_name, m.mentor_type
-           FROM mentor_training_programmes mtp
-           JOIN mentors m ON m.id = mtp.mentor_id
-           WHERE mtp.college_id = $1 ORDER BY mtp.id DESC""",
-        [cid],
-    )
-    pending_attestations = query_all(
-        "SELECT id, student_id, request_type, title, status, scheduled_at FROM mentor_requests WHERE college_id = $1 AND status = 'pending'",
-        [cid],
-    )
-    today = _today()
-    mentor_cards = []
-    for m in mentors:
-        m_allocs = [a for a in allocations if a["mentor_id"] == m["id"] and a.get("status") == "active"]
-        overdue = sum(1 for a in m_allocs if a.get("follow_up_date") and str(a["follow_up_date"])[:10] < today)
-        mentor_cards.append({
-            **m,
-            "skills": safe_json_parse(m.get("skills_json"), []),
-            "programmes": safe_json_parse(m.get("programmes_json"), []),
-            "assignedStudentsCount": len(m_allocs),
-            "workloadPct": min(100, round((len(m_allocs) / max(1, int(m.get("max_capacity") or 15))) * 100)),
-            "overdueFollowUps": overdue,
-        })
-    return {
-        "mentors": mentor_cards,
-        "allocations": allocations,
-        "programmes": programmes,
-        "pendingAttestationsCount": len(pending_attestations),
-        "pendingAttestations": pending_attestations,
-    }
-
-
-@router.post("/tnp/mentors", status_code=201)
-def create_mentor(
-    body: Dict[str, Any],
-    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
-):
-    cid = resolve_college_id(current_user, body.get("collegeId"))
-    name = (body.get("name") or "").strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Mentor name is required.")
-    mtype = body.get("mentorType") or "College Mentor"
-    if mtype not in ("College Mentor", "Industry Mentor", "Training Mentor", "External Assessor"):
-        raise HTTPException(status_code=400, detail="Invalid mentorType.")
-    row = query_one(
-        """INSERT INTO mentors (college_id, name, email, mentor_type, department, skills_json, programmes_json, max_capacity)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *""",
-        [
-            cid, name, body.get("email"), mtype, body.get("department") or "CSE",
-            json.dumps(body.get("skills") or []), json.dumps(body.get("programmes") or []),
-            int(body.get("maxCapacity") or 15),
-        ],
-    )
-    _audit("MENTOR_CREATED", current_user, cid, "mentor", row["id"], {"name": name, "type": mtype})
-    return {"mentor": row}
-
-
-@router.post("/tnp/mentors/allocate", status_code=201)
-def allocate_mentor(
-    body: Dict[str, Any],
-    current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "dept_coordinator", "main_admin")),
-):
-    mentor = get_tenant_row(current_user, "mentors", int(body.get("mentorId") or 0))
-    student = get_tenant_row(current_user, "student_profiles", int(body.get("studentId") or 0))
-    if current_user["role"] == "dept_coordinator":
-        if mentor.get("mentor_type") != "College Mentor" or (current_user.get("department") and student.get("branch") != current_user.get("department")):
-            raise HTTPException(status_code=403, detail="Department Coordinators may only assign College Mentors within their own department.")
-    row = query_one(
-        """INSERT INTO mentor_allocations (college_id, mentor_id, student_id, skill_focus, programme, assigned_by, recommended_by, notes, follow_up_date)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
-        [
-            student["college_id"], mentor["id"], student["id"],
-            body.get("skillFocus") or "Placement Readiness",
-            body.get("programme") or "Placement Acceleration",
-            current_user["id"] if current_user["role"] != "dept_coordinator" else None,
-            current_user["id"] if current_user["role"] == "dept_coordinator" else None,
-            body.get("notes") or "",
-            body.get("followUpDate") or _today(),
-        ],
-    )
-    _audit("MENTOR_ALLOCATED", current_user, student["college_id"], "mentor_allocation", row["id"], {"mentorId": mentor["id"], "studentId": student["id"]})
-    return {"allocation": row}
+# Mentor profiles and allocations live in allocation_routes.py.
 
 
 @router.post("/tnp/mentors/programmes", status_code=201)
@@ -1111,7 +1031,7 @@ def create_mentor_programme(
 @router.get("/tnp/interventions")
 def list_interventions(
     collegeId: Optional[int] = Query(None),
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     cid = resolve_college_id(current_user, collegeId)
     interventions = query_all(
@@ -1124,9 +1044,11 @@ def list_interventions(
            WHERE si.college_id = $1 ORDER BY si.id DESC""",
         [cid],
     )
+    interventions = _dept_only(current_user, interventions)
     today = _today()
     out = []
     for iv in interventions:
+        iv.pop("observations", None)          # the mentor's private observations stay in the Mentor Portal
         cur_r = iv.get("current_readiness") or 0
         before_r = iv.get("readiness_before") or 0
         out.append({
@@ -1139,12 +1061,17 @@ def list_interventions(
 
 
 @router.post("/tnp/interventions", status_code=201)
+@transactional
 def create_intervention(
     body: Dict[str, Any],
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     student = get_tenant_row(current_user, "student_profiles", int(body.get("studentId") or 0))
+    from ..services.access import require_student_access
+    require_student_access(current_user, student)
     mentor_id = int(body["mentorId"]) if body.get("mentorId") else None
+    if mentor_id and not query_one("SELECT id FROM mentors WHERE id = $1 AND college_id = $2", [mentor_id, student["college_id"]]):
+        raise HTTPException(status_code=400, detail="That mentor does not belong to this college.")
     skills_cnt = len(query_all("SELECT id FROM skills WHERE student_id = $1 AND state = 'Verified'", [student["id"]]))
     hist = [{"at": datetime.now(timezone.utc).isoformat(), "by": current_user["name"], "status": "Pending", "note": "Intervention created"}]
     row = query_one(
@@ -1163,13 +1090,18 @@ def create_intervention(
 
 
 @router.put("/tnp/interventions/{intervention_id}")
+@transactional
 def update_intervention(
     intervention_id: int,
     body: Dict[str, Any],
-    current_user: dict = Depends(require_roles(*STAFF_ROLES)),
+    current_user: dict = Depends(require_roles(*OPS_ROLES)),
 ):
     iv = get_tenant_row(current_user, "student_interventions", intervention_id)
     student = query_one("SELECT * FROM student_profiles WHERE id = $1", [iv["student_id"]]) or {}
+    from ..services.access import require_student_access
+    require_student_access(current_user, student)
+    if body.get("mentorId") and not query_one("SELECT id FROM mentors WHERE id = $1 AND college_id = $2", [int(body["mentorId"]), iv["college_id"]]):
+        raise HTTPException(status_code=400, detail="That mentor does not belong to this college.")
     skills_cnt = len(query_all("SELECT id FROM skills WHERE student_id = $1 AND state = 'Verified'", [iv["student_id"]]))
     new_status = body.get("status") or iv["status"]
     if new_status not in ("Pending", "In Progress", "Completed"):
@@ -1203,7 +1135,11 @@ def update_intervention(
             intervention_id,
         ],
     )
-    _audit("INTERVENTION_UPDATED", current_user, iv["college_id"], "student_intervention", intervention_id, {"status": new_status})
+    from ..services.access import changes
+    _audit("INTERVENTION_UPDATED", current_user, iv["college_id"], "student_intervention", intervention_id,
+           {"studentId": iv["student_id"], "changes": changes(iv, {"status": new_status, "follow_up_date": body.get("followUpDate"),
+                                                                   "mentor_id": int(body["mentorId"]) if body.get("mentorId") else None,
+                                                                   "outcome_notes": body.get("outcomeNotes")})})
     return {"message": f"Intervention updated to {new_status}."}
 
 

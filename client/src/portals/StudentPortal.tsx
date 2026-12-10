@@ -38,6 +38,9 @@ import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { InterviewProctorCamera } from '../components/InterviewProctorCamera';
 import { LeaderboardsPanel } from '../components/PlacementOpsPanels';
+import { TaskStageBadge } from '../components/tasks/TaskParts';
+import { StudentTasksPage } from './student/StudentTasks';
+import { StudentAttestations } from './student/StudentAttestations';
 
 export const STUDENT_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -45,7 +48,7 @@ export const STUDENT_NAV = [
   { id: 'evidence', label: 'Evidence Centre', icon: FolderCheck },
   { id: 'skills', label: 'My Skills', icon: Puzzle },
   { id: 'gap', label: 'Target Role & Gap', icon: Target },
-  { id: 'learning', label: 'Learning Path', icon: BookOpen },
+  { id: 'learning', label: 'Learning Tasks', icon: BookOpen },
   { id: 'mock', label: 'Mock Drive', icon: ClipboardCheck },
   { id: 'mock_interview', label: 'AI Mock Interview', icon: Sparkles },
   { id: 'reports', label: 'My Reports', icon: BarChart3 },
@@ -101,11 +104,6 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
   // Target role & Gap
   const [selectedRole, setSelectedRole] = useState('Backend Developer');
-
-  // Learning Path submission
-  const [submittingTaskId, setSubmittingTaskId] = useState<number | null>(null);
-  const [taskUrl, setTaskUrl] = useState('');
-  const [taskNote, setTaskNote] = useState('');
 
   // Mock Drive
   const [mockData, setMockData] = useState<any>(null);
@@ -475,9 +473,13 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   };
 
   const handleReverify = async (id: number) => {
-    await apiRequest(`/api/student/skills/${id}/reverify`, { method: 'POST' });
-    showToast('Re-verification request queued for Mentor & T&P.');
-    loadDashboard();
+    try {
+      await apiRequest(`/api/student/skills/${id}/reverify`, { method: 'POST' });
+      showToast('Re-verification request sent to your mentor. Track it under Mentor attestations.');
+      loadDashboard();
+    } catch (err: any) {
+      showToast(err?.message || 'Could not request re-verification.');
+    }
   };
 
   const handleSubmitEvidence = async (e: React.FormEvent) => {
@@ -517,18 +519,6 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       body: JSON.stringify({ targetRole: selectedRole }),
     });
     showToast(res.message);
-    loadDashboard();
-  };
-
-  const handleTaskSubmit = async (id: number) => {
-    await apiRequest(`/api/student/learning-path/${id}/submit`, {
-      method: 'POST',
-      body: JSON.stringify({ submissionUrl: taskUrl, submissionNote: taskNote }),
-    });
-    setSubmittingTaskId(null);
-    setTaskUrl('');
-    setTaskNote('');
-    showToast('Learning task proof submitted!');
     loadDashboard();
   };
 
@@ -939,25 +929,36 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             {/* Next Tasks */}
             <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#17151B]">Next Evidence-Producing Tasks</h3>
+                <h3 className="text-sm font-semibold text-[#17151B]">Open Learning Tasks</h3>
                 <button onClick={() => onNavigate('learning')} className="text-xs text-brand-ink hover:underline cursor-pointer">
-                  Open Learning Path →
+                  Open Learning Tasks →
                 </button>
               </div>
-              {tasks.map((t: any) => (
-                <div key={t.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-medium text-[#17151B]">{t.title}</div>
-                    <div className="text-xs text-[#6A6158]">Skill: {t.skill_name} • Due: {t.due_date}</div>
+              {tasks.filter((t: any) => t.status !== 'cancelled' && t.status !== 'completed').length === 0 && (
+                <div className="text-xs text-[#6A6158]">No open tasks.</div>
+              )}
+              {tasks
+                .filter((t: any) => t.status !== 'cancelled' && t.status !== 'completed')
+                .slice(0, 5)
+                .map((t: any) => (
+                  <div key={t.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium text-[#17151B]">{t.title}</div>
+                      <div className="text-xs text-[#6A6158]">
+                        Skill: {t.skill_name} • Due: {t.due_date}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <TaskStageBadge task={t} />
+                      <button
+                        onClick={() => onNavigate('learning')}
+                        className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium cursor-pointer"
+                      >
+                        {t.status === 'pending' ? 'Start' : t.status === 'needs_revision' ? 'Fix & resubmit' : 'Open'}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => onNavigate('learning')}
-                    className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium shrink-0 cursor-pointer"
-                  >
-                    {t.status === 'pending' ? 'Start Task' : t.status}
-                  </button>
-                </div>
-              ))}
+                ))}
             </div>
 
             {/* Recent Interviews Taken by College & Upcoming Drives */}
@@ -1570,7 +1571,18 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   </div>
                   <div className="text-xs text-[#6A6158]">
                     Source: {s.source} • Confidence: <strong className="text-[#2D2824]">{s.confidence}%</strong>
+                    {s.proficiency_level && (
+                      <>
+                        {' '}• Proficiency: <strong className="text-[#2D2824]">{s.proficiency_level}</strong>
+                      </>
+                    )}
                   </div>
+                  {s.verified_by && s.state === 'Verified' && (
+                    <div className="text-[11px] text-[#6A6158]">
+                      Verified by {s.verified_by}
+                      {s.verified_at ? ` on ${s.verified_at}` : ''}
+                    </div>
+                  )}
                   <div className="text-xs text-[#4A433C]">{s.explanation}</div>
                   <div className="text-[11px] text-[#7E746A] flex justify-between pt-1">
                     <span>Taxonomy: {s.taxonomy_code}</span>
@@ -1587,6 +1599,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 </div>
               ))}
           </div>
+
+          <StudentAttestations onToast={showToast} onChanged={loadDashboard} />
         </div>
       )}
 
@@ -1644,77 +1658,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
-      {/* S6. LEARNING PATH */}
-      {activePage === 'learning' && (
-        <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <h3 className="text-base font-semibold text-[#17151B]">Personalized AI Learning Path (Evidence-Producing)</h3>
-            <button
-              onClick={handleGenerateTasks}
-              className="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer"
-            >
-              Refresh Tasks from Skill Gap
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {tasks.map((t: any) => (
-              <div key={t.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-brand/12 text-brand-ink">{t.skill_name}</span>
-                    <h4 className="text-sm font-bold text-[#17151B] mt-1.5">{t.title}</h4>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] ${
-                      t.status === 'submitted' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
-                    }`}
-                  >
-                    {t.status}
-                  </span>
-                </div>
-                <p className="text-xs text-[#4A433C]">{t.description}</p>
-                <div className="text-[11px] text-[#6A6158]">Due: {t.due_date} • Type: {t.task_type}</div>
-                {submittingTaskId === t.id ? (
-                  <div className="space-y-2 pt-2 border-t border-[#DFD7C8]">
-                    <input
-                      type="text"
-                      placeholder="GitHub Repo / Submission Link"
-                      value={taskUrl}
-                      onChange={(e) => setTaskUrl(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Implementation note..."
-                      value={taskNote}
-                      onChange={(e) => setTaskNote(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleTaskSubmit(t.id)}
-                        className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs font-medium cursor-pointer"
-                      >
-                        Submit Evidence
-                      </button>
-                      <button onClick={() => setSubmittingTaskId(null)} className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] text-xs text-[#4A433C] cursor-pointer">
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => setSubmittingTaskId(t.id)}
-                    className="px-3.5 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium cursor-pointer"
-                  >
-                    Submit Proof Link
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* S6. LEARNING TASKS (mentor-assigned + learning path) */}
+      {activePage === 'learning' && <StudentTasksPage onToast={showToast} onChanged={loadDashboard} onGenerate={handleGenerateTasks} />}
 
       {/* S7. MOCK DRIVE */}
       {activePage === 'mock' && mockData && (

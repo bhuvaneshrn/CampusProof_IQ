@@ -12,7 +12,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from .. import auth
-from ..db import query_one
+from ..db import query_all, query_one
+from ..services.access import can_view_student
 
 router = APIRouter()
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
@@ -63,25 +64,44 @@ def find_owner(name: str) -> Optional[dict]:
         if ev:
             sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [ev["student_id"]])
             if sp:
-                return {"kind": "evidence", "college_id": ev["college_id"], "user_id": sp["user_id"], "status": ev.get("status"),
+                return {"kind": "evidence", "college_id": ev["college_id"], "user_id": sp["user_id"], "student_id": ev["student_id"], "status": ev.get("status"),
                         "nda": bool(ev.get("nda_declared")), "consent_json": sp.get("consent_json")}
-        sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE resume_file_url = $1", [url])
+        sp = query_one("SELECT id, user_id, college_id, consent_json FROM student_profiles WHERE resume_file_url = $1", [url])
         if sp:
-            return {"kind": "resume", "college_id": sp["college_id"], "user_id": sp["user_id"], "status": None, "nda": False,
+            return {"kind": "resume", "college_id": sp["college_id"], "user_id": sp["user_id"], "student_id": sp["id"], "status": None, "nda": False,
                     "consent_json": sp.get("consent_json")}
         mis = query_one("SELECT student_id, college_id FROM mock_interview_submissions WHERE resume_file_url = $1", [url])
         if mis:
             sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [mis["student_id"]])
             if sp:
-                return {"kind": "resume", "college_id": mis["college_id"], "user_id": sp["user_id"], "status": None, "nda": False,
+                return {"kind": "resume", "college_id": mis["college_id"], "user_id": sp["user_id"], "student_id": mis["student_id"], "status": None, "nda": False,
                         "consent_json": sp.get("consent_json")}
+        sub = query_one("SELECT student_id, college_id FROM learning_task_submissions WHERE file_url = $1", [url])
+        if sub:
+            sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [sub["student_id"]])
+            if sp:
+                return {"kind": "task_submission", "college_id": sub["college_id"], "user_id": sp["user_id"], "student_id": sub["student_id"], "status": None,
+                        "nda": False, "consent_json": sp.get("consent_json")}
+        # A mentor's reference file is shared by every student the task was assigned to.
+        res = query_one("SELECT college_id FROM learning_tasks WHERE resources_json LIKE $1 LIMIT 1", [f'%"{url}"%'])
+        if res:
+            return {"kind": "task_resource", "college_id": res["college_id"], "user_id": None, "student_id": None, "url": url, "status": None,
+                    "nda": False, "consent_json": None}
         ap = query_one("SELECT student_id, college_id FROM appeals WHERE supporting_evidence_url = $1", [url])
         if ap:
             sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [ap["student_id"]])
             if sp:
-                return {"kind": "evidence", "college_id": ap["college_id"], "user_id": sp["user_id"], "status": "Pending", "nda": False,
+                return {"kind": "evidence", "college_id": ap["college_id"], "user_id": sp["user_id"], "student_id": ap["student_id"], "status": "Pending", "nda": False,
                         "consent_json": sp.get("consent_json")}
     return None
+
+
+def _task_resource_visible(user: dict, url: str) -> bool:
+    """A mentor's reference file: its uploader, and staff who can see a student the task was assigned to."""
+    tasks = query_all("SELECT student_id, assigned_by FROM learning_tasks WHERE resources_json LIKE $1", [f'%"{url}"%'])
+    if any(t.get("assigned_by") == user["id"] for t in tasks):
+        return True
+    return any(can_view_student(user, query_one("SELECT * FROM student_profiles WHERE id = $1", [t["student_id"]])) for t in tasks)
 
 
 def _recruiter_visible(consent_json) -> bool:
@@ -96,9 +116,20 @@ def can_read(user: dict, owner: dict) -> bool:
     if role == "main_admin":
         return True
     if role == "student":
+        if owner["kind"] == "task_resource":
+            return query_one(
+                """SELECT 1 AS ok FROM learning_tasks lt JOIN student_profiles sp ON sp.id = lt.student_id
+                   WHERE lt.resources_json LIKE $1 AND sp.user_id = $2 LIMIT 1""", [f'%"{owner["url"]}"%', user["id"]]) is not None
         return owner["user_id"] == user["id"]
     if role in TENANT_STAFF:
-        return user.get("collegeId") is not None and owner["college_id"] == user["collegeId"]
+        if user.get("collegeId") is None or owner["college_id"] != user["collegeId"]:
+            return False
+        if role in ("college_admin", "tnp_officer"):
+            return True
+        if owner["kind"] == "task_resource":
+            return _task_resource_visible(user, owner["url"])
+        # mentors: only students allocated to them; coordinators: only their department's students
+        return can_view_student(user, query_one("SELECT * FROM student_profiles WHERE id = $1", [owner.get("student_id")]))
     if role == "recruiter":
         return (owner["kind"] == "evidence" and owner["status"] == "Verified" and not owner["nda"]
                 and owner["college_id"] == user.get("collegeId") and _recruiter_visible(owner["consent_json"]))

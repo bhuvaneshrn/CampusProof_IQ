@@ -150,7 +150,15 @@ def log_audit(
     policy_version: Optional[str] = None,
     student_id: Optional[int] = None,
 ) -> Optional[str]:
-    """Append one entry to the college's chain. Returns the entry hash (None if non-strict and failed)."""
+    """Append one entry to the college's chain. Returns the entry hash (None if non-strict and failed).
+
+    Inside db.transaction() the entry is written once the transaction commits, and not at all if it rolls back: the chain
+    head is cached, so an entry written and then rolled back would break the chain (and record an action that never happened)."""
+    from .. import db as _db
+    if getattr(_db, "in_transaction", lambda: False)():
+        _db.after_commit(lambda: log_audit(action, college_id, university_id, actor_id, actor_name, actor_role, target_type,
+                                           target_id, details, policy_version, student_id))
+        return None
     last_err: Optional[Exception] = None
     try:
         ensure_audit_schema()

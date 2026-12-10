@@ -1,5 +1,5 @@
 """Audit trail tests against a REAL SQLite database (same SQL the app sends, $n placeholders translated like db.py)."""
-import importlib.util, json, re, sqlite3, sys, threading, types
+import contextlib, importlib.util, json, re, sqlite3, sys, threading, types
 import pytest
 from datetime import datetime, timezone
 from fastapi import FastAPI
@@ -30,6 +30,7 @@ def build_env(monkeypatch, tmp_path):
     db.query_all = db.query
     db.query_one = lambda sql, params=None: (run(sql, list(params or [])) or [None])[0]
     db.get_db_mode = lambda: "sqlite-test"
+    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn
     pkg = types.ModuleType("app"); pkg.__path__ = [str(ROOT / "app")]; sys.modules["app"] = pkg; sys.modules["app.db"] = db
     for name, path, parent in (("app.services", None, None), ("app.routes", None, None)):
         m = types.ModuleType(name); m.__path__ = [str(ROOT / "app" / name.split(".")[1])]; sys.modules[name] = m
