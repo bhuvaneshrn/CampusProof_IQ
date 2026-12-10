@@ -626,17 +626,197 @@ def decide_appeal(appeal_id: int, body: Dict[str, Any],
     return {"message": f"Appeal {status}."}
 
 
+@router.get("/tnp/notifications/recipients")
+def list_notification_recipients(current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    college_id = resolve_college_id(current_user)
+    college = query_one("SELECT id, university_id FROM colleges WHERE id = $1", [college_id]) or {}
+    college_users = query_all(
+        "SELECT id, name, email, role, department FROM users WHERE college_id = $1 AND status <> 'deleted' ORDER BY role ASC, name ASC",
+        [college_id],
+    )
+    univ_admins = []
+    if college.get("university_id"):
+        univ_admins = query_all(
+            "SELECT id, name, email, role, department FROM users WHERE university_id = $1 AND role = 'university_admin' AND status <> 'deleted' ORDER BY name ASC",
+            [college["university_id"]],
+        )
+    departments = query_all("SELECT id, name, code FROM departments WHERE college_id = $1 ORDER BY name ASC", [college_id])
+    students_meta = query_all(
+        "SELECT sp.id, sp.user_id, sp.branch, sp.batch_year, sp.placement_status FROM student_profiles sp WHERE sp.college_id = $1",
+        [college_id],
+    )
+    reg_drive_ids = {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM drive_applications WHERE college_id = $1", [college_id])}
+    reg_mock_ids = {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM mock_registrations WHERE college_id = $1", [college_id])}
+    registered_student_ids = reg_drive_ids | reg_mock_ids
+
+    drives = query_all("SELECT id, company_name, role_title, drive_date FROM drives WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    mock_drives = query_all("SELECT id, title, company_name, target_role, scheduled_date FROM mock_drives WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    mock_interviews = query_all("SELECT id, title, scheduled_at FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    events = [
+        *[
+            {"key": f"drive:{d['id']}", "label": f"Drive: {d['company_name']} — {d['role_title']} ({d.get('drive_date') or 'TBD'})"}
+            for d in drives
+        ],
+        *[
+            {
+                "key": f"mock_drive:{m['id']}",
+                "label": f"Mock Drive: {m['title']}"
+                + (f" — {m.get('company_name') or m.get('target_role')}" if (m.get("company_name") or m.get("target_role")) else "")
+                + f" ({m.get('scheduled_date') or 'TBD'})",
+            }
+            for m in mock_drives
+        ],
+        *[
+            {"key": f"mock_interview:{mi['id']}", "label": f"AI Mock Interview: {mi['title']} ({mi.get('scheduled_at') or 'TBD'})"}
+            for mi in mock_interviews
+        ],
+    ]
+
+    return {
+        "users": college_users + univ_admins,
+        "departments": departments,
+        "events": events,
+        "studentsMeta": [
+            {**s, "isRegistered": s["id"] in registered_student_ids or s.get("placement_status") in ("interviewing", "placed")}
+            for s in students_meta
+        ],
+    }
+
+
 @router.post("/tnp/bulk-mail", status_code=201)
 def create_bulk_mail(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
     college_id = resolve_college_id(current_user)
+    college = query_one("SELECT id, university_id FROM colleges WHERE id = $1", [college_id]) or {}
+    audience = str(body.get("audience") or "all_students").strip().lower()
+    year_filter = str(body.get("yearFilter") or "ALL").strip().upper()
+    dept_filter = str(body.get("departmentFilter") or "ALL").strip().upper()
+    event_filter = str(body.get("eventFilter") or "ALL").strip()
+    target_user_id = body.get("targetUserId")
+    subject = str(body.get("subject") or "").strip() or "CampusProof IQ Notification"
+    message = str(body.get("body") or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="Notification message body is required.")
+
+    year_to_batch = {"BE": "2026", "TE": "2027", "SE": "2028", "FE": "2029"}
+    recipient_user_ids: list = []
+    segment_parts: list = []
+
+    if target_user_id:
+        uid = int(target_user_id)
+        u = query_one(
+            "SELECT id, name, role, college_id, university_id FROM users WHERE id = $1 AND status <> 'deleted'",
+            [uid],
+        )
+        if not u or (
+            u.get("college_id") != college_id
+            and not (u.get("role") == "university_admin" and u.get("university_id") == college.get("university_id"))
+        ):
+            raise HTTPException(status_code=404, detail="Selected recipient not found in your college/university scope.")
+        recipient_user_ids = [uid]
+        segment_parts = [f"Specific Person: {u['name']} ({u['role']})"]
+    elif audience in ("all_students", "registered_students"):
+        students = query_all(
+            "SELECT sp.id, sp.user_id, sp.branch, sp.batch_year, sp.placement_status FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
+            [college_id],
+        )
+        if audience == "registered_students":
+            if event_filter and event_filter.upper() != "ALL" and ":" in event_filter:
+                ev_kind, ev_id_str = event_filter.split(":", 1)
+                ev_id = int(ev_id_str)
+                if ev_kind == "drive":
+                    reg_ids = {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM drive_applications WHERE drive_id = $1 AND college_id = $2", [ev_id, college_id])}
+                    d_row = query_one("SELECT company_name, role_title FROM drives WHERE id = $1", [ev_id])
+                    ev_label = f"{d_row['company_name']} ({d_row['role_title']})" if d_row else f"Drive #{ev_id}"
+                elif ev_kind == "mock_drive":
+                    reg_ids = {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM mock_registrations WHERE mock_drive_id = $1 AND college_id = $2", [ev_id, college_id])}
+                    m_row = query_one("SELECT title FROM mock_drives WHERE id = $1", [ev_id])
+                    ev_label = m_row["title"] if m_row else f"Mock Drive #{ev_id}"
+                elif ev_kind == "mock_interview":
+                    reg_ids = {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM mock_interview_submissions WHERE test_id = $1 AND college_id = $2", [ev_id, college_id])}
+                    mi_row = query_one("SELECT title FROM mock_interview_tests WHERE id = $1", [ev_id])
+                    ev_label = mi_row["title"] if mi_row else f"AI Mock Interview #{ev_id}"
+                else:
+                    reg_ids = set()
+                    ev_label = event_filter
+                students = [s for s in students if s["id"] in reg_ids]
+                segment_parts.append(f"Registered: {ev_label}")
+            else:
+                reg_ids = (
+                    {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM drive_applications WHERE college_id = $1", [college_id])}
+                    | {r["student_id"] for r in query_all("SELECT DISTINCT student_id FROM mock_registrations WHERE college_id = $1", [college_id])}
+                )
+                students = [s for s in students if s["id"] in reg_ids or s.get("placement_status") in ("interviewing", "placed")]
+                segment_parts.append("Registered Students (All Events)")
+        else:
+            segment_parts.append("All Students")
+
+        if year_filter != "ALL":
+            target_batch = year_to_batch.get(year_filter, year_filter)
+            students = [
+                s for s in students
+                if str(s.get("batch_year") or "").upper() in (year_filter, target_batch)
+            ]
+            segment_parts.append(f"Year: {year_filter}")
+        else:
+            segment_parts.append("All Years")
+
+        if dept_filter != "ALL":
+            students = [s for s in students if str(s.get("branch") or "").upper() == dept_filter]
+            segment_parts.append(f"Dept: {dept_filter}")
+        else:
+            segment_parts.append("All Depts")
+
+        recipient_user_ids = [s["user_id"] for s in students]
+    elif audience in ("dept_coordinator", "recruiter", "college_admin"):
+        rows = query_all(
+            "SELECT id, department FROM users WHERE college_id = $1 AND role = $2 AND status <> 'deleted'",
+            [college_id, audience],
+        )
+        if audience == "dept_coordinator" and dept_filter != "ALL":
+            rows = [r for r in rows if str(r.get("department") or "").upper() == dept_filter]
+        recipient_user_ids = [r["id"] for r in rows]
+        segment_parts.append(audience.replace("_", " ").title())
+    elif audience == "university_admin":
+        if college.get("university_id"):
+            rows = query_all(
+                "SELECT id FROM users WHERE university_id = $1 AND role = 'university_admin' AND status <> 'deleted'",
+                [college["university_id"]],
+            )
+            recipient_user_ids = [r["id"] for r in rows]
+        segment_parts.append("University Admin")
+    elif audience == "all_roles":
+        col_rows = query_all("SELECT id FROM users WHERE college_id = $1 AND status <> 'deleted'", [college_id])
+        uni_rows = (
+            query_all("SELECT id FROM users WHERE university_id = $1 AND role = 'university_admin' AND status <> 'deleted'", [college["university_id"]])
+            if college.get("university_id")
+            else []
+        )
+        recipient_user_ids = list({r["id"] for r in (col_rows + uni_rows)})
+        segment_parts.append("Notify All Roles")
+    else:
+        raise HTTPException(status_code=400, detail="Invalid notification audience.")
+
+    for uid in recipient_user_ids:
+        query(
+            "INSERT INTO notifications (user_id, college_id, title, message, category) VALUES ($1,$2,$3,$4,'info')",
+            [uid, college_id, subject[:160], message[:1000]],
+        )
+
+    segment_label = " • ".join(segment_parts) or str(body.get("segment") or "Custom Broadcast")
     row = query_one(
         """INSERT INTO bulk_mails (college_id, sender_id, template_name, subject, body, segment, recipient_count, status, sandbox_mode)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'sent',TRUE) RETURNING *""",
-        [college_id, current_user["id"], body.get("templateName") or "Custom Broadcast", body.get("subject"), body.get("body"), body.get("segment") or "All Eligible Students", int(body.get("recipientCount") or 15)],
+        [college_id, current_user["id"], body.get("templateName") or "Targeted Notification", subject, message, segment_label, len(recipient_user_ids)],
     )
-    _audit("BULK_MAIL_SENT", current_user, college_id, "bulk_mail", row["id"],
-           {"template": row.get("template_name"), "segment": row.get("segment"), "recipients": row.get("recipient_count")})
-    return row
+    _audit(
+        "BULK_MAIL_SENT",
+        current_user,
+        college_id,
+        "bulk_mail",
+        row["id"],
+        {"template": row.get("template_name"), "segment": segment_label, "recipients": len(recipient_user_ids)},
+    )
+    return {**row, "recipientCount": len(recipient_user_ids)}
 
 
 @router.post("/tnp/recruiters/{recruiter_id}/status")

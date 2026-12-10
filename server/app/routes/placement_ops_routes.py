@@ -217,6 +217,14 @@ def create_company_recruiter_mock_drive(
             current_user["id"],
         ],
     )
+    if drive_status == "published":
+        from ..services.student_portal import notify_college_students
+        notify_college_students(
+            cid,
+            f"New Mock Drive: {drive_title}",
+            f"Company Mock Drive '{drive_title}' by {comp_clean} ({role_clean}) is scheduled for {scheduledDate} at {scheduledTime}. Register in Mock Drive.",
+            "info",
+        )
     _audit(
         "COMPANY_MOCK_DRIVE_CREATED",
         current_user,

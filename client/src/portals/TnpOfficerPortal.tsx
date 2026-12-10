@@ -130,9 +130,21 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   const [drvPkg, setDrvPkg] = useState('12.5');
   const [drvSkills, setDrvSkills] = useState('Node.js, SQL');
 
-  // Bulk mail form
+  // Bulk mail & targeted notifications form
   const [mailSubject, setMailSubject] = useState('Campus Hiring Drive Invitation — Class of 2026');
   const [mailBody, setMailBody] = useState('Dear Partner, review verified skill graphs and schedule your campus drive.');
+  const [mailAudience, setMailAudience] = useState<string>('registered_students');
+  const [mailYear, setMailYear] = useState<string>('ALL');
+  const [mailDept, setMailDept] = useState<string>('ALL');
+  const [mailEvent, setMailEvent] = useState<string>('ALL');
+  const [mailTargetUserId, setMailTargetUserId] = useState<string>('');
+  const [mailPersonSearch, setMailPersonSearch] = useState<string>('');
+  const [mailRecipientsData, setMailRecipientsData] = useState<{ users: any[]; departments: any[]; events: any[]; studentsMeta: any[] }>({
+    users: [],
+    departments: [],
+    events: [],
+    studentsMeta: [],
+  });
 
   // AI Resume-Based Mock Interview scheduling
   const [miTitle, setMiTitle] = useState('');
@@ -161,6 +173,13 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (activePage !== 'mail') return;
+    apiRequest<any>('/api/tnp/notifications/recipients')
+      .then((res) => setMailRecipientsData({ users: res.users || [], departments: res.departments || [], events: res.events || [], studentsMeta: res.studentsMeta || [] }))
+      .catch(() => {});
+  }, [activePage]);
 
   useEffect(() => {
     const onVoice = (e: Event) => {
@@ -199,8 +218,22 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   }, []);
 
   useEffect(() => {
+    if (activePage !== 'mail') return;
+    apiRequest<any>('/api/tnp/notifications/recipients')
+      .then((res) => setMailRecipientsData({ users: res.users || [], departments: res.departments || [], events: res.events || [], studentsMeta: res.studentsMeta || [] }))
+      .catch(() => {});
+  }, [activePage]);
+
+  useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (activePage !== 'mail') return;
+    apiRequest<any>('/api/tnp/notifications/recipients')
+      .then((res) => setMailRecipientsData({ users: res.users || [], departments: res.departments || [], events: res.events || [], studentsMeta: res.studentsMeta || [] }))
+      .catch(() => {});
+  }, [activePage]);
 
   useEffect(() => {
     if (activePage !== 'mock_interview' || !liveMonitor) return;
@@ -883,20 +916,189 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiRequest('/api/tnp/bulk-mail', {
-                method: 'POST',
-                body: JSON.stringify({ subject: mailSubject, body: mailBody, segment: 'Approved Recruiters' }),
-              });
-              showToast('Bulk invite logged & sent (Sandbox Mode).');
-              load();
+              try {
+                if (mailAudience === 'specific_person' && !mailTargetUserId) {
+                  showToast('Please select a specific person to notify.');
+                  return;
+                }
+                const res = await apiRequest<any>('/api/tnp/bulk-mail', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    subject: mailSubject,
+                    body: mailBody,
+                    audience: mailAudience,
+                    yearFilter: mailYear,
+                    departmentFilter: mailDept,
+                    eventFilter: mailEvent,
+                    targetUserId: mailTargetUserId ? Number(mailTargetUserId) : null,
+                  }),
+                });
+                showToast(`Notification sent to ${res.recipientCount ?? res.recipient_count ?? 0} recipient(s)!`);
+                load();
+              } catch (err: any) {
+                showToast(err.message || 'Could not send notification.');
+              }
             }}
-            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3"
+            className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4"
           >
-            <h3 className="text-sm font-semibold text-[#17151B]">One-Click Company & Student Bulk Mailer (Sandbox Labelled)</h3>
-            <input value={mailSubject} onChange={(e) => setMailSubject(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
-            <textarea rows={3} value={mailBody} onChange={(e) => setMailBody(e.target.value)} className="w-full p-3 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]" />
+            <div>
+              <h3 className="text-sm font-semibold text-[#17151B]">Targeted Notifications &amp; Bulk Mailer</h3>
+              <p className="text-xs text-[#6A6158] mt-0.5">
+                Send in-app notifications &amp; broadcasts to Registered Students, All Students (by Year &amp; Department), Department Coordinators, Recruiters, College Admin, University Admin, All Roles, or any Specific Person.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold text-[#4A433C]">1. Select Target Audience</label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ['registered_students', 'Registered Students'],
+                  ['all_students', 'All Students'],
+                  ['dept_coordinator', 'Department Coordinator'],
+                  ['recruiter', 'Recruiter'],
+                  ['college_admin', 'College Admin'],
+                  ['university_admin', 'University Admin'],
+                  ['all_roles', 'Notify to All'],
+                  ['specific_person', 'Particular Person (Any Role)'],
+                ].map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => {
+                      setMailAudience(val);
+                      if (val !== 'specific_person') setMailTargetUserId('');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                      mailAudience === val ? 'bg-brand text-brand-on' : 'bg-[#F3EFE7] border border-[#CFC4B2] text-[#4A433C]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(mailAudience === 'all_students' || mailAudience === 'registered_students') && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                {mailAudience === 'registered_students' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#4A433C] mb-1">2. Select Event / Drive</label>
+                    <select
+                      value={mailEvent}
+                      onChange={(e) => setMailEvent(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                    >
+                      <option value="ALL">All Registered Events</option>
+                      {mailRecipientsData.events.map((ev: any) => (
+                        <option key={ev.key} value={ev.key}>
+                          {ev.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#4A433C] mb-1">
+                    {mailAudience === 'registered_students' ? '3. Academic Year' : '2. Academic Year'}
+                  </label>
+                  <select
+                    value={mailYear}
+                    onChange={(e) => setMailYear(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                  >
+                    <option value="ALL">All Years (FE, SE, TE, BE)</option>
+                    <option value="FE">FE (First Year)</option>
+                    <option value="SE">SE (Second Year)</option>
+                    <option value="TE">TE (Third Year)</option>
+                    <option value="BE">BE (Final Year)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#4A433C] mb-1">
+                    {mailAudience === 'registered_students' ? '4. Department' : '3. Department'}
+                  </label>
+                  <select
+                    value={mailDept}
+                    onChange={(e) => setMailDept(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                  >
+                    <option value="ALL">All Departments</option>
+                    {mailRecipientsData.departments.map((d: any) => (
+                      <option key={d.id} value={d.code}>
+                        {d.name} ({d.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {mailAudience === 'dept_coordinator' && (
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <label className="block text-[11px] font-semibold text-[#4A433C] mb-1">Filter Coordinator Department (Optional)</label>
+                <select
+                  value={mailDept}
+                  onChange={(e) => setMailDept(e.target.value)}
+                  className="w-full md:w-72 px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                >
+                  <option value="ALL">All Departments</option>
+                  {mailRecipientsData.departments.map((d: any) => (
+                    <option key={d.id} value={d.code}>
+                      {d.name} ({d.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+              <label className="block text-[11px] font-semibold text-[#4A433C]">
+                {mailAudience === 'specific_person'
+                  ? 'Select Particular Person (All Roles)'
+                  : 'Optional: Target One Particular Person Across Any Role (overrides group)'}
+              </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={mailPersonSearch}
+                  onChange={(e) => setMailPersonSearch(e.target.value)}
+                  placeholder="Search person by name, email, or role..."
+                  className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                />
+                <select
+                  value={mailTargetUserId}
+                  onChange={(e) => setMailTargetUserId(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                >
+                  <option value="">-- Send to Selected Group Above --</option>
+                  {mailRecipientsData.users
+                    .filter((u: any) => !mailPersonSearch.trim() || `${u.name} ${u.email} ${u.role} ${u.department || ''}`.toLowerCase().includes(mailPersonSearch.toLowerCase()))
+                    .map((u: any) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} — {String(u.role || '').replace('_', ' ').toUpperCase()} {u.department ? `(${u.department})` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+
+            <input
+              required
+              placeholder="Notification / Email Subject"
+              value={mailSubject}
+              onChange={(e) => setMailSubject(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+            />
+            <textarea
+              required
+              rows={3}
+              placeholder="Write your notification message..."
+              value={mailBody}
+              onChange={(e) => setMailBody(e.target.value)}
+              className="w-full p-3 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+            />
             <button type="submit" className="px-4 py-2 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">
-              Send Broadcast
+              Send Notification &amp; Broadcast
             </button>
           </form>
           {bulkMails.map((m: any) => (
