@@ -9,6 +9,7 @@ interface Props {
   studentUsername?: string;
   title?: string;
   compact?: boolean;
+  showProfileVerifier?: boolean;
 }
 
 const COLORS = ['var(--brand)', 'var(--brand-accent)', 'var(--highlight)', 'var(--brand)', 'var(--status-neutral)', 'var(--brand-ink)'];
@@ -18,12 +19,38 @@ export const GitHubInspector: React.FC<Props> = ({
   studentUsername = '',
   title = 'GitHub Live Verification & Project Analyzer',
   compact = false,
+  showProfileVerifier = true,
 }) => {
+  const [mode, setMode] = useState<'repo' | 'profile'>('repo');
   const [repoUrl, setRepoUrl] = useState(initialUrl);
   const [usernameHint, setUsernameHint] = useState(studentUsername);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState<GitHubAnalysis | null>(null);
+
+  const [profileInput, setProfileInput] = useState(studentUsername ? `https://github.com/${studentUsername}` : '');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileData, setProfileData] = useState<any>(null);
+
+  const handleVerifyProfile = async (e?: React.FormEvent, overrideInput?: string) => {
+    if (e) e.preventDefault();
+    const target = (overrideInput ?? profileInput).trim();
+    if (!target) return;
+    setProfileLoading(true);
+    setProfileError('');
+    try {
+      const res = await apiRequest<any>('/api/ai/github/profile', {
+        method: 'POST',
+        body: JSON.stringify({ profileUrl: target }),
+      });
+      setProfileData(res);
+    } catch (err: any) {
+      setProfileError(err.message || 'Failed to verify GitHub profile');
+    } finally {
+      setProfileLoading(false);
+    }
+  };
 
   const handleAnalyze = async (e?: React.FormEvent, overrideUrl?: string) => {
     if (e) e.preventDefault();
@@ -71,7 +98,29 @@ export const GitHubInspector: React.FC<Props> = ({
             Inspects username, total contributors, languages %, name-wise commits, top committer on <code className="text-brand-ink">main</code> branch & project overview via GitHub API.
           </p>
         </div>
-        {!compact && (
+        {showProfileVerifier && (
+          <div className="flex gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMode('repo')}
+              className={`px-3 py-1.5 rounded-xl font-semibold cursor-pointer ${
+                mode === 'repo' ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
+              }`}
+            >
+              Verify Git Repo
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('profile')}
+              className={`px-3 py-1.5 rounded-xl font-semibold cursor-pointer ${
+                mode === 'profile' ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
+              }`}
+            >
+              Verify Git Profile
+            </button>
+          </div>
+        )}
+        {!compact && mode === 'repo' && (
           <div className="flex gap-1.5 text-xs">
             {['https://github.com/expressjs/express', 'https://github.com/pallets/flask', 'https://github.com/axios/axios'].map(
               (sample) => (
@@ -92,6 +141,125 @@ export const GitHubInspector: React.FC<Props> = ({
         )}
       </div>
 
+      {showProfileVerifier && mode === 'profile' && (
+        <div className="space-y-4">
+          <form onSubmit={handleVerifyProfile} className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+            <div className="md:col-span-9">
+              <input
+                type="text"
+                value={profileInput}
+                onChange={(e) => setProfileInput(e.target.value)}
+                placeholder="https://github.com/username or @username"
+                className="w-full px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                disabled={profileLoading}
+                className="w-full h-full py-2 px-4 rounded-xl bg-brand hover:bg-brand-strong disabled:opacity-60 text-brand-on text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {profileLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                Verify Profile
+              </button>
+            </div>
+          </form>
+
+          {profileError && (
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-600/10 border border-rose-600/35 text-rose-700 text-sm">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {profileError}
+            </div>
+          )}
+
+          {profileData && (
+            <div className="space-y-4 pt-2">
+              <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {profileData.avatarUrl && (
+                    <img src={profileData.avatarUrl} alt={profileData.username} className="w-12 h-12 rounded-full border border-[#CFC4B2]" />
+                  )}
+                  <div>
+                    <div className="text-base font-bold text-[#17151B] flex items-center gap-2">
+                      <span>{profileData.name || profileData.username}</span>
+                      <a
+                        href={profileData.profileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-medium text-brand-ink hover:underline inline-flex items-center gap-1"
+                      >
+                        @{profileData.username} <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    {profileData.bio && <div className="text-xs text-[#4A433C] mt-0.5">{profileData.bio}</div>}
+                    <div className="text-[11px] text-[#6A6158] mt-0.5 flex flex-wrap gap-3">
+                      {profileData.location && <span>Location: {profileData.location}</span>}
+                      {profileData.company && <span>Company: {profileData.company}</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Repos: <strong>{profileData.publicRepos ?? 0}</strong></span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Stars: <strong>{profileData.totalStars ?? 0}</strong></span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Followers: <strong>{profileData.followers ?? 0}</strong></span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C]">
+                  All Languages Used Across Repositories
+                </div>
+                {(profileData.languages?.length || 0) > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {profileData.languages.map((lang: any, i: number) => (
+                      <span key={i} className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold">
+                        {lang.name} ({lang.percentage}%)
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-[#6A6158]">No languages detected.</div>
+                )}
+              </div>
+
+              {(profileData.topRepos?.length || 0) > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C]">
+                    Repositories (Click &ldquo;Inspect Commits&rdquo; to view individual commit counts)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {profileData.topRepos.map((repo: any, idx: number) => (
+                      <div key={idx} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#17151B] truncate">{repo.name}</div>
+                          <div className="text-[11px] text-[#6A6158] truncate">
+                            {repo.language || 'Code'} • ★ {repo.stars ?? 0} • Forks {repo.forks ?? 0}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMode('repo');
+                            setRepoUrl(repo.htmlUrl);
+                            setUsernameHint(profileData.username);
+                            handleAnalyze(undefined, repo.htmlUrl);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-brand text-brand-on text-xs font-semibold shrink-0 cursor-pointer"
+                        >
+                          Inspect Commits
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {mode === 'repo' && (
+      <>
       <form onSubmit={handleAnalyze} className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
         <div className="md:col-span-7">
           <input
@@ -180,12 +348,18 @@ export const GitHubInspector: React.FC<Props> = ({
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158] flex items-center gap-1">
-                <Code2 className="w-3.5 h-3.5 text-brand-ink" /> Student Languages Used
+                <Code2 className="w-3.5 h-3.5 text-brand-ink" /> User Commits &amp; Languages
               </div>
               <div className="text-sm font-semibold text-[#17151B] mt-1 truncate">
-                {data.studentLanguagesUsed.slice(0, 3).join(', ') || 'N/A'}
+                {(() => {
+                  const target = (data.studentUsername || data.ownerUsername || '').toLowerCase();
+                  const match = data.nameWiseCommits.find((c) => c.username.toLowerCase() === target);
+                  return match ? `${match.totalCommits} commits (${match.mainBranchCommits} main)` : `${data.studentContributionPercent}%`;
+                })()}
               </div>
-              <div className="text-[11px] text-[#6A6158] mt-0.5">Est. Contribution: {data.studentContributionPercent}%</div>
+              <div className="text-[11px] text-[#6A6158] mt-0.5 truncate">
+                {data.studentLanguagesUsed.slice(0, 3).join(', ') || data.languages.slice(0, 3).map((l) => l.name).join(', ') || 'N/A'}
+              </div>
             </div>
           </div>
 
@@ -274,6 +448,8 @@ export const GitHubInspector: React.FC<Props> = ({
             </table>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

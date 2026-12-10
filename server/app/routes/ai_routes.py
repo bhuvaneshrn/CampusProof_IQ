@@ -41,6 +41,10 @@ class GitHubAnalyzeBody(BaseModel):
     studentUsername: Optional[str] = ""
 
 
+class GitHubProfileBody(BaseModel):
+    profileUrl: str
+
+
 class ChatBody(BaseModel):
     message: str
 
@@ -75,6 +79,33 @@ def github_analyze(
 
     record_github_verification(analysis, current_user)
     return analysis
+
+
+@router.post("/github/profile")
+def github_profile_verify(
+    body: GitHubProfileBody,
+    current_user: dict = Depends(
+        require_roles(
+            "college_admin",
+            "tnp_officer",
+            "dept_coordinator",
+            "mentor",
+            "recruiter",
+            "university_admin",
+            "main_admin",
+        )
+    ),
+):
+    """Verify any GitHub profile (all roles except student) and return profile info, repos, and languages."""
+    if not body.profileUrl.strip():
+        raise HTTPException(status_code=400, detail="GitHub profile URL or username is required.")
+    try:
+        profile = from_thread.run(partial(analyze_github_profile, body.profileUrl.strip()))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    if profile.get("analysisFailed") and not profile.get("live"):
+        raise HTTPException(status_code=502, detail=profile.get("error") or "Could not fetch GitHub profile.")
+    return profile
 
 
 @router.get("/github/jobs/{job_id}")
