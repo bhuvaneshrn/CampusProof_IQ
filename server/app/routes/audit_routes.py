@@ -27,6 +27,9 @@ def student_timeline(student_id: int, limit: int = Query(200, ge=1, le=1000),
                            current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "main_admin", "mentor", "dept_coordinator"))):
     """Placement Flight Recorder: every recorded event about one student, oldest first."""
     student = get_tenant_row(current_user, "student_profiles", student_id)       # same college or 404
+    if current_user["role"] in ("mentor", "dept_coordinator"):
+        from ..services.access import require_student_access
+        require_student_access(current_user, student)                           # allocated students / own department only
     rows = query_all(
         "SELECT seq, ts, action, actor_role, actor_name, target_type, target_id, details_json, policy_version, entry_hash "
         "FROM audit_logs WHERE college_id = $1 AND (student_id = $2 OR (target_type = 'student' AND target_id = $3)) "

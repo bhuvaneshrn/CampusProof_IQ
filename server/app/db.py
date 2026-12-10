@@ -1,5 +1,6 @@
 """Database layer (drop-in replacement for server/app/db.py; public API unchanged:
-get_db_mode, safe_json_parse, init_db, query, query_one, query_all  + new: is_postgres, pool_stats, DatabaseBusy).
+get_db_mode, safe_json_parse, init_db, query, query_one, query_all  + new: is_postgres, pool_stats, DatabaseBusy,
+transaction, in_transaction, after_commit).
 
 Why it changed (measured, see PATCH_NOTES_5):
   * psycopg2's ThreadedConnectionPool.getconn() opens NEW connections while holding the pool lock, one at a time.
@@ -22,8 +23,9 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import psycopg2
 import psycopg2.extras
@@ -48,6 +50,7 @@ _db_lock = threading.RLock()
 _init_lock = threading.RLock()
 _db_mode = "sqlite-demo"
 _keepalive_started = False
+_tx = threading.local()          # the transaction open on this thread, if any: {"conn": pg connection or None, "after": [...]}
 
 _CONN_ERRORS = ("server closed the connection", "terminating connection", "ssl syscall", "connection already closed",
                 "could not receive data", "connection not open", "ssl connection has been closed", "eof detected",
@@ -167,6 +170,14 @@ def _purge_idle() -> None:
 
 
 def _execute_pg(sql: str, params: List[Any]) -> List[dict]:
+    state = getattr(_tx, "state", None)
+    if state is not None:             # inside transaction(): its connection, no retry (a retry would split the transaction)
+        t1 = time.perf_counter()
+        with state["conn"].cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql, params or None)
+            rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+        perf.record_db(0.0, (time.perf_counter() - t1) * 1000, sql)
+        return rows
     attempts = 0
     while True:
         conn, wait_ms = _acquire()
@@ -286,12 +297,15 @@ def query(sql: str, params: Optional[List[Any]] = None) -> List[dict]:
         sq_sql, sq_params = _translate_pg_to_sqlite(sql, param_tuple)
         t0 = time.perf_counter()
         cur = _sqlite_conn.cursor()
+        in_tx = getattr(_tx, "state", None) is not None
         try:
             cur.execute(sq_sql, sq_params)
             rows = [dict(r) for r in cur.fetchall()] if cur.description else []
-            _sqlite_conn.commit()
+            if not in_tx:
+                _sqlite_conn.commit()
         except Exception:
-            _sqlite_conn.rollback()
+            if not in_tx:
+                _sqlite_conn.rollback()
             raise
         finally:
             cur.close()
@@ -306,3 +320,86 @@ def query_one(sql: str, params: Optional[List[Any]] = None) -> Optional[dict]:
 
 def query_all(sql: str, params: Optional[List[Any]] = None) -> List[dict]:
     return query(sql, params)
+
+# ------------------------------------------------------------------------------------------ transactions
+def in_transaction() -> bool:
+    return getattr(_tx, "state", None) is not None
+
+
+def after_commit(fn: Callable[[], Any]) -> None:
+    """Run fn once the open transaction commits (dropped if it rolls back); immediately when no transaction is open."""
+    state = getattr(_tx, "state", None)
+    if state is None:
+        fn()
+    else:
+        state["after"].append(fn)
+
+
+@contextmanager
+def transaction() -> Iterator[None]:
+    """Make the queries in the block one unit: all are committed together, or none if the block raises.
+
+    Works on PostgreSQL (one pooled connection is held for the block) and on the SQLite fallback (the database lock is
+    held for the block, so the block must be short). A nested transaction() joins the outer one. Work that must only
+    happen when the data is really saved (audit-chain entries) is registered with after_commit().
+    """
+    if getattr(_tx, "state", None) is not None:
+        yield
+        return
+    if _pg_pool is None and _sqlite_conn is None:
+        init_db()
+    state: dict = {"conn": None, "after": []}
+    if _pg_pool is not None:
+        conn, _wait = _acquire()
+        broken = False
+        try:
+            conn.autocommit = False
+            state["conn"] = conn
+            _tx.state = state
+            try:
+                yield
+                conn.commit()
+            except BaseException:
+                try:
+                    conn.rollback()
+                except Exception:
+                    broken = True
+                raise
+        finally:
+            _tx.state = None
+            broken = broken or bool(conn.closed)
+            if not broken:
+                try:
+                    conn.autocommit = True
+                except Exception:
+                    broken = True
+            _release(conn, broken)
+    else:
+        with _db_lock:
+            assert _sqlite_conn is not None
+            _sqlite_conn.execute("BEGIN")
+            _tx.state = state
+            try:
+                yield
+                _sqlite_conn.execute("COMMIT")
+            except BaseException:
+                _sqlite_conn.execute("ROLLBACK")
+                raise
+            finally:
+                _tx.state = None
+    for fn in state["after"]:
+        try:
+            fn()
+        except Exception as err:                       # the data is committed; a failed follow-up must not turn it into an error
+            log.error("after-commit step failed: %s", err)
+
+
+def transactional(fn: Callable) -> Callable:
+    """Decorator for a synchronous route: its writes (and the audit entries it logs) are saved together or not at all."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with transaction():
+            return fn(*args, **kwargs)
+    return wrapper

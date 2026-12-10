@@ -64,45 +64,65 @@ export function storedFileName(fileUrl: string): string | null {
   return match ? match[1] : null;
 }
 
+export interface ProtectedFile {
+  blob: Blob;
+  type: string;
+  name: string;
+}
+
 /**
- * Open an uploaded file the signed-in user is allowed to see. Stored URLs are not public: the backend issues a
- * short-lived signed link after checking access. PDFs, images and text open in a new tab; other types download.
- * The tab is opened synchronously (before any await) so popup blockers allow it.
+ * Fetch an uploaded file the signed-in user is allowed to see. Stored URLs are not public: the backend checks access
+ * (role, college, department, mentor allocation) and issues a short-lived signed link, which is then downloaded.
  */
-export async function openProtectedFile(fileUrl: string, suggestedName = 'evidence'): Promise<void> {
+export async function fetchProtectedFile(fileUrl: string): Promise<ProtectedFile> {
   const name = storedFileName(fileUrl);
   if (!name) throw new FileUnavailableError('This record does not point to a stored file.');
+  const token = getToken();
+  const linkResp = await fetch(`/api/files/${encodeURIComponent(name)}/link`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!linkResp.ok) {
+    const body = await linkResp.json().catch(() => ({}));
+    if (linkResp.status === 410) throw new FileUnavailableError(body.error || 'The file is missing on the server.');
+    if (linkResp.status === 404) throw new FileUnavailableError('File not found, or you do not have access to it.');
+    throw new Error(body.error || `Could not open the file (${linkResp.status}).`);
+  }
+  const { url } = await linkResp.json();
+  const fileResp = await fetch(url);
+  if (!fileResp.ok) throw new FileUnavailableError(`The file could not be downloaded (${fileResp.status}).`);
+  const type = (fileResp.headers.get('content-type') || '').split(';')[0].trim();
+  return { blob: new Blob([await fileResp.blob()], { type: type || 'application/octet-stream' }), type, name };
+}
+
+/** Save a fetched protected file under its stored name. */
+export function saveProtectedFile(file: ProtectedFile, suggestedName = 'evidence'): void {
+  const objectUrl = URL.createObjectURL(file.blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = file.name || suggestedName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+/**
+ * Open an uploaded file the signed-in user is allowed to see. PDFs, images and text open in a new tab; other types
+ * download. The tab is opened synchronously (before any await) so popup blockers allow it.
+ */
+export async function openProtectedFile(fileUrl: string, suggestedName = 'evidence'): Promise<void> {
   const tab = window.open('', '_blank');
   try {
-    const token = getToken();
-    const linkResp = await fetch(`/api/files/${encodeURIComponent(name)}/link`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!linkResp.ok) {
-      const body = await linkResp.json().catch(() => ({}));
-      if (linkResp.status === 410) throw new FileUnavailableError(body.error || 'The file is missing on the server.');
-      if (linkResp.status === 404) throw new FileUnavailableError('File not found, or you do not have access to it.');
-      throw new Error(body.error || `Could not open the file (${linkResp.status}).`);
-    }
-    const { url } = await linkResp.json();
-    const fileResp = await fetch(url);
-    if (!fileResp.ok) throw new FileUnavailableError(`The file could not be downloaded (${fileResp.status}).`);
-    const type = (fileResp.headers.get('content-type') || '').split(';')[0].trim();
-    const blob = new Blob([await fileResp.blob()], { type: type || 'application/octet-stream' });
-    const objectUrl = URL.createObjectURL(blob);
-    if (INLINE_TYPES.includes(type) && tab) {
+    const file = await fetchProtectedFile(fileUrl);
+    if (INLINE_TYPES.includes(file.type) && tab) {
+      const objectUrl = URL.createObjectURL(file.blob);
       tab.opener = null;
       tab.location.href = objectUrl;
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } else {
       tab?.close();
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = name || suggestedName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      saveProtectedFile(file, suggestedName);
     }
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   } catch (err) {
     tab?.close();
     throw err;

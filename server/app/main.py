@@ -52,11 +52,14 @@ from .db import get_db_mode, init_db, query, query_one
 from .routes import (
     admin_routes,
     ai_routes,
+    allocation_routes,
     audit_routes,
     auth_routes,
     branding_routes,
     browser_checks_routes,
     files_routes,
+    mentor_routes,
+    mentor_records_routes,
     placement_ops_routes,
     roles_routes,
     student_routes,
@@ -304,3 +307,6 @@ app.include_router(support_routes.router, prefix="/api")
 app.include_router(branding_routes.router, prefix="/api")
 app.include_router(placement_ops_routes.router, prefix="/api")
 app.include_router(browser_checks_routes.router, prefix="/api")
+app.include_router(mentor_routes.router, prefix="/api")
+app.include_router(mentor_records_routes.router, prefix="/api")
+app.include_router(allocation_routes.router, prefix="/api")

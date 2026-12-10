@@ -32,6 +32,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { MentorAllocationManager } from './MentorAllocationManager';
 import { apiRequest, getToken } from '../lib/api';
 
 async function downloadReportFile(url: string, filename: string) {
@@ -516,8 +517,6 @@ export const MentorsAndInterventionsPanel: React.FC<{
   const [mentorsData, setMentorsData] = useState<any>(null);
   const [interventions, setInterventions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [mForm, setMForm] = useState({ name: '', email: '', mentorType: 'College Mentor', department: 'CSE', skills: 'Python, SQL', maxCapacity: '15' });
-  const [allocForm, setAllocForm] = useState({ mentorId: '', studentId: '', skillFocus: 'Backend & Coding', programme: 'Placement Acceleration', followUpDate: '2026-12-18' });
   const [ivForm, setIvForm] = useState({ studentId: '', mentorId: '', reason: 'Low Readiness', priority: 'High', followUpDate: '2026-12-16', actionPlan: '' });
 
   const load = useCallback(async () => {
@@ -539,40 +538,6 @@ export const MentorsAndInterventionsPanel: React.FC<{
   useEffect(() => {
     void load();
   }, [load]);
-
-  const addMentor = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await apiRequest('/api/tnp/mentors', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...mForm,
-          skills: mForm.skills.split(',').map((s) => s.trim()).filter(Boolean),
-          maxCapacity: Number(mForm.maxCapacity || 15),
-        }),
-      });
-      setMForm({ name: '', email: '', mentorType: 'College Mentor', department: 'CSE', skills: 'Python, SQL', maxCapacity: '15' });
-      onMessage?.('Mentor added.');
-      void load();
-    } catch (err: any) {
-      onMessage?.(err.message);
-    }
-  };
-
-  const allocateMentor = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!allocForm.mentorId || !allocForm.studentId) return;
-    try {
-      await apiRequest('/api/tnp/mentors/allocate', {
-        method: 'POST',
-        body: JSON.stringify({ ...allocForm, mentorId: Number(allocForm.mentorId), studentId: Number(allocForm.studentId) }),
-      });
-      onMessage?.('Mentor allocated to student.');
-      void load();
-    } catch (err: any) {
-      onMessage?.(err.message);
-    }
-  };
 
   const createIntervention = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -611,55 +576,9 @@ export const MentorsAndInterventionsPanel: React.FC<{
 
   return (
     <div className="space-y-6">
-      {/* Mentor Roster & Workload */}
-      <div className="grid md:grid-cols-4 gap-4">
-        {mentors.map((m: any) => (
-          <div key={m.id} className="glass-card rounded-2xl p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand/15 text-brand-ink">{m.mentor_type}</span>
-              <span className="text-[11px] text-[#6A6158]">{m.department}</span>
-            </div>
-            <div className="text-sm font-bold text-[#17151B]">{m.name}</div>
-            <div className="text-[11px] text-[#6A6158]">Assigned: <b>{m.assignedStudentsCount}</b> / {m.max_capacity} • Overdue: <b className={m.overdueFollowUps > 0 ? 'text-rose-600' : ''}>{m.overdueFollowUps}</b></div>
-            <div className="w-full h-1.5 rounded-full bg-[#DFD7C8] overflow-hidden">
-              <div className="h-full bg-brand" style={{ width: `${m.workloadPct}%` }} />
-            </div>
-          </div>
-        ))}
-      </div>
+      <MentorAllocationManager students={students} onMessage={onMessage} onChanged={() => void load()} />
 
-      {/* Forms: Add Mentor + Allocate + Create Intervention */}
-      <div className="grid lg:grid-cols-3 gap-4">
-        <form onSubmit={addMentor} className="glass-card rounded-2xl p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><Plus className="w-3.5 h-3.5 text-brand" /> Add Mentor / Assessor</div>
-          <input required placeholder="Full Name" value={mForm.name} onChange={(e) => setMForm({ ...mForm, name: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
-          <select value={mForm.mentorType} onChange={(e) => setMForm({ ...mForm, mentorType: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
-            <option>College Mentor</option>
-            <option>Industry Mentor</option>
-            <option>Training Mentor</option>
-            <option>External Assessor</option>
-          </select>
-          <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Dept (CSE)" value={mForm.department} onChange={(e) => setMForm({ ...mForm, department: e.target.value })} className="px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
-            <input type="number" placeholder="Capacity" value={mForm.maxCapacity} onChange={(e) => setMForm({ ...mForm, maxCapacity: e.target.value })} className="px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
-          </div>
-          <button type="submit" className="w-full py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold cursor-pointer">Add Mentor</button>
-        </form>
-
-        <form onSubmit={allocateMentor} className="glass-card rounded-2xl p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><UserCheck className="w-3.5 h-3.5 text-brand-accent-ink" /> Allocate Mentor to Student</div>
-          <select required value={allocForm.mentorId} onChange={(e) => setAllocForm({ ...allocForm, mentorId: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
-            <option value="">Select Mentor</option>
-            {mentors.map((m: any) => <option key={m.id} value={m.id}>{m.name} ({m.mentor_type})</option>)}
-          </select>
-          <select required value={allocForm.studentId} onChange={(e) => setAllocForm({ ...allocForm, studentId: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">
-            <option value="">Select Student</option>
-            {students.map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.branch} • {s.readiness_score}%)</option>)}
-          </select>
-          <input placeholder="Skill / Programme Focus" value={allocForm.skillFocus} onChange={(e) => setAllocForm({ ...allocForm, skillFocus: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]" />
-          <button type="submit" className="w-full py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer">Assign Mentor</button>
-        </form>
-
+      <div className="max-w-xl">
         <form onSubmit={createIntervention} className="glass-card rounded-2xl p-4 space-y-2.5">
           <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5"><HeartHandshake className="w-3.5 h-3.5 text-brand-ink" /> Launch Student Intervention</div>
           <select required value={ivForm.studentId} onChange={(e) => setIvForm({ ...ivForm, studentId: e.target.value })} className="w-full px-3 py-1.5 rounded-xl text-xs border border-[#DFD7C8]">

@@ -1,5 +1,6 @@
 """End-to-end tests for the Main Admin operations work, run against the real app on a seeded SQLite database.
 External providers (Groq, Deepgram, GitHub) are replaced with an httpx MockTransport: no network access."""
+import time
 import importlib
 import io
 import json
@@ -143,6 +144,7 @@ def test_health_is_measured_and_recorded(app_env):
     history = app_env.get("/api/main-admin/health/history", headers=headers(MAIN)).json()
     assert len(history["snapshots"]) == 1 and history["availability"]["database"]["checks"] == 1
     # An auto-refreshing dashboard re-runs the checks live, but history keeps at most one snapshot a minute.
+    time.sleep(0.05)                                                # Windows clocks tick every ~15 ms: two fast calls can share a timestamp
     again = app_env.get("/api/main-admin/health", headers=headers(MAIN)).json()
     assert again["checkedAt"] != body["checkedAt"]
     history = app_env.get("/api/main-admin/health/history", headers=headers(MAIN)).json()

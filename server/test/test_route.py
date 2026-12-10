@@ -36,9 +36,27 @@ def mods(auth):
     svc = types.ModuleType("app.services"); svc.__path__ = []; sys.modules["app.services"] = svc
     db.get_db_mode = lambda: "test"
     ai = types.ModuleType("app.services.ai"); sys.modules["app.services.ai"] = ai
-    for f in ("evaluate_mock_interview_answers", "generate_mock_interview_from_resume", "generate_resume_with_groq"): setattr(ai, f, lambda *a, **k: None)
-    gh = types.ModuleType("app.services.github"); gh.analyze_github_repository = lambda *a, **k: None; sys.modules["app.services.github"] = gh
+    for f in ("evaluate_mock_interview_answers", "generate_mock_interview_from_resume", "generate_resume_with_groq",
+              "extract_text_from_resume_bytes", "score_resume_with_ats", "generate_mock_drive_questions_from_pdf"): setattr(ai, f, lambda *a, **k: None)
+    gh = types.ModuleType("app.services.github"); gh.analyze_github_repository = gh.analyze_github_profile = lambda *a, **k: None; sys.modules["app.services.github"] = gh
     audit = types.ModuleType("app.services.audit"); audit.log_audit = lambda a, **kw: AUDITS.append((a, kw)); sys.modules["app.services.audit"] = audit
+    spec = importlib.util.spec_from_file_location("app.services.learning_tasks", ROOT / "app" / "services" / "learning_tasks.py")
+    lt = importlib.util.module_from_spec(spec); sys.modules["app.services.learning_tasks"] = lt; spec.loader.exec_module(lt)  # real module, fake db
+    svc.learning_tasks = lt
+    spec = importlib.util.spec_from_file_location("app.services.attestations", ROOT / "app" / "services" / "attestations.py")
+    at = importlib.util.module_from_spec(spec); sys.modules["app.services.attestations"] = at; spec.loader.exec_module(at)
+    svc.attestations = at
+    spec = importlib.util.spec_from_file_location("app.services.evaluations", ROOT / "app" / "services" / "evaluations.py")
+    evm = importlib.util.module_from_spec(spec); sys.modules["app.services.evaluations"] = evm; spec.loader.exec_module(evm)
+    svc.evaluations = evm
+    spec = importlib.util.spec_from_file_location("app.services.progress", ROOT / "app" / "services" / "progress.py")
+    pgm = importlib.util.module_from_spec(spec); sys.modules["app.services.progress"] = pgm; spec.loader.exec_module(pgm)
+    svc.progress = pgm
+    spec = importlib.util.spec_from_file_location("app.services.access", ROOT / "app" / "services" / "access.py")
+    acc = importlib.util.module_from_spec(spec); sys.modules["app.services.access"] = acc; spec.loader.exec_module(acc)
+    spec = importlib.util.spec_from_file_location("app.services.consistency", ROOT / "app" / "services" / "consistency.py")
+    con = importlib.util.module_from_spec(spec); sys.modules["app.services.consistency"] = con; spec.loader.exec_module(con)  # real module, fake db
+    svc.access = acc
     routes = types.ModuleType("app.routes"); routes.__path__ = [str(ROOT / "app" / "routes")]; sys.modules["app.routes"] = routes
     out = []
     for n in ("roles_routes", "student_routes"):
@@ -98,7 +116,7 @@ def test_appeal_needs_reason_status_and_open_state(mods):
 
 def test_mentor_evaluate_does_not_complete_or_wipe_notes(mods):
     r, _ = mods; mentor = U(5, "mentor", 1)
-    T[("mentor_requests", 1)] = {"id": 1, "college_id": 1}
+    T[("mentor_requests", 1)] = {"id": 1, "college_id": 1, "student_id": 9, "mentor_id": 5}   # addressed to this mentor
     for bad in (150, -1, "abc"):
         with pytest.raises(HTTPException) as e: run(r.evaluate_mentor_request(1, {"score": bad}, mentor))
         assert code(e) == 400

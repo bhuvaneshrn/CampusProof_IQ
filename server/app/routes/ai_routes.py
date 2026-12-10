@@ -148,6 +148,10 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
         consent = safe_json_parse(student.get("consent_json"), {"recruiterVisible": True}) or {}
         if consent.get("recruiterVisible") is False:
             raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
+    elif current_user["role"] in ("mentor", "dept_coordinator"):
+        from ..services.access import require_student_access
+        require_student_access(current_user, student)   # allocated students / own department only
+    recruiter = current_user["role"] == "recruiter"
 
     user = query_one("SELECT id, name, email, department, status, created_at FROM users WHERE id = $1", [student["user_id"]])
     college = query_one("SELECT id, name, code, city FROM colleges WHERE id = $1", [student["college_id"]])
@@ -162,10 +166,18 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
         [student_id],
     )
     appeals = query_all("SELECT * FROM appeals WHERE student_id = $1 ORDER BY id DESC", [student_id])
-    audit_logs = query_all(
-        "SELECT * FROM audit_logs WHERE college_id = $1 AND target_id = $2 ORDER BY id DESC LIMIT 15",
-        [student["college_id"], str(student_id)],
+    # Only events about this student (target_id alone also matches other record types with the same id).
+    # Recruiters get neither appeals nor the internal audit trail.
+    audit_logs = [] if recruiter else query_all(
+        "SELECT * FROM audit_logs WHERE college_id = $1 AND ((target_type = 'student' AND target_id = $2) OR student_id = $3) ORDER BY id DESC LIMIT 15",
+        [student["college_id"], str(student_id), student_id],
     )
+    if recruiter:
+        appeals = []
+        # recruiters see verified, non-NDA evidence without internal review notes
+    shown_evidence = evidence if not recruiter else [
+        {k: v for k, v in e.items() if k not in ("verifier_note", "ai_suggestion", "security_scan_status")}
+        for e in evidence if e.get("status") == "Verified" and not e.get("nda_declared")]
 
     from ..services.consistency import (
         compute_canonical_readiness,
@@ -242,7 +254,7 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
                 "linkedSkills": safe_json_parse(e.get("linked_skills_json"), []),
                 "githubAnalysis": safe_json_parse(e.get("github_analysis_json"), None),
             }
-            for e in evidence
+            for e in shown_evidence
         ],
         "mockAttempts": [
             {

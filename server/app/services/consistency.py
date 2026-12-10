@@ -208,8 +208,13 @@ def compute_canonical_readiness(
 
     total = max(0, min(100, round(skill_score + academic_score + mock_score + ev_score)))
     if persist and student.get("id") and total != student.get("readiness_score"):
+        previous = student.get("readiness_score")
         query("UPDATE student_profiles SET readiness_score = $1 WHERE id = $2", [total, student["id"]])
         student["readiness_score"] = total
+        from .progress import record_readiness_change  # history for the mentor's progress comparisons
+
+        record_readiness_change(student["id"], previous, total, {
+            "skills": round(skill_score, 1), "academic": round(academic_score, 1), "mock": round(mock_score, 1), "evidence": round(ev_score, 1)})
     return total
 
 

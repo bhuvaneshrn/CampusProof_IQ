@@ -2,7 +2,7 @@ import json
 import os
 import bcrypt
 
-from .db import init_db, query, query_one
+from .db import init_db, query, query_all, query_one
 from .services.audit import log_audit
 
 
@@ -265,7 +265,7 @@ def seed_if_empty() -> dict:
             [vppcoe_id, rahul["studentId"]],
         )
         query(
-            "INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, scheduled_at) VALUES ($1,$2,$3,'attestation','Attest Backend Express API Contribution','https://github.com/expressjs/express','pending','2026-12-10 04:00 PM')",
+            "INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, scheduled_at, skill_name, description, practical_status) VALUES ($1,$2,$3,'attestation','Attest Backend Express API Contribution','https://github.com/expressjs/express','pending','2026-12-10 04:00 PM','Express.js','I built and maintain the routing and middleware layer of our Express API: request validation, error handling and pagination. The linked repository shows my commits on main.','none')",
             [rahul["studentId"], vpp_mentor_id, vppcoe_id],
         )
         query(
@@ -298,5 +298,304 @@ def seed_if_empty() -> dict:
     )
     log_audit("ELIGIBILITY_POLICY_PUBLISHED", college_id=vppcoe_id, university_id=university_id, actor_id=vpp_tnp_id, actor_name="Demo Placement Officer A", actor_role="tnp_officer", target_type="eligibility_policy", target_id=str(pol1_id), policy_version="v2.1")
 
+    _seed_mentor_workspace(vppcoe_id, vpp_mentor_id, vpp_tnp_id, md1_id, inserted)
+
     print("[Seed] CampusProof IQ database seeded successfully.")
     return {"seeded": True}
+
+
+def _seed_mentor_workspace(college_id, mentor_user_id, tnp_user_id, mock_drive_id, inserted):
+    """Demo Mentor: a mentors row linked to the account, four allocated students and some live mentorship work.
+    Dates are relative to the seeding day so the dashboard always has upcoming, due and overdue items."""
+    from datetime import date, datetime, timedelta, timezone
+
+    today = date.today()
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def day(offset):
+        return (today + timedelta(days=offset)).isoformat()
+
+    def at(offset, hhmm):
+        return f"{day(offset)}T{hhmm}"
+
+    students = {key: inserted.get(f"{key}@example.test") for key in ("student01", "student05", "student06", "student07")}
+    if not all(students.values()):
+        return
+    sid = {k: v["studentId"] for k, v in students.items()}
+    names = {k: (query_one("SELECT name FROM users WHERE id = $1", [v["userId"]]) or {}).get("name") or k for k, v in students.items()}
+
+    mentor_id = query_one(
+        """INSERT INTO mentors (user_id, college_id, name, email, mentor_type, department, skills_json, programmes_json, max_capacity, bio, office_hours)
+           VALUES ($1,$2,'Demo Mentor','mentor@example.test','College Mentor','CSE',$3,$4,12,$5,$6) RETURNING id""",
+        [mentor_user_id, college_id, json.dumps(["Node.js", "SQL", "System Design", "Docker"]), json.dumps(["Placement Acceleration"]),
+         "Backend engineering mentor for the CSE placement cohort.", "Tue & Thu, 3-5 PM, Lab 2 / Google Meet"],
+    )["id"]
+    def allocate(m_id, key, atype, focus, follow, status="active", by=tnp_user_id, recommended_by=None, event="Assigned"):
+        hist = json.dumps([{"at": now_iso, "by": "Seed data", "role": "tnp_officer", "event": event, "note": ""}])
+        query(
+            """INSERT INTO mentor_allocations (college_id, mentor_id, student_id, skill_focus, programme, status, assigned_by, recommended_by, notes,
+                   follow_up_date, allocation_type, started_at, approved_by, approved_at, history_json, updated_at)
+               VALUES ($1,$2,$3,$4,'Placement Acceleration',$5,$6,$7,'Allocated by the T&P cell.',$8,$9,$10,$6,CASE WHEN $5 = 'active' THEN $10 END,$11,$10)""",
+            [college_id, m_id, sid[key], focus, status, by, recommended_by, follow, atype, at(-30, "09:00") if status == "active" else now_iso, hist],
+        )
+
+    for key, atype, focus, follow in (("student01", "Skill", "SQL & Docker verification", day(3)), ("student05", "General", "Placement readiness recovery", day(-2)),
+                                      ("student06", "General", "Frontend interview prep", day(7)), ("student07", "Skill", "Backend fundamentals", day(5))):
+        allocate(mentor_id, key, atype, focus, follow)
+
+    # Other mentor categories (profiles without a login yet): a student can have several mentors with different focuses.
+    other = {}
+    for name, mtype, dept, skills, cap in (("Demo Industry Mentor", "Industry Mentor", "CSE", ["Cloud", "System Design"], 8),
+                                           ("Demo Training Mentor", "Training Mentor", "T&P Cell", ["Aptitude", "Communication"], 30),
+                                           ("Demo External Assessor", "External Assessor", None, ["Competency Assessment"], 40)):
+        other[mtype] = query_one(
+            """INSERT INTO mentors (college_id, name, mentor_type, department, skills_json, programmes_json, max_capacity)
+               VALUES ($1,$2,$3,$4,$5,'[]',$6) RETURNING id""", [college_id, name, mtype, dept, json.dumps(skills), cap])["id"]
+    allocate(other["Industry Mentor"], "student01", "Project", "Express API capstone", day(10))
+    allocate(other["Training Mentor"], "student05", "Programme", "Aptitude & communication bootcamp", day(4))
+    coordinator = query_one("SELECT id FROM users WHERE email = 'coordinator@example.test'")
+    allocate(other["Industry Mentor"], "student07", "Project", "IoT telemetry service", None, status="recommended", by=None,
+             recommended_by=(coordinator or {}).get("id"), event="Recommended")
+
+    # Mentorship tasks with resources, outcomes and a submission / review history (attempts are never overwritten).
+    def task(key, skill, title, ttype, due, status, desc, outcomes, resources, group=None, attempts=(), priority="Medium", started=None):
+        row = query_one(
+            """INSERT INTO learning_tasks (student_id, college_id, skill_name, title, description, task_type, due_date, status,
+                   assigned_by, mentor_id, priority, expected_outcomes, resources_json, assigned_at, started_at, attempt_count, group_key, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$14) RETURNING id""",
+            [sid[key], college_id, skill, title, desc, ttype, due, status, mentor_user_id, mentor_id, priority, outcomes,
+             json.dumps(resources), at(-8, "10:00"), started, len(attempts), group],
+        )
+        tid = row["id"]
+
+        def event(name, frm, to, note, when, actor="Demo Mentor", role="mentor", sub_id=None):
+            query("""INSERT INTO learning_task_events (college_id, task_id, student_id, submission_id, actor_name, actor_role, event,
+                         from_status, to_status, note, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
+                  [college_id, tid, sid[key], sub_id, actor, role, name, frm, to, note, when])
+
+        event("assigned", None, "pending", f"Due {due}", at(-8, "10:00"))
+        if started:
+            event("started", "pending", "in_progress", None, started, names[key], "student")
+        last = None
+        for n, (url, note, sub_status, feedback, corrections, score, sent, reviewed) in enumerate(attempts, start=1):
+            sub = query_one(
+                """INSERT INTO learning_task_submissions (college_id, task_id, student_id, attempt_no, submission_url, submission_note, status,
+                       late, submitted_at, reviewer_name, decision, feedback, corrections, score, review_started_at, reviewed_at)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,$8,$9,$10,$11,$12,$13,$14,$14) RETURNING id""",
+                [college_id, tid, sid[key], n, url, note, sub_status, sent, "Demo Mentor" if reviewed else None,
+                 {"approved": "approve", "revision_requested": "revise"}.get(sub_status), feedback, corrections, score, reviewed])
+            event("resubmitted" if n > 1 else "submitted", "needs_revision" if n > 1 else "in_progress", "submitted", f"Attempt {n}", sent,
+                  names[key], "student", sub["id"])
+            if reviewed:
+                event("approved" if sub_status == "approved" else "revision_requested", "under_review", "completed" if sub_status == "approved" else "needs_revision",
+                      feedback, reviewed, sub_id=sub["id"])
+            last = (url, note, feedback, corrections, score, sent, reviewed)
+        if last:
+            url, note, feedback, corrections, score, sent, reviewed = last
+            query("""UPDATE learning_tasks SET submission_url = $1, submission_note = $2, submitted_at = $3, reviewer_feedback = $4, score = $5,
+                     reviewed_at = $6, completed_at = CASE WHEN status = 'completed' THEN $6 END WHERE id = $7""",
+                  [url or "", note or "", sent, "\n\n".join(x for x in (feedback, f"Corrections:\n{corrections}" if corrections else None) if x) or None,
+                   score, reviewed, tid])
+
+    sql_docs = [{"kind": "link", "title": "PostgreSQL tutorial: joins", "url": "https://www.postgresql.org/docs/current/tutorial-join.html"},
+                {"kind": "link", "title": "SQLBolt interactive lessons", "url": "https://sqlbolt.com/"}]
+    api_docs = [{"kind": "link", "title": "Express routing guide", "url": "https://expressjs.com/en/guide/routing.html"},
+                {"kind": "link", "title": "REST API pagination patterns", "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status"}]
+    task("student05", "SQL", "Solve 20 SQL join & aggregation problems", "practice", day(-3), "pending",
+         "Solve 20 problems covering INNER/LEFT joins, GROUP BY with HAVING and window functions. Push your solutions as .sql files with a short README.",
+         "Write correct multi-table joins without hints.\nUse GROUP BY / HAVING and one window function confidently.", sql_docs, priority="High")
+    task("student05", "Java", "Spring Boot CRUD API with tests", "mini_project", day(6), "in_progress",
+         "Build a CRUD API for a 'courses' resource with Spring Boot and JPA. Include at least five JUnit tests.",
+         "Structure a layered Spring Boot service.\nWrite meaningful unit tests.", [{"kind": "link", "title": "Spring Boot guide", "url": "https://spring.io/guides/gs/rest-service"}],
+         started=at(-4, "18:00"))
+    task("student07", "Docker", "Containerise the IoT telemetry service", "mini_project", day(4), "submitted",
+         "Write a multi-stage Dockerfile and a docker-compose file that runs the service with PostgreSQL. Document the commands in the README.",
+         "Build small, reproducible images.\nRun a multi-container setup locally.", [{"kind": "link", "title": "Docker multi-stage builds", "url": "https://docs.docker.com/build/building/multi-stage/"}],
+         started=at(-7, "17:00"), attempts=(
+             ("https://github.com/docker/awesome-compose", "First version of the Dockerfile.", "revision_requested",
+              "Good start, but the image is 1.2 GB.", "Use a multi-stage build and a slim base image.\nDo not copy node_modules into the image.", 55, at(-5, "21:10"), at(-4, "11:00")),
+             ("https://github.com/docker/awesome-compose", "Switched to a multi-stage build; image is now 180 MB. Added compose file.", "submitted",
+              None, None, None, at(-1, "20:30"), None)))
+    group = "seed-rest-api"
+    task("student01", "Node.js", "REST API with pagination and validation", "mini_project", day(5), "in_progress",
+         "Build an Express REST API for a 'jobs' resource with cursor pagination, request validation and error handling.",
+         "Design paginated endpoints.\nValidate input and return consistent errors.", api_docs, group=group, started=at(-2, "19:00"))
+    task("student07", "Node.js", "REST API with pagination and validation", "mini_project", day(5), "pending",
+         "Build an Express REST API for a 'jobs' resource with cursor pagination, request validation and error handling.",
+         "Design paginated endpoints.\nValidate input and return consistent errors.", api_docs, group=group)
+    task("student01", "SQL", "Normalise the placement database schema", "practice", day(-6), "completed",
+         "Take the provided flat placement spreadsheet and design a 3NF schema with keys and constraints.",
+         "Apply normal forms and choose keys.", sql_docs, started=at(-10, "16:00"), attempts=(
+             ("https://github.com/pallets/flask", "Schema diagram and DDL in /db.", "approved", "Clean 3NF design with sensible constraints.", None, 88,
+              at(-7, "19:00"), at(-6, "10:30")),))
+    task("student06", "SQL", "Mock SQL assessment (timed, 45 min)", "assessment", day(2), "pending",
+         "Take the timed SQL assessment on the mock drive page and submit your score screenshot.",
+         "Complete a timed SQL test above 70%.", [])
+
+    # Attestation history: one approved claim and one returned for more evidence (with the student's original request kept).
+    def attestation(key, skill_name, status, description, project, events, proficiency=None, comments=None, corrections=None):
+        skill = query_one("SELECT * FROM skills WHERE student_id = $1 AND name = $2", [sid[key], skill_name])
+        req = query_one(
+            """INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, skill_id, skill_name,
+                   description, evidence_ids_json, proficiency_level, outcome_notes, corrections, decided_by, decided_at, practical_status,
+                   attempt_count, updated_at)
+               VALUES ($1,$2,$3,'attestation',$4,$5,$6,$7,$8,$9,'[]',$10,$11,$12,$2,$13,'none',1,$13) RETURNING id""",
+            [sid[key], mentor_user_id, college_id, f"Attestation: {skill_name}", project, status, (skill or {}).get("id"), skill_name,
+             description, proficiency, comments, corrections, events[-1][1]])
+        for event, when, actor, role, frm, to, text, corr in events:
+            query("""INSERT INTO attestation_events (college_id, request_id, student_id, actor_name, actor_role, event, from_status, to_status,
+                         proficiency_level, comments, corrections, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)""",
+                  [college_id, req["id"], sid[key], actor, role, event, frm, to, proficiency if event == "approved" else None, text, corr, when])
+        if skill and status == "completed":
+            query("UPDATE skills SET proficiency_level = $1, attested_request_id = $2 WHERE id = $3", [proficiency, req["id"], skill["id"]])
+
+    attestation("student01", "TypeScript", "completed",
+                "Typed the whole service layer of our placement tracker in strict TypeScript, including generics for the repository pattern.",
+                "https://github.com/microsoft/TypeScript",
+                [("requested", at(-12, "10:00"), names["student01"], "student", None, "pending", "Requesting attestation for TypeScript.", None),
+                 ("approved", at(-10, "15:30"), "Demo Mentor", "mentor", "pending", "completed",
+                  "Walked through the generic repository code; strong understanding of strict typing.", None)],
+                proficiency="Advanced", comments="Walked through the generic repository code; strong understanding of strict typing.")
+    attestation("student01", "Docker", "resubmission_requested",
+                "I containerised my Express API and run it with docker-compose alongside PostgreSQL.",
+                "https://github.com/docker/awesome-compose",
+                [("requested", at(-6, "09:00"), names["student01"], "student", None, "pending", "Please attest my Docker skills.", None),
+                 ("resubmission_requested", at(-4, "17:00"), "Demo Mentor", "mentor", "pending", "resubmission_requested",
+                  "The linked repo is a public sample, not your own work.",
+                  "Link your own repository with the Dockerfile you wrote.\nAdd a short note on how you reduced the image size.")],
+                comments="The linked repo is a public sample, not your own work.",
+                corrections="Link your own repository with the Dockerfile you wrote.\nAdd a short note on how you reduced the image size.")
+
+    for key, pct_scores in (("student05", (24, 15, 15)), ("student05", (14, 8, 9))):  # second attempt is the latest: a decline
+        query(
+            """INSERT INTO mock_attempts (mock_drive_id, student_id, college_id, target_role, aptitude_score, aptitude_total, machine_score, machine_total,
+                   interview_score, interview_total, status, weak_topics_json, reason_codes_json, feedback)
+               VALUES ($1,$2,$3,'Backend Developer',$4,30,$5,20,$6,20,'Completed',$7,'[]',$8)""",
+            [mock_drive_id, sid[key], college_id, *pct_scores, json.dumps(["SQL Joins", "OOP"]), "Machine-scored mock attempt."],
+        )
+
+    for key, title, mtype, when, status, notes, concerns, recs, follow, fstatus in (
+        ("student05", "Readiness recovery plan", "Academic support", at(-6, "15:00"), "completed",
+         "Agreed a 3-week SQL + Java plan; backlog exam prep discussed.",
+         "Worried the backlog exam clashes with the mock drive week.",
+         "Finish the SQL joins task first, then one timed mock per week.", day(-1), "pending"),
+        ("student01", "Docker evidence review", "Technical review", at(2, "16:00"), "scheduled", None, None, None, None, "none"),
+        ("student06", "Interview preparation check-in", "Career guidance", at(4, "11:30"), "scheduled", None, None, None, None, "none"),
+    ):
+        hist = [{"at": f"{now_iso}", "by": "Seed", "event": "Scheduled", "note": f"Scheduled for {when}"}]
+        if status == "completed":
+            hist.append({"at": f"{now_iso}", "by": "Seed", "event": "Marked completed", "note": f"Follow-up set for {follow}"})
+        query(
+            """INSERT INTO mentor_meetings (college_id, mentor_id, student_id, title, meeting_type, scheduled_at, duration_minutes, mode, location,
+                   agenda, status, notes, student_concerns, recommendations, follow_up_date, follow_up_status, history_json, created_by, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,30,'Online','Google Meet',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16)""",
+            [college_id, mentor_id, sid[key], title, mtype, when, f"Agenda: {title}.", status, notes, concerns, recs, follow, fstatus,
+             json.dumps(hist), mentor_user_id, now_iso],
+        )
+
+    s05 = query_one("SELECT readiness_score FROM student_profiles WHERE id = $1", [sid["student05"]]) or {}
+    query(
+        """INSERT INTO student_interventions (college_id, student_id, mentor_id, reason, status, priority, follow_up_date, readiness_before,
+               skills_before_count, action_plan, learning_gaps, observations, history_json, created_by, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,'In Progress','High',$5,$6,0,$7,$8,$9,$10,$11,$12,$12)""",
+        [college_id, sid["student05"], mentor_id, "Readiness declined after the second mock attempt", day(5), float(s05.get("readiness_score") or 0),
+         "Daily SQL joins practice set; resubmit the OOP task; one timed mock per week.",
+         "SQL joins and OOP design scored lowest in both mock attempts; no verified backend skill yet.",
+         "Engaged in sessions but submits late; needs smaller weekly targets.",
+         json.dumps([{"at": now_iso, "by": "Seed", "status": "In Progress", "note": "Intervention opened"}]), mentor_user_id, now_iso],
+    )
+
+    prog_id = query_one(
+        """INSERT INTO mentor_training_programmes (college_id, mentor_id, title, skill_area, scheduled_date, end_date, status, participants_count,
+               completion_rate, description, mode) VALUES ($1,$2,'SQL Mastery Sprint','SQL & Databases',$3,$4,'active',0,0,$5,'Hybrid') RETURNING id""",
+        [college_id, mentor_id, day(-7), day(14), "Three-week sprint: joins, window functions, indexing and a graded capstone."],
+    )["id"]
+    for key, status, progress in (("student05", "in_progress", 35), ("student06", "in_progress", 60), ("student01", "enrolled", 10)):
+        query("""INSERT INTO mentor_programme_enrollments (college_id, programme_id, student_id, status, progress, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$6)""", [college_id, prog_id, sid[key], status, progress, now_iso])
+    query("UPDATE mentor_training_programmes SET participants_count = 3, completion_rate = 35 WHERE id = $1", [prog_id])
+
+    query(
+        """INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, scheduled_at, mode, location, updated_at)
+           VALUES ($1,$2,$3,'viva','React + TypeScript project viva','https://github.com/vitejs/vite','scheduled',$4,'Offline','Lab 2',$5)""",
+        [sid["student06"], mentor_user_id, college_id, at(3, "14:00"), now_iso],
+    )
+    # A walkthrough that needed a follow-up attempt (attempt 1 evaluated; attempt 2 scheduled at the same project).
+    first_viva = query_one(
+        """INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, scheduled_at, mode, location,
+               instructions, source_type, source_label, subject_key, score, outcome_notes, decided_by, decided_at, duration_minutes, updated_at, created_at)
+           VALUES ($1,$2,$3,'walkthrough','Library management API walkthrough','https://github.com/expressjs/express','follow_up',$4,'Online',
+               'Google Meet',$5,'github','GitHub project','url:github.com/expressjs/express',45,$6,$2,$7,30,$7,$7) RETURNING id""",
+        [sid["student05"], mentor_user_id, college_id, at(-5, "11:00"), "Walk through the routing layer and your SQL schema.",
+         "Follow-up attempt needed: 9/20 (45.0%)", now_iso],
+    )["id"]
+    query("""INSERT INTO viva_events (college_id, request_id, student_id, actor_id, actor_name, event, from_status, to_status, scheduled_to, note, created_at)
+             VALUES ($1,$2,$3,$4,'Demo Mentor','scheduled',NULL,'scheduled',$5,'Walk through the routing layer and your SQL schema.',$6),
+                    ($1,$2,$3,$4,'Demo Mentor','evaluated','scheduled','follow_up',NULL,'Follow-up attempt needed: 9/20 (45.0%)',$6)""",
+          [college_id, first_viva, sid["student05"], mentor_user_id, at(-5, "11:00"), now_iso])
+    query(
+        """INSERT INTO viva_evaluations (college_id, request_id, student_id, mentor_id, evaluator_id, evaluator_name, subject_key, subject_label, attempt_no,
+               questions_json, rubric_json, understanding, explanation, total_score, max_score, score_pct, previous_score_pct, trend, verdict, outcome,
+               code_reviewed, code_notes, observations, comments, strengths, recommendations, created_at)
+           VALUES ($1,$2,$3,$4,$5,'Demo Mentor','url:github.com/expressjs/express','GitHub project',1,$6,$7,2,2,9,20,45.0,NULL,'first',
+               'Needs improvement','follow_up',TRUE,'Routes are copied from a tutorial; error handling is missing.',
+               'Could explain the routes but not why the schema joins three tables for a simple lookup.',NULL,'Clear REST naming.',
+               'Normalise the schema and add an error-handling middleware, then walk me through it again.',$8)""",
+        [college_id, first_viva, sid["student05"], mentor_id, mentor_user_id,
+         json.dumps([{"question": "Why three joins for a book lookup?", "answer": "I followed the tutorial.", "rating": 1, "notes": None},
+                     {"question": "How are errors returned to the client?", "answer": "Express shows them.", "rating": 2, "notes": "No middleware"}]),
+         json.dumps({"understanding": 2, "walkthrough": 2, "ownership": 3, "questions": 2}), now_iso],
+    )
+    query(
+        """INSERT INTO mentor_requests (student_id, mentor_id, college_id, request_type, title, artifact_url, status, scheduled_at, mode, location,
+               instructions, source_type, source_label, subject_key, previous_request_id, duration_minutes, reschedule_count, updated_at, created_at)
+           VALUES ($1,$2,$3,'walkthrough','Library management API walkthrough','https://github.com/expressjs/express','scheduled',$4,'Online',
+               'Google Meet','Show the normalised schema and the new error middleware.','github','GitHub project',
+               'url:github.com/expressjs/express',$5,30,0,$6,$6)""",
+        [sid["student05"], mentor_user_id, college_id, at(-1, "16:00"), first_viva, now_iso],
+    )
+
+    # Interview rubric reports: two mentor-led mock interviews for student06, the second one better.
+    def criteria(scores, note):
+        keys = ("communication", "technical_knowledge", "problem_solving", "coding_ability", "project_explanation", "confidence_presentation")
+        return json.dumps({k: {"score": v, "comments": f"{note} ({k.replace('_', ' ')}).", "strengths": None, "improvements": None}
+                           for k, v in zip(keys, scores)})
+    for title, when, scores, readiness, strengths, weaknesses, recs in (
+        ("Mock technical interview 1", day(-20), (5, 5, 4, 5, 6, 4), "Needs more practice", "Explains own React project well.",
+         "Hesitant; weak on algorithms.", "Daily DSA practice; record two mock answers a week."),
+        ("Mock technical interview 2", day(-3), (7, 6, 6, 6, 8, 6), "Nearly ready", "Much more structured answers.",
+         "Still slow on dynamic programming.", "Two DP problems a day; one more mock in two weeks."),
+    ):
+        total = sum(scores)
+        query("""INSERT INTO interview_reviews (college_id, student_id, mentor_id, mentor_name, source_type, title, interview_date, criteria_json,
+                     overall_score, max_score, overall_pct, readiness, strengths, weaknesses, recommendations, summary, created_at)
+                 VALUES ($1,$2,$3,'Demo Mentor','live',$4,$5,$6,$7,60,$8,$9,$10,$11,$12,NULL,$13)""",
+              [college_id, sid["student06"], mentor_id, title, when, criteria(scores, title), total, round(total * 100 / 60, 1), readiness,
+               strengths, weaknesses, recs, f"{when}T18:00:00Z"])
+
+    query(
+        """INSERT INTO mentor_feedback (college_id, mentor_id, student_id, category, rating, strengths, improvements, comments, shared_with_student, created_at)
+           VALUES ($1,$2,$3,'Technical',3,'Consistent attendance; good Java basics.','SQL joins and time management on tests.','Follow the sprint plan.',TRUE,$4)""",
+        [college_id, mentor_id, sid["student05"], now_iso],
+    )
+
+    # Progress history: where each student stood when mentorship began (30 days ago), so the progress module has a baseline.
+    for key, readiness_shift, downgrade in (("student01", -12, True), ("student05", 6, False), ("student06", -9, True), ("student07", -4, False)):
+        from .services.consistency import compute_canonical_readiness
+        prof = query_one("SELECT * FROM student_profiles WHERE id = $1", [sid[key]])
+        compute_canonical_readiness(prof, query_all("SELECT * FROM skills WHERE student_id = $1", [sid[key]]),
+                                    query_all("SELECT * FROM evidence_items WHERE student_id = $1", [sid[key]]),
+                                    query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [sid[key]]), persist=True)
+        query("DELETE FROM progress_snapshots WHERE student_id = $1", [sid[key]])  # the recalculation above is not history
+        st_row = query_one("SELECT readiness_score FROM student_profiles WHERE id = $1", [sid[key]]) or {}
+        skill_rows = query_all("SELECT name, state, proficiency_level, confidence FROM skills WHERE student_id = $1", [sid[key]])
+        then = {k["name"]: {"state": "Evidence-linked" if downgrade and k.get("state") == "Verified" else k.get("state"),
+                            "proficiency": None if downgrade else k.get("proficiency_level"), "confidence": k.get("confidence")} for k in skill_rows}
+        query("""INSERT INTO progress_snapshots (college_id, student_id, readiness, components_json, verified_skills, pending_skills, skills_json,
+                     assessment_pct, task_completion_pct, source, created_at) VALUES ($1,$2,$3,'{}',$4,$5,$6,NULL,NULL,'mentorship_start',$7)""",
+              [college_id, sid[key], max(0, min(100, float(st_row.get("readiness_score") or 0) + readiness_shift)),
+               len([v for v in then.values() if v["state"] == "Verified"]), len([v for v in then.values() if v["state"] != "Verified"]),
+               json.dumps(then, sort_keys=True), f"{at(-30, '09:00')}:00Z"])
+    # the seeded intervention opened at the student's (recalculated) readiness
+    query("""UPDATE student_interventions SET readiness_before = (SELECT readiness_score FROM student_profiles WHERE id = $1)
+             WHERE student_id = $1""", [sid["student05"]])

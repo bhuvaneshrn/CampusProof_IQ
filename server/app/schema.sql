@@ -593,3 +593,354 @@ ALTER TABLE student_profiles ADD COLUMN address TEXT;
 ALTER TABLE student_profiles ADD COLUMN phone TEXT;
 ALTER TABLE student_profiles ADD COLUMN parent_phone TEXT;
 ALTER TABLE student_profiles ADD COLUMN parent_email TEXT;
+
+-- 0010_college_admin_enhancements
+ALTER TABLE departments ADD COLUMN coordinator_user_id INTEGER;
+ALTER TABLE departments ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+CREATE TABLE IF NOT EXISTS academic_years (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  start_year INTEGER NOT NULL,
+  end_year INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS academic_batches (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER NOT NULL,
+  department_id INTEGER,
+  department_code TEXT NOT NULL,
+  academic_year_id INTEGER,
+  batch_name TEXT NOT NULL,
+  admission_year INTEGER NOT NULL,
+  graduation_year INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE eligibility_policies ADD COLUMN effective_date TEXT;
+ALTER TABLE eligibility_policies ADD COLUMN updated_by TEXT;
+ALTER TABLE eligibility_policies ADD COLUMN updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE eligibility_policies ADD COLUMN is_university_policy BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE eligibility_policies ADD COLUMN acknowledged BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE eligibility_policies ADD COLUMN acknowledged_by TEXT;
+ALTER TABLE eligibility_policies ADD COLUMN acknowledged_at TIMESTAMPTZ;
+
+-- 0011_mentor_workspace
+ALTER TABLE mentor_requests ADD COLUMN skill_id INTEGER;
+ALTER TABLE mentor_requests ADD COLUMN mode TEXT;
+ALTER TABLE mentor_requests ADD COLUMN location TEXT;
+ALTER TABLE mentor_requests ADD COLUMN outcome_notes TEXT;
+ALTER TABLE mentor_requests ADD COLUMN decided_by INTEGER;
+ALTER TABLE mentor_requests ADD COLUMN decided_at TEXT;
+ALTER TABLE mentor_requests ADD COLUMN updated_at TEXT;
+ALTER TABLE mentor_requests ADD COLUMN skill_name TEXT;
+ALTER TABLE mentor_requests ADD COLUMN description TEXT;
+ALTER TABLE mentor_requests ADD COLUMN evidence_ids_json TEXT DEFAULT '[]';
+ALTER TABLE mentor_requests ADD COLUMN proficiency_level TEXT;
+ALTER TABLE mentor_requests ADD COLUMN observations TEXT;
+ALTER TABLE mentor_requests ADD COLUMN corrections TEXT;
+ALTER TABLE mentor_requests ADD COLUMN practical_status TEXT DEFAULT 'none';
+ALTER TABLE mentor_requests ADD COLUMN practical_notes TEXT;
+ALTER TABLE mentor_requests ADD COLUMN attempt_count INTEGER DEFAULT 1;
+ALTER TABLE mentor_requests ADD COLUMN resubmission_due TEXT;
+ALTER TABLE mentor_requests ADD COLUMN instructions TEXT;
+ALTER TABLE mentor_requests ADD COLUMN source_type TEXT;
+ALTER TABLE mentor_requests ADD COLUMN source_id INTEGER;
+ALTER TABLE mentor_requests ADD COLUMN source_label TEXT;
+ALTER TABLE mentor_requests ADD COLUMN subject_key TEXT;
+ALTER TABLE mentor_requests ADD COLUMN cancel_reason TEXT;
+ALTER TABLE mentor_requests ADD COLUMN cancelled_at TEXT;
+ALTER TABLE mentor_requests ADD COLUMN reschedule_count INTEGER DEFAULT 0;
+ALTER TABLE mentor_requests ADD COLUMN previous_request_id INTEGER;
+ALTER TABLE mentor_requests ADD COLUMN duration_minutes INTEGER;
+ALTER TABLE skills ADD COLUMN proficiency_level TEXT;
+ALTER TABLE skills ADD COLUMN attested_request_id INTEGER;
+ALTER TABLE learning_tasks ADD COLUMN assigned_by INTEGER;
+ALTER TABLE learning_tasks ADD COLUMN mentor_id INTEGER;
+ALTER TABLE learning_tasks ADD COLUMN priority TEXT DEFAULT 'Medium';
+ALTER TABLE learning_tasks ADD COLUMN score INTEGER;
+ALTER TABLE learning_tasks ADD COLUMN reviewed_at TEXT;
+ALTER TABLE learning_tasks ADD COLUMN completed_at TEXT;
+ALTER TABLE learning_tasks ADD COLUMN expected_outcomes TEXT;
+ALTER TABLE learning_tasks ADD COLUMN resources_json TEXT DEFAULT '[]';
+ALTER TABLE learning_tasks ADD COLUMN start_date TEXT;
+ALTER TABLE learning_tasks ADD COLUMN assigned_at TEXT;
+ALTER TABLE learning_tasks ADD COLUMN started_at TEXT;
+ALTER TABLE learning_tasks ADD COLUMN submitted_at TEXT;
+ALTER TABLE learning_tasks ADD COLUMN attempt_count INTEGER DEFAULT 0;
+ALTER TABLE learning_tasks ADD COLUMN group_key TEXT;
+ALTER TABLE learning_tasks ADD COLUMN updated_at TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN allocation_type TEXT DEFAULT 'General';
+ALTER TABLE mentor_allocations ADD COLUMN started_at TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN ended_at TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN end_reason TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN reassigned_from_id INTEGER;
+ALTER TABLE mentor_allocations ADD COLUMN approved_by INTEGER;
+ALTER TABLE mentor_allocations ADD COLUMN approved_at TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN change_request TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN change_requested_at TEXT;
+ALTER TABLE mentor_allocations ADD COLUMN history_json TEXT DEFAULT '[]';
+ALTER TABLE mentor_allocations ADD COLUMN updated_at TEXT;
+ALTER TABLE mentors ADD COLUMN bio TEXT;
+ALTER TABLE mentors ADD COLUMN office_hours TEXT;
+ALTER TABLE mentors ADD COLUMN phone TEXT;
+ALTER TABLE mentor_training_programmes ADD COLUMN description TEXT;
+ALTER TABLE mentor_training_programmes ADD COLUMN end_date TEXT;
+ALTER TABLE mentor_training_programmes ADD COLUMN mode TEXT;
+CREATE TABLE IF NOT EXISTS mentor_programme_enrollments (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  programme_id INTEGER REFERENCES mentor_training_programmes(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'enrolled',
+  progress INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (programme_id, student_id));
+CREATE TABLE IF NOT EXISTS mentor_meetings (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  meeting_type TEXT NOT NULL DEFAULT 'One-on-one',
+  scheduled_at TEXT NOT NULL,
+  duration_minutes INTEGER NOT NULL DEFAULT 30,
+  mode TEXT NOT NULL DEFAULT 'Online',
+  location TEXT,
+  agenda TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  notes TEXT,
+  action_items TEXT,
+  follow_up_date TEXT,
+  follow_up_status TEXT NOT NULL DEFAULT 'none',
+  follow_up_notes TEXT,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mentor_feedback (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  category TEXT NOT NULL DEFAULT 'General',
+  rating INTEGER,
+  strengths TEXT,
+  improvements TEXT,
+  comments TEXT,
+  shared_with_student BOOLEAN DEFAULT TRUE,
+  related_type TEXT,
+  related_id INTEGER,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mentor_evaluations (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  mentor_id INTEGER REFERENCES mentors(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_id INTEGER NOT NULL,
+  rubric_json TEXT NOT NULL DEFAULT '{}',
+  total_score REAL NOT NULL DEFAULT 0,
+  max_score REAL NOT NULL DEFAULT 0,
+  verdict TEXT,
+  comments TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_type, source_id, mentor_id));
+CREATE TABLE IF NOT EXISTS learning_task_submissions (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  task_id INTEGER REFERENCES learning_tasks(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  attempt_no INTEGER NOT NULL DEFAULT 1,
+  submission_url TEXT,
+  submission_note TEXT,
+  file_url TEXT,
+  file_name TEXT,
+  status TEXT NOT NULL DEFAULT 'submitted',
+  late BOOLEAN DEFAULT FALSE,
+  submitted_at TEXT NOT NULL,
+  reviewer_id INTEGER,
+  reviewer_name TEXT,
+  decision TEXT,
+  feedback TEXT,
+  corrections TEXT,
+  score INTEGER,
+  review_started_at TEXT,
+  reviewed_at TEXT);
+CREATE TABLE IF NOT EXISTS learning_task_events (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  task_id INTEGER REFERENCES learning_tasks(id) ON DELETE CASCADE,
+  student_id INTEGER,
+  submission_id INTEGER,
+  actor_id INTEGER,
+  actor_name TEXT,
+  actor_role TEXT,
+  event TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS attestation_events (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  request_id INTEGER REFERENCES mentor_requests(id) ON DELETE CASCADE,
+  student_id INTEGER,
+  actor_id INTEGER,
+  actor_name TEXT,
+  actor_role TEXT,
+  event TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  proficiency_level TEXT,
+  comments TEXT,
+  observations TEXT,
+  corrections TEXT,
+  score INTEGER,
+  rubric_json TEXT,
+  snapshot_json TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS github_verifications (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  evidence_id INTEGER,
+  repo_url TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  ownership TEXT,
+  quality_rating INTEGER,
+  contribution_pct REAL,
+  observations TEXT,
+  comments TEXT,
+  skills_json TEXT DEFAULT '[]',
+  analysis_json TEXT DEFAULT '{}',
+  verifier_id INTEGER,
+  verifier_name TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS viva_evaluations (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  request_id INTEGER REFERENCES mentor_requests(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  mentor_id INTEGER,
+  evaluator_id INTEGER,
+  evaluator_name TEXT,
+  subject_key TEXT NOT NULL,
+  subject_label TEXT,
+  attempt_no INTEGER NOT NULL,
+  questions_json TEXT DEFAULT '[]',
+  rubric_json TEXT DEFAULT '{}',
+  understanding INTEGER,
+  explanation INTEGER,
+  total_score REAL,
+  max_score REAL,
+  score_pct REAL,
+  previous_score_pct REAL,
+  trend TEXT,
+  verdict TEXT,
+  outcome TEXT,
+  code_reviewed BOOLEAN DEFAULT FALSE,
+  code_notes TEXT,
+  observations TEXT,
+  comments TEXT,
+  strengths TEXT,
+  recommendations TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS viva_events (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  request_id INTEGER REFERENCES mentor_requests(id) ON DELETE CASCADE,
+  student_id INTEGER,
+  actor_id INTEGER,
+  actor_name TEXT,
+  event TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  scheduled_from TEXT,
+  scheduled_to TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS assessment_reviews (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  attempt_id INTEGER REFERENCES mock_attempts(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  mentor_id INTEGER,
+  mentor_name TEXT,
+  version INTEGER NOT NULL,
+  question_marks_json TEXT DEFAULT '[]',
+  rubric_json TEXT DEFAULT '{}',
+  machine_score REAL,
+  machine_max REAL,
+  mentor_score REAL,
+  mentor_max REAL,
+  mentor_pct REAL,
+  verdict TEXT,
+  final_result TEXT,
+  strengths TEXT,
+  weaknesses TEXT,
+  comments TEXT,
+  recommendations TEXT,
+  recommended_tasks_json TEXT DEFAULT '[]',
+  created_task_ids_json TEXT DEFAULT '[]',
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS interview_reviews (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  mentor_id INTEGER,
+  mentor_name TEXT,
+  source_type TEXT NOT NULL,
+  source_id INTEGER,
+  title TEXT NOT NULL,
+  interview_date TEXT,
+  criteria_json TEXT NOT NULL DEFAULT '{}',
+  overall_score REAL,
+  max_score REAL,
+  overall_pct REAL,
+  readiness TEXT,
+  strengths TEXT,
+  weaknesses TEXT,
+  recommendations TEXT,
+  summary TEXT,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_viva_evaluations_subject ON viva_evaluations (student_id, subject_key, attempt_no);
+CREATE INDEX IF NOT EXISTS idx_viva_events_request ON viva_events (request_id, id);
+CREATE INDEX IF NOT EXISTS idx_assessment_reviews_attempt ON assessment_reviews (attempt_id, version);
+CREATE INDEX IF NOT EXISTS idx_interview_reviews_student ON interview_reviews (student_id, id);
+ALTER TABLE student_interventions ADD COLUMN learning_gaps TEXT;
+ALTER TABLE student_interventions ADD COLUMN observations TEXT;
+ALTER TABLE student_interventions ADD COLUMN closed_at TEXT;
+ALTER TABLE mentor_meetings ADD COLUMN student_concerns TEXT;
+ALTER TABLE mentor_meetings ADD COLUMN recommendations TEXT;
+ALTER TABLE mentor_meetings ADD COLUMN history_json TEXT DEFAULT '[]';
+ALTER TABLE mentor_meetings ADD COLUMN follow_up_completed_at TEXT;
+ALTER TABLE mentor_meetings ADD COLUMN parent_meeting_id INTEGER;
+CREATE TABLE IF NOT EXISTS progress_snapshots (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  readiness REAL,
+  components_json TEXT DEFAULT '{}',
+  verified_skills INTEGER,
+  pending_skills INTEGER,
+  skills_json TEXT DEFAULT '{}',
+  assessment_pct REAL,
+  task_completion_pct REAL,
+  source TEXT NOT NULL,
+  created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_progress_snapshots_student ON progress_snapshots (student_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_attestation_events_request ON attestation_events (request_id, id);
+CREATE INDEX IF NOT EXISTS idx_github_verifications_student ON github_verifications (student_id, id);
+CREATE INDEX IF NOT EXISTS idx_learning_task_submissions_task ON learning_task_submissions (task_id, attempt_no);
+CREATE INDEX IF NOT EXISTS idx_learning_task_events_task ON learning_task_events (task_id, id);
+CREATE INDEX IF NOT EXISTS idx_learning_task_submissions_file ON learning_task_submissions (file_url);
+CREATE INDEX IF NOT EXISTS idx_mentor_meetings_mentor ON mentor_meetings (mentor_id, status, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_mentor_feedback_mentor ON mentor_feedback (mentor_id, student_id);
+CREATE INDEX IF NOT EXISTS idx_mentor_evaluations_mentor ON mentor_evaluations (mentor_id, source_type);
+CREATE INDEX IF NOT EXISTS idx_learning_tasks_mentor ON learning_tasks (mentor_id, status);
+CREATE INDEX IF NOT EXISTS idx_mentors_user ON mentors (user_id);
+CREATE INDEX IF NOT EXISTS idx_mentor_allocations_student ON mentor_allocations (student_id, status);

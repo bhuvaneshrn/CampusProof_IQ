@@ -6,10 +6,6 @@ import {
   CalendarCheck,
   HeartHandshake,
   FileSpreadsheet,
-  ClipboardCheck,
-  Video,
-  Award,
-  History,
   Briefcase,
   Search,
   Star,
@@ -19,10 +15,12 @@ import {
   Loader2,
   Mail,
   GitBranch,
+  UserPlus,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
+import { MentorAllocationManager } from '../components/MentorAllocationManager';
 
 // Navigation configs
 export const DEPT_NAV = [
@@ -32,17 +30,8 @@ export const DEPT_NAV = [
   { id: 'drives', label: 'Drive Participation', icon: CalendarCheck },
   { id: 'support', label: 'Support List', icon: HeartHandshake },
   { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
+  { id: 'mentors', label: 'Mentor Allocation', icon: UserPlus },
   { id: 'reports', label: 'Department Reports', icon: FileSpreadsheet },
-];
-
-export const MENTOR_NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'attestation', label: 'Attestation Requests', icon: ClipboardCheck },
-  { id: 'walkthrough', label: 'Walkthrough / Viva', icon: Video },
-  { id: 'assessment', label: 'Assessment Evaluation', icon: Award },
-  { id: 'rubric', label: 'Interview Rubric Review', icon: CheckCircle },
-  { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
-  { id: 'history', label: 'My History', icon: History },
 ];
 
 export const RECRUITER_NAV = [
@@ -61,6 +50,11 @@ export const RECRUITER_NAV = [
 export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
   const [data, setData] = useState<any>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
+  const [toast, setToast] = useState('');
+  const showToast = (m: string) => {
+    setToast(m);
+    setTimeout(() => setToast(''), 3500);
+  };
 
   useEffect(() => {
     apiRequest('/api/dept/workspace').then(setData);
@@ -158,102 +152,13 @@ export const DeptCoordinatorPortal: React.FC<{ activePage: string }> = ({ active
       {activePage === 'git_verify' && (
         <GitHubInspector title="Department Coordinator — Git Repository & Profile Verification" />
       )}
+      {activePage === 'mentors' && <MentorAllocationManager students={data.students} onMessage={showToast} />}
+      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs">{toast}</div>}
 
       {activePage === 'reports' && (
         <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#4A433C]">
           Department {data.department}: {data.kpis.totalStudents} students, {data.kpis.placedCount} placed, Average Readiness {data.kpis.avgReadiness}%.
         </div>
-      )}
-    </div>
-  );
-};
-
-// =====================================================================
-// 2. MENTOR / ASSESSOR PORTAL (6 Pages)
-// =====================================================================
-export const MentorPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
-  const [data, setData] = useState<any>(null);
-  const [toast, setToast] = useState('');
-  const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
-
-  const load = () => apiRequest('/api/mentor/workspace').then(setData);
-  useEffect(() => {
-    load();
-  }, []);
-
-  if (!data) {
-    return (
-      <div className="p-12 flex justify-center text-[#6A6158]">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Mentor Portal...
-      </div>
-    );
-  }
-
-  const evaluate = async (id: number, status: string, score = 85) => {
-    await apiRequest(`/api/mentor/requests/${id}/evaluate`, {
-      method: 'POST',
-      body: JSON.stringify({ status, score, rubricNotes: 'Verified via supervised GitHub walkthrough & viva.' }),
-    });
-    setToast(`Request ${status}!`);
-    setTimeout(() => setToast(''), 3000);
-    load();
-  };
-
-  return (
-    <div className="space-y-6">
-      <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
-      {toast && <div className="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs">{toast}</div>}
-
-      {(activePage === 'dashboard' || activePage === 'attestation' || activePage === 'walkthrough') && (
-        <>
-          <GitHubInspector title="Mentor — Verify Student GitHub Contribution & Main Branch Commits" />
-          <div className="space-y-3">
-            <h3 className="text-sm font-bold text-[#17151B]">Pending Attestation & Walkthrough Requests</h3>
-            {data.requests.map((r: any) => (
-              <div key={r.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap justify-between items-center gap-3 text-xs">
-                <div>
-                  <div className="text-sm font-bold text-[#17151B]">
-                    {r.student_name} ({r.branch}) — {r.title}
-                  </div>
-                  <div className="text-[#6A6158]">
-                    Type: {r.request_type} • Scheduled: {r.scheduled_at} • Status: <strong className="text-brand-ink">{r.status}</strong>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => setSelectedStudentId(r.student_id)} className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] text-[#17151B] cursor-pointer">
-                    Student Overview
-                  </button>
-                  <button onClick={() => evaluate(r.id, 'confirmed', 90)} className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on cursor-pointer">
-                    Confirm Attestation
-                  </button>
-                  <button onClick={() => evaluate(r.id, 'declined', 40)} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white cursor-pointer">
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {(activePage === 'assessment' || activePage === 'rubric' || activePage === 'history') && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-bold text-[#17151B]">Mock Interview & Machine Assessment Submissions</h3>
-          {data.mockAttempts.map((m: any) => (
-            <div key={m.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex justify-between">
-              <div>
-                <strong className="text-[#17151B]">{m.student_name}</strong> ({m.branch}) — {m.target_role}
-                <div className="text-[#6A6158]">{m.feedback}</div>
-              </div>
-              <div className="text-brand-ink font-semibold">
-                Apt {m.aptitude_score}/30 • Machine {m.machine_score}/20 • Int {m.interview_score}/20
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {activePage === 'git_verify' && (
-        <GitHubInspector title="Mentor — Git Repository & Profile Verification" />
       )}
     </div>
   );
