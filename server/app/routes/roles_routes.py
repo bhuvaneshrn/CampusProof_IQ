@@ -1645,25 +1645,48 @@ def evaluate_mentor_request(req_id: int, body: Dict[str, Any],
     return {"message": "Evaluation saved."}
 
 
+def _compute_drive_status(d: dict) -> str:
+    raw = str(d.get("status") or "").strip().lower()
+    if raw in ("pending_tnp", "pending"):
+        return "Pending T&P Approval"
+    if raw in ("completed", "closed"):
+        return "Completed"
+    drive_date = str(d.get("drive_date") or "").strip()[:10]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if drive_date:
+        if drive_date < today:
+            return "Completed"
+        if drive_date == today:
+            return "Ongoing"
+        return "Upcoming"
+    if raw in ("ongoing", "active", "open"):
+        return "Ongoing"
+    return "Upcoming"
+
+
 @router.get("/recruiter/workspace")
 def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", "tnp_officer", "college_admin"))):
     college_id = resolve_college_id(current_user)
-    drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY drive_date DESC, id DESC", [college_id])
     students = query_all(
-        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
+        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.placed_company, sp.placed_package_lpa, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
         [college_id],
     )
-    skills = query_all("SELECT * FROM skills WHERE college_id = $1 AND state = $2", [college_id, "Verified"])
+    all_skills = query_all("SELECT * FROM skills WHERE college_id = $1 ORDER BY confidence DESC", [college_id])
     evidence = query_all(
-        "SELECT id, student_id, type, title, source_url, status, nda_declared, security_scan_status FROM evidence_items WHERE college_id = $1 AND status = 'Verified' AND nda_declared = FALSE",
+        "SELECT id, student_id, type, title, source_url, status, nda_declared, security_scan_status, linked_skills_json, github_analysis_json FROM evidence_items WHERE college_id = $1 AND nda_declared = FALSE ORDER BY id DESC",
+        [college_id],
+    )
+    mock_attempts = query_all(
+        "SELECT id, student_id, target_role, aptitude_score, aptitude_total, machine_score, machine_total, interview_score, interview_total, created_at FROM mock_attempts WHERE college_id = $1 ORDER BY id DESC",
         [college_id],
     )
     shortlist = query_all(
-        "SELECT rs.*, u.name AS student_name, sp.branch, sp.cgpa FROM recruiter_shortlists rs JOIN student_profiles sp ON sp.id = rs.student_id JOIN users u ON u.id = sp.user_id WHERE rs.college_id = $1 ORDER BY rs.id DESC",
+        "SELECT rs.*, u.name AS student_name, sp.branch, sp.cgpa, sp.batch_year FROM recruiter_shortlists rs JOIN student_profiles sp ON sp.id = rs.student_id JOIN users u ON u.id = sp.user_id WHERE rs.college_id = $1 ORDER BY rs.id DESC",
         [college_id],
     )
     interviews = query_all(
-        "SELECT da.*, u.name AS student_name, sp.branch, d.company_name, d.role_title FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 AND da.stage IN ('Shortlisted','Interviewing','Offered','Joined')",
+        "SELECT da.id, da.student_id, da.drive_id, da.stage, da.interview_slot, da.interview_feedback, da.offer_package_lpa, da.offer_status, u.name AS student_name, sp.branch, sp.batch_year, d.company_name, d.role_title, d.drive_date FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 ORDER BY da.id DESC",
         [college_id],
     )
     consented = []
@@ -1671,23 +1694,142 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
         consent = safe_json_parse(s.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
         if consent.get("recruiterVisible") is False:
             continue
-        verified = [sk for sk in skills if sk["student_id"] == s["id"]]
-        ev = [e for e in evidence if e["student_id"] == s["id"]]
+        st_skills = [sk for sk in all_skills if sk["student_id"] == s["id"]]
+        verified = [sk for sk in st_skills if sk.get("state") == "Verified"]
+        ev_linked = [sk for sk in st_skills if sk.get("state") == "Evidence-linked"]
+        ai_inferred = [sk for sk in st_skills if sk.get("state") == "Observed"]
+        self_declared = [sk for sk in st_skills if sk.get("state") == "Claimed"]
+
+        st_ev = [e for e in evidence if e["student_id"] == s["id"] and e.get("type") in ("github_repo", "private_project", "github_profile")]
+        projects = []
+        for e in st_ev:
+            if e.get("type") == "github_profile":
+                continue
+            ga = safe_json_parse(e.get("github_analysis_json"), {}) or {}
+            st_label = e.get("status") or "Pending"
+            ver_status = (
+                "Verified" if st_label == "Verified"
+                else "Verification Failed" if st_label == "Rejected"
+                else "Pending Verification" if e.get("source_url")
+                else "Unlinked"
+            )
+            members = ga.get("totalMembers")
+            projects.append({
+                "id": e["id"],
+                "title": e.get("title"),
+                "sourceUrl": e.get("source_url"),
+                "verificationStatus": ver_status,
+                "securityScanStatus": e.get("security_scan_status"),
+                "technologies": safe_json_parse(e.get("linked_skills_json"), []),
+                "totalMembers": members,
+                "contributionPercent": ga.get("studentContributionPercent"),
+                "isGroupProject": bool(members and int(members) > 1),
+            })
+
+        st_mocks = [m for m in mock_attempts if m["student_id"] == s["id"]]
+        latest_mock = st_mocks[0] if st_mocks else None
+        assessment_summary = (
+            {
+                "targetRole": latest_mock.get("target_role"),
+                "aptitude": f"{latest_mock.get('aptitude_score', 0)}/{latest_mock.get('aptitude_total', 30)}",
+                "machine": f"{latest_mock.get('machine_score', 0)}/{latest_mock.get('machine_total', 20)}",
+                "interview": f"{latest_mock.get('interview_score', 0)}/{latest_mock.get('interview_total', 20)}",
+                "totalPct": round(
+                    ((latest_mock.get("aptitude_score", 0) + latest_mock.get("machine_score", 0) + latest_mock.get("interview_score", 0))
+                     / max(1, (latest_mock.get("aptitude_total", 30) + latest_mock.get("machine_total", 20) + latest_mock.get("interview_total", 20)))) * 100
+                ),
+            }
+            if latest_mock
+            else None
+        )
+        st_apps = [
+            {
+                "company": iv["company_name"],
+                "role": iv["role_title"],
+                "stage": iv["stage"],
+                "driveDate": iv.get("drive_date"),
+            }
+            for iv in interviews
+            if iv["student_id"] == s["id"]
+        ]
+
+        def _fmt_skill(sk: dict, label: str) -> dict:
+            return {
+                "name": sk["name"],
+                "confidence": sk.get("confidence"),
+                "source": sk.get("source"),
+                "verifiedAt": sk.get("verified_at"),
+                "categoryLabel": label,
+            }
+
         consented.append(
             {
-                **s,
+                **{k: v for k, v in s.items() if k not in ("consent_json", "target_roles_json")},
+                "graduationYear": s.get("batch_year"),
+                "readinessExplanation": "Calculated from officer-verified skills, assessment scores, and verified project evidence.",
                 "targetRoles": safe_json_parse(s.get("target_roles_json"), []),
-                "verifiedSkills": [{"name": v["name"], "source": v["source"], "verifiedAt": v.get("verified_at")} for v in verified],
-                "evidenceItems": ev,
+                "verifiedSkills": [_fmt_skill(v, "Officer/Assessment Verified") for v in verified],
+                "evidenceLinkedSkills": [_fmt_skill(v, "Evidence-linked (Pending Verification)") for v in ev_linked],
+                "aiInferredSkills": [_fmt_skill(v, "AI-Inferred (Not Verified)") for v in ai_inferred],
+                "selfDeclaredSkills": [_fmt_skill(v, "Self-Declared") for v in self_declared],
+                "projects": projects,
+                "assessmentSummary": assessment_summary,
+                "placementHistory": st_apps,
                 "matchReasons": [f"{v['name']} verified ({v['source']})" for v in verified[:3]],
             }
         )
+
+    formatted_drives = [
+        {
+            **d,
+            "computedStatus": _compute_drive_status(d),
+            "mustHaveSkills": safe_json_parse(d.get("must_have_skills_json"), []),
+        }
+        for d in drives
+    ]
     return {
-        "drives": [{**d, "mustHaveSkills": safe_json_parse(d.get("must_have_skills_json"), [])} for d in drives],
+        "drives": formatted_drives,
         "candidates": consented,
         "shortlist": [{**s, "matchReasons": safe_json_parse(s.get("match_reasons_json"), [])} for s in shortlist],
-        "interviews": interviews,
+        "interviews": [iv for iv in interviews if iv.get("stage") in ("Shortlisted", "Interviewing", "Offered", "Joined", "Rejected")],
     }
+
+
+@router.get("/recruiter/candidates/{student_id}/resume.pdf")
+def download_recruiter_candidate_resume_pdf(
+    student_id: int,
+    current_user: dict = Depends(require_roles("recruiter", "tnp_officer", "college_admin")),
+):
+    from ..services.ai import build_candidate_resume_pdf, generate_resume_with_groq
+
+    student = get_tenant_row(current_user, "student_profiles", student_id)
+    if current_user["role"] == "recruiter":
+        consent = safe_json_parse(student.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
+        if consent.get("recruiterVisible") is False:
+            raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
+
+    user = query_one("SELECT id, name, email FROM users WHERE id = $1", [student["user_id"]]) or {"name": "Candidate", "email": ""}
+    college = query_one("SELECT id, name, code FROM colleges WHERE id = $1", [student["college_id"]])
+    skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student_id])
+    evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1 AND nda_declared = FALSE", [student_id])
+
+    gen = from_thread.run(
+        partial(
+            generate_resume_with_groq,
+            student={**student, "collegeName": (college or {}).get("name")},
+            user=user,
+            skills=skills,
+            evidence=evidence,
+            draft_resume_text=student.get("resume_text"),
+        )
+    )
+    pdf_bytes = build_candidate_resume_pdf(user=user, student=student, college=college, resume=gen["resume"])
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", user.get("name") or "Candidate")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_fname}_CampusProof_Resume.pdf"'},
+    )
 
 
 @router.post("/recruiter/requirements", status_code=201)

@@ -8,10 +8,12 @@ interface Props {
   onClose: () => void;
 }
 
-/** Evidence-linked skills have evidence attached but have NOT been confirmed by an officer; never show them as verified. */
+/** Clearly distinguish verified, evidence-linked, AI-inferred, and self-declared skills. */
 function skillStateLabel(state: string) {
-  if (state === 'Verified') return 'Officer-verified';
-  if (state === 'Evidence-linked') return 'Evidence-linked (not verified)';
+  if (state === 'Verified') return 'Officer/Assessment Verified';
+  if (state === 'Evidence-linked') return 'Evidence-linked (Not Verified)';
+  if (state === 'Observed') return 'AI-Inferred (Not Verified)';
+  if (state === 'Claimed') return 'Self-Declared (Claimed)';
   return state;
 }
 
@@ -47,18 +49,32 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
           </div>
           <div className="flex items-center gap-2">
             {data && !loading && (
-              <button
-                type="button"
-                onClick={() =>
-                  downloadFile(
-                    `/api/ai/student-overview/${studentId}/document.pdf`,
-                    `${(data.user?.name || 'Student').replace(/\s+/g, '_')}_Overview_Dossier.pdf`
-                  )
-                }
-                className="px-3 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" /> Download Clean Document (PDF)
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadFile(
+                      `/api/recruiter/candidates/${studentId}/resume.pdf`,
+                      `${(data.user?.name || 'Candidate').replace(/\s+/g, '_')}_CampusProof_Resume.pdf`
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Resume PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadFile(
+                      `/api/ai/student-overview/${studentId}/document.pdf`,
+                      `${(data.user?.name || 'Student').replace(/\s+/g, '_')}_Overview_Dossier.pdf`
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Download Clean Document (PDF)
+                </button>
+              </>
             )}
             <button
               onClick={onClose}
@@ -145,19 +161,21 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                       ))}
                     </ul>
                   </div>
-                  <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
-                    <div className="text-xs font-semibold text-brand-ink mb-1.5 flex items-center gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Risks & Recommended Action
+                  {!data.recruiterRestricted && (
+                    <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                      <div className="text-xs font-semibold text-brand-ink mb-1.5 flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" /> Risks &amp; Recommended Action
+                      </div>
+                      <ul className="text-xs text-[#4A433C] space-y-1">
+                        {(data.aiOverview?.riskFactors || []).map((r: string, i: number) => (
+                          <li key={i}>• {r}</li>
+                        ))}
+                      </ul>
+                      <div className="text-xs text-brand-ink mt-2">
+                        <strong>Intervention:</strong> {data.aiOverview?.recommendedIntervention}
+                      </div>
                     </div>
-                    <ul className="text-xs text-[#4A433C] space-y-1">
-                      {(data.aiOverview?.riskFactors || []).map((r: string, i: number) => (
-                        <li key={i}>• {r}</li>
-                      ))}
-                    </ul>
-                    <div className="text-xs text-brand-ink mt-2">
-                      <strong>Intervention:</strong> {data.aiOverview?.recommendedIntervention}
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -400,21 +418,23 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                 </div>
               )}
 
-              <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
-                  <Shield className="w-3.5 h-3.5 text-brand-accent-ink" /> Recent Audit Trail
+              {!data.recruiterRestricted && (
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
+                    <Shield className="w-3.5 h-3.5 text-brand-accent-ink" /> Recent Audit Trail
+                  </div>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto text-xs">
+                    {(data.auditLogs || []).map((log: any) => (
+                      <div key={log.id} className="flex justify-between text-[#6A6158]">
+                        <span>
+                          <strong className="text-[#2D2824]">{log.action}</strong> by {log.actor_name} ({log.actor_role})
+                        </span>
+                        <span className="font-mono text-[10px] text-[#7E746A]">#{log.entry_hash}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="space-y-1.5 max-h-32 overflow-y-auto text-xs">
-                  {(data.auditLogs || []).map((log: any) => (
-                    <div key={log.id} className="flex justify-between text-[#6A6158]">
-                      <span>
-                        <strong className="text-[#2D2824]">{log.action}</strong> by {log.actor_name} ({log.actor_role})
-                      </span>
-                      <span className="font-mono text-[10px] text-[#7E746A]">#{log.entry_hash}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
             </>
           )}
         </div>

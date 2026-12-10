@@ -6,8 +6,127 @@ from typing import Any, List, Optional
 
 import httpx
 
+from xml.sax.saxutils import escape as _xml_escape
 from ..db import safe_json_parse
 from .integrations import Timer, connector_for_groq_key, get_secret, record_event
+
+
+_UNICODE_HYPHENS = ("\u00ad", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212")
+
+
+def pdf_safe_text(value: Any, allow_markup: bool = False) -> str:
+    """Normalize Unicode punctuation (e.g. non-breaking hyphens U+2011) to WinAnsi-safe ASCII and strip None/null."""
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if s in ("None", "null", "[None]", "undefined"):
+        return ""
+    for ch in _UNICODE_HYPHENS:
+        s = s.replace(ch, "-")
+    s = (
+        s.replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2022", "*")
+        .replace("\u00a0", " ")
+    )
+    # Remove any remaining non-latin-1 characters that render as black squares in ReportLab Helvetica
+    s = s.encode("latin-1", errors="ignore").decode("latin-1")
+    return s if allow_markup else _xml_escape(s)
+
+
+def build_candidate_resume_pdf(*, user: dict, student: dict, college: Optional[dict], resume: dict) -> bytes:
+    """Build a clean, hyphen-safe, zero-[None] evidence-backed Resume PDF for students and recruiters."""
+    import io
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=45, rightMargin=45, topMargin=45, bottomMargin=45)
+    styles = getSampleStyleSheet()
+    title_st = ParagraphStyle("TitleCustom", parent=styles["Heading1"], fontSize=18, textColor=colors.HexColor("#17151B"), spaceAfter=4)
+    sub_st = ParagraphStyle("SubCustom", parent=styles["Normal"], fontSize=9.5, textColor=colors.HexColor("#6A6158"), spaceAfter=6)
+    head_st = ParagraphStyle("HeadCustom", parent=styles["Heading2"], fontSize=11.5, textColor=colors.HexColor("#BF3B0B"), spaceBefore=8, spaceAfter=4)
+    body_st = ParagraphStyle("BodyCustom", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#17151B"), leading=14, spaceAfter=4)
+
+    name_txt = pdf_safe_text(user.get("name") or "Candidate")
+    college_txt = pdf_safe_text((college or {}).get("name") or "CampusProof IQ")
+    branch_txt = pdf_safe_text(student.get("branch"))
+    cgpa_txt = pdf_safe_text(student.get("cgpa"))
+    sub_parts = [p for p in [pdf_safe_text(user.get("email")), college_txt, f"Branch: {branch_txt}" if branch_txt else "", f"CGPA: {cgpa_txt}" if cgpa_txt else ""] if p]
+
+    story = [
+        Paragraph(name_txt, title_st),
+        Paragraph(" | ".join(sub_parts), sub_st),
+    ]
+    gh_parts = []
+    if student.get("github_username"):
+        gh_parts.append(f"GitHub: https://github.com/{pdf_safe_text(student['github_username'])}")
+    if student.get("leetcode_solved"):
+        gh_parts.append(f"LeetCode Solved: {pdf_safe_text(student['leetcode_solved'])}")
+    if gh_parts:
+        story.append(Paragraph(" | ".join(gh_parts), sub_st))
+
+    headline = pdf_safe_text(resume.get("headline") or "Evidence-Verified Candidate")
+    if headline:
+        story.append(Paragraph(headline, head_st))
+    summary = pdf_safe_text(resume.get("summary"))
+    if summary:
+        story.append(Paragraph(summary, body_st))
+
+    verified_list = [pdf_safe_text(x) for x in (resume.get("verifiedSkills") or []) if pdf_safe_text(x)]
+    if verified_list:
+        story.append(Paragraph("VERIFIED SKILLS (EVIDENCE-GATED)", head_st))
+        story.append(Paragraph("  *  ".join(verified_list), body_st))
+
+    add_list = [pdf_safe_text(x) for x in (resume.get("additionalSkills") or []) if pdf_safe_text(x)]
+    if add_list:
+        story.append(Paragraph("ADDITIONAL / SELF-DECLARED & AI-OBSERVED SKILLS", head_st))
+        story.append(Paragraph("  *  ".join(add_list), body_st))
+
+    projects = [p for p in (resume.get("projects") or []) if isinstance(p, dict) and pdf_safe_text(p.get("title"))]
+    if projects:
+        story.append(Paragraph("PROJECTS & VERIFIED CONTRIBUTIONS", head_st))
+        for proj in projects:
+            p_title = pdf_safe_text(proj.get("title"))
+            badge = pdf_safe_text(proj.get("verificationBadge"))
+            header_line = f"<b>{p_title}</b> [{badge}]" if badge else f"<b>{p_title}</b>"
+            story.append(Paragraph(header_line, body_st))
+            stack = [pdf_safe_text(t) for t in (proj.get("techStack") or []) if pdf_safe_text(t)]
+            if stack:
+                story.append(Paragraph(f"Stack: {', '.join(stack)}", sub_st))
+            for h in proj.get("highlights") or []:
+                h_txt = pdf_safe_text(h)
+                if h_txt:
+                    story.append(Paragraph(f"- {h_txt}", body_st))
+
+    edu = resume.get("education") or {}
+    edu_degree = pdf_safe_text(edu.get("degree") or (f"B.E. / B.Tech in {branch_txt}" if branch_txt else ""))
+    edu_inst = pdf_safe_text(edu.get("institution") or (college or {}).get("name"))
+    edu_cgpa = pdf_safe_text(edu.get("cgpa") or student.get("cgpa"))
+    edu_batch = pdf_safe_text(edu.get("batch") or student.get("batch_year"))
+    if edu_degree or edu_inst:
+        story.append(Paragraph("EDUCATION", head_st))
+        line1 = " - ".join(p for p in [edu_degree, edu_inst] if p)
+        if line1:
+            story.append(Paragraph(line1, body_st))
+        line2 = " | ".join(p for p in [f"CGPA: {edu_cgpa}" if edu_cgpa else "", f"Batch: {edu_batch}" if edu_batch else ""] if p)
+        if line2:
+            story.append(Paragraph(line2, body_st))
+
+    achievements = [pdf_safe_text(a) for a in (resume.get("achievements") or []) if pdf_safe_text(a)]
+    if achievements:
+        story.append(Paragraph("VERIFIED ACHIEVEMENTS", head_st))
+        for a in achievements:
+            story.append(Paragraph(f"- {a}", body_st))
+
+    story.append(Spacer(1, 12))
+    story.append(Paragraph("Generated by CampusProof IQ - Every verified skill and project badge is backed by auditable records.", sub_st))
+    doc.build(story)
+    return buf.getvalue()
 
 
 async def call_groq(api_key: str, model: str, messages: List[dict], temperature: float = 0.4, json_mode: bool = False) -> str:
@@ -64,25 +183,53 @@ async def generate_resume_with_groq(
     api_key = (get_secret("GROQ_RESUME_API_KEY") or "").strip()
     model = (os.getenv("GROQ_RESUME_MODEL") or "openai/gpt-oss-120b").strip()
 
-    verified_skills = [s for s in skills if s.get("state") in ("Verified", "Evidence-linked")]
-    github_projects = [e for e in evidence if e.get("type") in ("github_repo", "private_project")]
+    verified_skills = [s for s in skills if s.get("state") == "Verified"]
+    evidence_linked_skills = [s for s in skills if s.get("state") == "Evidence-linked"]
+    observed_skills = [s for s in skills if s.get("state") == "Observed"]
+    claimed_skills = [s for s in skills if s.get("state") == "Claimed"]
+    github_projects = [e for e in evidence if e.get("type") in ("github_repo", "private_project") and (e.get("title") or "").strip()]
     default_role = (safe_json_parse(student.get("target_roles_json"), ["Software Engineer"]) or ["Software Engineer"])[0]
     role = target_role or default_role
+
+    def _project_badge(p: dict) -> str:
+        st = (p.get("status") or "").strip()
+        if st == "Verified":
+            return "Verified"
+        if st == "Rejected":
+            return "Verification Failed"
+        return "Pending Verification" if st else "Project Contribution"
+
+    def _project_context(p: dict) -> dict:
+        ga = safe_json_parse(p.get("github_analysis_json"), {}) or {}
+        members = ga.get("totalMembers")
+        share = ga.get("studentContributionPercent")
+        return {
+            "title": p.get("title"),
+            "url": p.get("source_url"),
+            "status": _project_badge(p),
+            "skills": safe_json_parse(p.get("linked_skills_json"), []),
+            "isGroupProject": bool(members and int(members) > 1),
+            "contributionPercent": share,
+        }
 
     if api_key:
         try:
             prompt = f"""You are an expert ATS Resume Architect for CampusProof IQ (an evidence-verified EdTech placement platform).
 Create a crisp, high-impact, truthful, ATS-optimized structured JSON resume for this student.
-ONLY mark skills as verified if they appear in the verifiedSkills list. Incorporate any strong points from the uploaded draft resume if provided.
+STRICT ACCURACY RULES:
+1. ONLY put skills from 'Officer-Verified Skills' into verifiedSkills. Put Evidence-linked, AI-Observed, and Self-Declared skills in additionalSkills with their label.
+2. NEVER invent technologies, metrics, or responsibilities not present in the provided records or draft notes.
+3. NEVER claim a student independently built a feature if isGroupProject is true unless contributionPercent >= 80; describe team projects as collaborative contributions.
+4. NEVER output null, None, or [None] anywhere. Use plain ASCII hyphens (-).
 
 Student Name: {user.get('name')}
 Email: {user.get('email')}
 Branch: {student.get('branch')}, Batch: {student.get('batch_year')}, CGPA: {student.get('cgpa')}, Backlogs: {student.get('backlogs')}
 Target Role: {role}
 GitHub: {student.get('github_username') or 'Not linked'} | LeetCode Solved: {student.get('leetcode_solved') or 0}
-Verified & Linked Skills: {json.dumps([{'name': s['name'], 'state': s['state'], 'source': s['source'], 'confidence': s['confidence']} for s in verified_skills])}
-All Skills: {json.dumps([{'name': s['name'], 'state': s['state']} for s in skills])}
-Projects & Evidence: {json.dumps([{'title': p['title'], 'url': p.get('source_url'), 'skills': safe_json_parse(p.get('linked_skills_json'), [])} for p in github_projects])}
+Officer-Verified Skills: {json.dumps([{'name': s['name'], 'source': s['source'], 'confidence': s['confidence']} for s in verified_skills])}
+Other Skills (Not Yet Officer-Verified): {json.dumps([{'name': s['name'], 'state': s['state']} for s in (evidence_linked_skills + observed_skills + claimed_skills)])}
+Projects & Evidence: {json.dumps([_project_context(p) for p in github_projects])}
 Uploaded Resume Draft / Notes: {draft_resume_text or student.get('resume_text') or 'None provided'}
 
 Return valid JSON with exact keys:
@@ -97,9 +244,32 @@ Return valid JSON with exact keys:
   "atsScore": number,
   "improvementTips": string[]
 }}"""
-            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.3, True)
+            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.2, True)
             parsed = safe_json_parse(raw, None)
             if isinstance(parsed, dict) and parsed.get("summary"):
+                # Post-process to guarantee zero [None] and strict verifiedSkills gating
+                allowed_verified = {s["name"].lower() for s in verified_skills}
+                cleaned_projects = []
+                for idx, proj in enumerate(parsed.get("projects") or []):
+                    if not isinstance(proj, dict) or not (proj.get("title") or "").strip() or str(proj.get("title")).strip() in ("None", "[None]"):
+                        continue
+                    badge = proj.get("verificationBadge")
+                    if not badge or str(badge).strip() in ("None", "[None]", "null"):
+                        badge = _project_badge(github_projects[idx]) if idx < len(github_projects) else "Project Contribution"
+                    cleaned_projects.append({
+                        "title": str(proj["title"]).strip(),
+                        "techStack": [str(t) for t in (proj.get("techStack") or []) if t and str(t) not in ("None", "null")],
+                        "highlights": [str(h) for h in (proj.get("highlights") or []) if h and str(h) not in ("None", "null")],
+                        "verificationBadge": str(badge),
+                    })
+                parsed["projects"] = cleaned_projects
+                if verified_skills:
+                    parsed["verifiedSkills"] = [
+                        v for v in (parsed.get("verifiedSkills") or [])
+                        if any(vn in str(v).lower() for vn in allowed_verified)
+                    ] or [f"{s['name']} (Verified)" for s in verified_skills]
+                else:
+                    parsed["verifiedSkills"] = []
                 return {"provider": "groq-resume-api", "model": model, "resume": parsed}
         except Exception as err:
             print(f"[Groq Resume Fallback]: {err}")
@@ -108,25 +278,30 @@ Return valid JSON with exact keys:
         "provider": "fallback-after-error" if api_key else "built-in-evidence-builder (set GROQ_RESUME_API_KEY for live LLM)",
         "model": "deterministic-evidence-v1",
         "resume": {
-            "headline": f"{role} | {student.get('branch')} ({student.get('batch_year')}) | {len(verified_skills)} Evidence-Verified Skills",
+            "headline": f"{role} | {student.get('branch')} ({student.get('batch_year')}) | {len(verified_skills)} Officer-Verified Skills",
             "summary": (
                 f"{student.get('branch')} undergraduate (CGPA {student.get('cgpa')}) targeting {role} roles. "
-                f"Backed by {len(verified_skills)} evidence-verified competencies"
+                f"Backed by {len(verified_skills)} officer-verified competencies"
                 + (f", {student.get('leetcode_solved')}+ DSA problems solved" if student.get("leetcode_solved") else "")
-                + (f", and verified GitHub engineering (@{student.get('github_username')})" if student.get("github_username") else "")
+                + (f", and linked GitHub (@{student.get('github_username')})" if student.get("github_username") else "")
                 + "."
             ),
-            "verifiedSkills": [f"{s['name']} ({s['state']})" for s in verified_skills],
+            "verifiedSkills": [f"{s['name']} (Verified)" for s in verified_skills],
             "additionalSkills": [f"{s['name']} ({s['state']})" for s in skills if s.get("state") != "Verified"],
             "projects": [
                 {
                     "title": p["title"],
-                    "techStack": safe_json_parse(p.get("linked_skills_json"), ["Git", "REST API"]),
+                    "techStack": safe_json_parse(p.get("linked_skills_json"), []) or ["Git"],
                     "highlights": [
-                        f"Verified via {p['type'].replace('_', ' ')} ({p['status']}) with security scan: {p.get('security_scan_status')}.",
-                        f"Repository / Evidence link: {p['source_url']}" if p.get("source_url") else "Mentor-reviewed academic artifact.",
+                        f"Status: {_project_badge(p)} ({p['type'].replace('_', ' ')})"
+                        + (f" - Security scan: {p['security_scan_status']}" if p.get("security_scan_status") else ""),
+                        *(
+                            [f"Repository link: {p['source_url']}"]
+                            if p.get("source_url")
+                            else []
+                        ),
                     ],
-                    "verificationBadge": "CampusProof Verified" if p.get("status") == "Verified" else p.get("status"),
+                    "verificationBadge": _project_badge(p),
                 }
                 for p in github_projects
             ],
@@ -138,8 +313,8 @@ Return valid JSON with exact keys:
             },
             "achievements": [
                 *([f"Solved {student.get('leetcode_solved')} algorithmic problems on LeetCode"] if student.get("leetcode_solved") else []),
-                *(["Enhanced and validated from student-uploaded resume draft"] if draft_resume_text else []),
-                "Zero-fabrication CampusProof IQ Verified Competency Transcript",
+                *(["Enhanced from student-submitted resume draft"] if draft_resume_text else []),
+                "CampusProof IQ Evidence-Backed Competency Transcript",
             ],
             "atsScore": min(96, 68 + len(verified_skills) * 4 + (8 if github_projects else 0)),
             "improvementTips": [

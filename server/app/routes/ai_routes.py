@@ -21,10 +21,13 @@ from ..db import query, query_all, query_one, safe_json_parse
 from ..redis_store import redis_client
 from ..security import RESUME_TYPES, read_validated_upload
 from ..services.ai import (
+    build_candidate_resume_pdf,
     chat_with_groq_consultant,
     extract_text_from_resume_bytes,
     generate_clean_student_document_with_groq,
+    generate_resume_with_groq,
     generate_student_overview_with_groq,
+    pdf_safe_text,
     score_resume_with_ats,
     synthesize_with_deepgram,
     transcribe_with_deepgram,
@@ -231,9 +234,37 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
         )
     )
 
+    is_recruiter = current_user["role"] == "recruiter"
+    visible_evidence = [
+        e for e in evidence
+        if not (is_recruiter and e.get("nda_declared"))
+    ]
+    if is_recruiter:
+        appeals = []
+        audit_logs = []
+        if isinstance(ai_overview, dict):
+            ai_overview = {
+                **ai_overview,
+                "riskFactors": [],
+                "recommendedIntervention": "",
+            }
+        student_safe = {
+            k: v for k, v in student.items()
+            if k not in ("parent_phone", "parent_email", "address")
+        }
+    else:
+        student_safe = student
+
+    skills_by_category = {
+        "verified": [s for s in skills if s.get("state") == "Verified"],
+        "evidenceLinked": [s for s in skills if s.get("state") == "Evidence-linked"],
+        "aiInferred": [s for s in skills if s.get("state") == "Observed"],
+        "selfDeclared": [s for s in skills if s.get("state") == "Claimed"],
+    }
+
     return {
         "student": {
-            **student,
+            **student_safe,
             "readiness_score": canonical_readiness,
             "github_connected": gh_status["connected"],
             "github_project_url": proj_url,
@@ -244,23 +275,25 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
         "user": user,
         "college": college,
         "skills": skills,
-        "learningGaps": gap_info,
+        "skillsByCategory": skills_by_category,
+        "recruiterRestricted": is_recruiter,
+        "learningGaps": gap_info if not is_recruiter else {"openGapsCount": gap_info.get("openGapsCount", 0)},
         "githubStatus": gh_status,
         "mockEligibility": mock_elig,
         "evidence": [
             {
-                **e,
+                **({k: v for k, v in e.items() if k not in ("verifier_note", "ai_suggestion")} if is_recruiter else e),
                 "fileAvailable": file_available(e.get("file_url")),
                 "linkedSkills": safe_json_parse(e.get("linked_skills_json"), []),
                 "githubAnalysis": safe_json_parse(e.get("github_analysis_json"), None),
             }
-            for e in shown_evidence
+            for e in visible_evidence
         ],
         "mockAttempts": [
             {
                 **m,
                 "weakTopics": safe_json_parse(m.get("weak_topics_json"), []),
-                "reasonCodes": safe_json_parse(m.get("reason_codes_json"), []),
+                "reasonCodes": [] if is_recruiter else safe_json_parse(m.get("reason_codes_json"), []),
             }
             for m in mock_attempts
         ],
@@ -304,53 +337,57 @@ def download_student_overview_document_pdf(
     body_st = ParagraphStyle("DocBody", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#17151B"), leading=14, spaceAfter=4)
 
     story = [
-        Paragraph(doc_ai.get("documentTitle") or f"{user.get('name', 'Student')} — Candidate Profile Dossier", title_st),
+        Paragraph(pdf_safe_text(doc_ai.get("documentTitle") or f"{user.get('name', 'Student')} - Candidate Profile Dossier"), title_st),
         Paragraph(
-            f"{user.get('email', '')} | {college.get('name', 'CampusProof IQ')} | "
-            f"Branch: {student.get('branch')} | Batch: {student.get('batch_year')} | "
-            f"CGPA: {student.get('cgpa')} | Readiness: {student.get('readiness_score')}%",
+            pdf_safe_text(
+                f"{user.get('email', '')} | {college.get('name', 'CampusProof IQ')} | "
+                f"Branch: {student.get('branch')} | Batch: {student.get('batch_year')} | "
+                f"CGPA: {student.get('cgpa')} | Readiness: {student.get('readiness_score')}%"
+            ),
             sub_st,
         ),
         Paragraph("EXECUTIVE SUMMARY (GROQ AI)", head_st),
-        Paragraph(doc_ai.get("executiveSummary") or "", body_st),
+        Paragraph(pdf_safe_text(doc_ai.get("executiveSummary") or ""), body_st),
     ]
 
     story.append(Paragraph("GITHUB PROFILE & ACTIVITY", head_st))
     if gh.get("username"):
         story.append(
             Paragraph(
-                f"<b>@{gh.get('username')}</b> ({gh.get('profileUrl')}) — "
+                f"<b>@{pdf_safe_text(gh.get('username'))}</b> ({pdf_safe_text(gh.get('profileUrl'))}) - "
                 f"Repos: {gh.get('publicRepos', 0)} | Stars: {gh.get('totalStars', 0)} | Followers: {gh.get('followers', 0)}",
                 body_st,
             )
         )
         if gh.get("bio"):
-            story.append(Paragraph(f"Bio: {gh.get('bio')}", sub_st))
+            story.append(Paragraph(f"Bio: {pdf_safe_text(gh.get('bio'))}", sub_st))
     if doc_ai.get("githubProfileSummary"):
-        story.append(Paragraph(doc_ai["githubProfileSummary"], body_st))
+        story.append(Paragraph(pdf_safe_text(doc_ai["githubProfileSummary"]), body_st))
 
     story.append(Paragraph("ALL PROGRAMMING LANGUAGES USED", head_st))
     langs = gh.get("languages") or []
     if langs:
-        lang_text = "  •  ".join(f"{l['name']} ({l['percentage']}%)" for l in langs)
+        lang_text = "  *  ".join(f"{pdf_safe_text(l['name'])} ({l['percentage']}%)" for l in langs)
     else:
-        lang_text = "  •  ".join(doc_ai.get("allLanguages") or []) or "No GitHub languages detected yet."
+        lang_text = "  *  ".join(pdf_safe_text(x) for x in (doc_ai.get("allLanguages") or []) if pdf_safe_text(x)) or "No GitHub languages detected yet."
     story.append(Paragraph(lang_text, body_st))
     if doc_ai.get("languageProficiencyNarrative"):
-        story.append(Paragraph(doc_ai["languageProficiencyNarrative"], sub_st))
+        story.append(Paragraph(pdf_safe_text(doc_ai["languageProficiencyNarrative"]), sub_st))
 
     if doc_ai.get("projectHighlights"):
         story.append(Paragraph("TOP GITHUB REPOSITORIES & HIGHLIGHTS", head_st))
         for h in doc_ai["projectHighlights"]:
-            story.append(Paragraph(f"• {h}", body_st))
+            h_txt = pdf_safe_text(h)
+            if h_txt:
+                story.append(Paragraph(f"- {h_txt}", body_st))
 
     story.append(Paragraph("SKILLS & VERIFICATION STATUS", head_st))
-    skill_line = "  •  ".join(f"{s['name']} ({s['state']}, {s['confidence']}%)" for s in skills[:18]) or "None recorded"
+    skill_line = "  *  ".join(f"{pdf_safe_text(s['name'])} ({pdf_safe_text(s['state'])}, {s['confidence']}%)" for s in skills[:18]) or "None recorded"
     story.append(Paragraph(skill_line, body_st))
 
     if doc_ai.get("placementRecommendation"):
         story.append(Paragraph("PLACEMENT RECOMMENDATION", head_st))
-        story.append(Paragraph(doc_ai["placementRecommendation"], body_st))
+        story.append(Paragraph(pdf_safe_text(doc_ai["placementRecommendation"]), body_st))
 
     pdf.build(story)
     safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", user.get("name") or "Student")
