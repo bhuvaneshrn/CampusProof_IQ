@@ -3,6 +3,34 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  --page-background: #F6F2EA;
+  --sidebar-background: #FFFAF4;
+  --surface-background: #FFFFFF;
+  --primary: #EAE3D5;
+  --accent: #2563EB;
+  --highlight: #1D4ED8;
+  --text-main: #17151B;
+  --text-secondary: #5C534A;
+  --border-color: #DFD7C8;
+  --status-success: #059669;
+  --status-success-background: #ECFDF5;
+  --status-warning: #D97706;
+  --status-warning-background: #FFFBEB;
+  --status-error: #DC2626;
+  --status-error-background: #FEF2F2;
+  --status-neutral: #4B5563;
+  --status-neutral-background: #F3F4F6;
+  --brand: var(--primary);
+  --brand-strong: var(--primary);
+  --brand-ink: var(--highlight);
+  --brand-on: var(--text-main);
+  --brand-accent: var(--accent);
+  --brand-accent-strong: var(--accent);
+  --brand-accent-ink: var(--highlight);
+  --brand-accent-on: #FFFFFF;
+}
+
+html.dark {
   --page-background: #11161B;
   --sidebar-background: #182028;
   --surface-background: #212B36;
@@ -270,8 +298,17 @@ button:not(:disabled):hover {
 [class*="bg-brand"] {
   background-color: var(--primary) !important;
 }
+[class*="bg-brand/"] {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+}
 [class*="bg-brand-accent"] {
   background-color: var(--accent) !important;
+}
+[class*="bg-brand-accent/"] {
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+}
+[class*="from-[#212B36]"] {
+  background: var(--surface-background) !important;
 }
 [class*="bg-rose-"],
 [class*="bg-red-"] {
@@ -402,7 +439,16 @@ button:not(:disabled):hover {
   color: var(--status-neutral) !important;
 }
 [class*="bg-brand-accent"][class*="text-white"] {
-  color: var(--page-background) !important;
+  color: var(--brand-accent-on) !important;
+}
+[class~="bg-emerald-600"],
+[class~="bg-emerald-700"],
+[class~="bg-rose-600"],
+[class~="bg-rose-700"],
+[class~="bg-red-600"],
+[class~="bg-blue-600"],
+[class~="bg-blue-700"] {
+  color: #FFFFFF !important;
 }
 
 [class*="border-"],
@@ -494,6 +540,17 @@ button:is(
   background-color: var(--highlight) !important;
   color: var(--page-background) !important;
   border-color: var(--highlight) !important;
+}
+
+button:is([class*="bg-emerald-"], [class*="bg-green-"]) {
+  background-color: #059669 !important;
+  color: #FFFFFF !important;
+  border-color: #059669 !important;
+}
+button:is([class*="bg-emerald-"], [class*="bg-green-"]):not(:disabled):not([aria-disabled="true"]):hover {
+  background-color: #047857 !important;
+  color: #FFFFFF !important;
+  border-color: #047857 !important;
 }
 
 aside nav button,
