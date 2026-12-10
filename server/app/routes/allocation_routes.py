@@ -187,6 +187,9 @@ def mentor_allocation_overview(collegeId: Optional[int] = Query(None), current_u
         if u["id"] not in linked_ids
     ]
     pending = query_all("SELECT id, student_id, request_type, title, status, scheduled_at FROM mentor_requests WHERE college_id = $1 AND status = 'pending'", [cid])
+    if coordinator:
+        dept_students = {r["id"] for r in query_all("SELECT id, branch FROM student_profiles WHERE college_id = $1", [cid]) if _same(r.get("branch"), dept)}
+        pending = [p for p in pending if p["student_id"] in dept_students]
     programmes = query_all(
         """SELECT mtp.*, m.name AS mentor_name, m.mentor_type FROM mentor_training_programmes mtp
            JOIN mentors m ON m.id = mtp.mentor_id WHERE mtp.college_id = $1 ORDER BY mtp.id DESC""", [cid])

@@ -869,7 +869,18 @@ def dept_workspace(current_user: dict = Depends(require_roles("dept_coordinator"
     college_id = resolve_college_id(current_user)
     if current_user["role"] == "dept_coordinator":
         from ..services.access import coordinator_department
+        from ..services.department import DeptData
         dept = coordinator_department(current_user)       # no silent fallback to another department
+        # Same calculations as every Department Coordinator view (canonical readiness, shared support flags).
+        listed = DeptData(college_id, dept).list()
+        return {
+            "department": dept,
+            "kpis": {"totalStudents": len(listed), "placedCount": sum(1 for x in listed if x["placementStatus"] == "placed"),
+                     "avgReadiness": round(sum(x["readiness"] for x in listed) / len(listed)) if listed else 0,
+                     "flaggedSupportCount": sum(1 for x in listed if x["needsSupport"])},
+            "students": listed,
+            "supportList": [x for x in listed if x["needsSupport"]],
+        }
     else:
         dept = current_user.get("department") or "T&P Cell"
     students = query_all(

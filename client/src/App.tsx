@@ -22,7 +22,8 @@ import { STUDENT_NAV, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
 import { COLLEGE_ADMIN_NAV, CollegeAdminPortal } from './portals/CollegeAdminPortal';
 import { UNIV_ADMIN_NAV, UniversityAdminPortal } from './portals/UniversityAdminPortal';
-import { DEPT_NAV, DeptCoordinatorPortal, RECRUITER_NAV, RecruiterPortal } from './portals/OtherPortals';
+import { RECRUITER_NAV, RecruiterPortal } from './portals/OtherPortals';
+import { DEPT_NAV, DeptCoordinatorPortal } from './portals/dept/DeptPortal';
 import { MENTOR_NAV, MentorPortal, mentorNavFor } from './portals/mentor/MentorPortal';
 import { MAIN_ADMIN_NAV, MainAdminPortal } from './portals/MainAdminPortal';
 import { SupportCenter } from './components/support/SupportCenter';
@@ -429,7 +430,7 @@ export function App() {
           {user.role === 'tnp_officer' && <TnpOfficerPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'college_admin' && <CollegeAdminPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'university_admin' && <UniversityAdminPortal activePage={activePage} />}
-          {user.role === 'dept_coordinator' && <DeptCoordinatorPortal activePage={activePage} />}
+          {user.role === 'dept_coordinator' && <DeptCoordinatorPortal activePage={activePage} onNavigate={setActivePage} />}
           {user.role === 'mentor' && (
             <MentorPortal activePage={activePage} onNavigate={setActivePage} onOpenSettings={openSettings} onCapabilities={setMentorCaps} />
           )}
