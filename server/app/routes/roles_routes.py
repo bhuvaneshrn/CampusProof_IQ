@@ -1704,21 +1704,26 @@ def _university_scope(user: dict, requested: Optional[int]) -> int:
 
 @router.get("/university/workspace")
 def university_workspace(universityId: Optional[int] = Query(None),
+                         includeManagedStudents: bool = False,
                          current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
-    """Aggregated, university-scoped view. A university admin only ever sees their own university's colleges,
-    staff accounts and audit actions; student identities and audit details stay inside each college."""
+    """University-scoped aggregates, with optional student accounts created by the caller."""
     university_id = _university_scope(current_user, universityId)
     university = query_one("SELECT * FROM universities WHERE id = $1", [university_id])
     colleges = query_all("SELECT * FROM colleges WHERE university_id = $1 ORDER BY id ASC", [university_id])
     summaries = [_compute_college_kpis(c["id"]) for c in colleges]
     college_ids = [c["id"] for c in colleges]
-    staff_roles = ("university_admin", "college_admin", "tnp_officer", "dept_coordinator", "mentor", "recruiter")
-    role_ph = ",".join(f"${i + 2}" for i in range(len(staff_roles)))
     all_users = query_all(
-        f"""SELECT u.id, u.name, u.email, u.role, u.college_id, u.department, u.status, c.code AS college_code
+        """SELECT u.id, u.name, u.email, u.role, u.college_id, u.department, u.status, c.code AS college_code
             FROM users u LEFT JOIN colleges c ON c.id = u.college_id
-            WHERE u.role IN ({role_ph}) AND u.status <> 'deleted' AND (c.university_id = $1 OR (u.college_id IS NULL AND u.university_id = $1))
-            ORDER BY u.id DESC""", [university_id, *staff_roles])
+            WHERE u.status <> 'deleted'
+              AND (c.university_id = $1 OR (u.college_id IS NULL AND u.university_id = $1))
+              AND (u.role IN ('university_admin', 'college_admin', 'tnp_officer', 'dept_coordinator', 'mentor', 'recruiter')
+                   OR ($2 AND u.role = 'student' AND EXISTS (
+                       SELECT 1 FROM audit_logs a
+                       WHERE a.action = 'ADMIN_CREATED_USER' AND a.target_type = 'user'
+                         AND a.actor_id = $3 AND a.college_id = u.college_id AND a.target_id = CAST(u.id AS TEXT)
+                   )))
+            ORDER BY u.id DESC""", [university_id, includeManagedStudents, current_user["id"]])
     audit_summary = []
     if college_ids:
         ph = ",".join(f"${i + 1}" for i in range(len(college_ids)))

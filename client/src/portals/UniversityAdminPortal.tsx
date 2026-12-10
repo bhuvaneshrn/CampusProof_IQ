@@ -1,3 +1,4 @@
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -9,7 +10,6 @@ import {
   Users,
   Download,
   UserPlus,
-  Trash2,
   CheckCircle2,
   Loader2,
   MousePointerClick,
@@ -58,6 +58,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const [newPass, setNewPass] = useState('');
   const [newRole, setNewRole] = useState('college_admin');
   const [newCollegeId, setNewCollegeId] = useState('1');
+  const managingAccounts = activePage === 'users';
 
   const showToast = (m: string) => {
     setToast(m);
@@ -66,7 +67,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   const load = async () => {
     try {
-      const res = await apiRequest('/api/university/workspace');
+      const res = await apiRequest(`/api/university/workspace${managingAccounts ? '?includeManagedStudents=true' : ''}`);
       setData(res);
       if (res.colleges?.[0] && !selectedCollegeId) {
         setSelectedCollegeId(res.colleges[0].college.id);
@@ -78,7 +79,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   useEffect(() => {
     load();
-  }, []);
+  }, [managingAccounts]);
 
   // The selected college's panel is drawn in that college's own branding, so switching colleges switches the look.
   const brandingCollegeId = selectedCollegeId ?? data?.colleges?.[0]?.college.id;
@@ -414,16 +415,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                     <td className="px-4 py-3 text-[#6A6158]">{u.college_code || 'University'}</td>
                     <td className="px-4 py-3">
                       {!['main_admin', 'university_admin'].includes(u.role) && (
-                        <button
-                          onClick={async () => {
-                            await apiRequest(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-                            showToast('Account deleted.');
-                            load();
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600/12 text-rose-700 hover:bg-rose-600 hover:text-white flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Delete
-                        </button>
+                        <DeleteAccountButton userId={u.id} name={u.name} onDeleted={() => {
+                          showToast('Account deleted.');
+                          load();
+                        }} />
                       )}
                     </td>
                   </tr>

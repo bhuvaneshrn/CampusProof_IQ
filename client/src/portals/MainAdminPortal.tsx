@@ -1,5 +1,6 @@
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useState } from 'react';
-import { Activity, Building2, CheckCircle2, GitBranch, Lock, MonitorSmartphone, Palette, Plug, Server, ShieldAlert, Ticket, Trash2, UserPlus } from 'lucide-react';
+import { Activity, Building2, CheckCircle2, GitBranch, Lock, MonitorSmartphone, Palette, Plug, Server, ShieldAlert, Ticket, UserPlus } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { AuditPage } from '../components/admin/AuditPage';
 import { BrowserChecksPage } from '../components/admin/BrowserChecksPage';
@@ -220,16 +221,10 @@ const TenantsPage: React.FC<{ data: any; reload: () => void }> = ({ data, reload
                 <td className="px-4 py-3 text-[#6A6158]">{u.college_code ? `${u.college_code} (#${u.college_id})` : 'Platform / University'}</td>
                 <td className="px-4 py-3">{u.mfa_enabled ? 'On' : <span className="text-[#6A6158]">Off</span>}</td>
                 <td className="px-4 py-3">
-                  <Button
-                    variant="danger"
-                    busy={busy === `del-${u.id}`}
-                    onClick={() => {
-                      if (!window.confirm(`Deactivate ${u.name} (${u.email})? Their personal data is anonymised and audit records are kept.`)) return;
-                      attempt(`del-${u.id}`, () => apiRequest(`/api/admin/users/${u.id}`, { method: 'DELETE' }), 'Account deactivated.');
-                    }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </Button>
+                  <DeleteAccountButton userId={u.id} name={u.name} onDeleted={() => {
+                    notify(true, 'Account deleted.');
+                    reload();
+                  }} />
                 </td>
               </tr>
             ))}

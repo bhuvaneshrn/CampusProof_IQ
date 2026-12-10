@@ -1,3 +1,4 @@
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -215,19 +216,6 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
       setNewName('');
       setNewEmail('');
       showToast(`Created ${newRole} account successfully!`);
-      load();
-    } catch (err: any) {
-      showToast(err.message);
-    }
-  };
-
-  const handleDeleteUser = async (id: number, name?: string) => {
-    if (!window.confirm(`Deactivate and anonymize account ${name || `#${id}`}? Historical audit & evidence records will be preserved.`)) {
-      return;
-    }
-    try {
-      await apiRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
-      showToast('User account deactivated.');
       load();
     } catch (err: any) {
       showToast(err.message);
@@ -663,12 +651,10 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                               >
                                 <Edit3 className="w-3 h-3" /> Edit
                               </button>
-                              <button
-                                onClick={() => handleDeleteUser(u.id, u.name)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-600/12 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center gap-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" /> Deactivate
-                              </button>
+                              <DeleteAccountButton userId={u.id} name={u.name} onDeleted={() => {
+                                showToast('Account deleted.');
+                                load();
+                              }} />
                             </>
                           )
                         )}

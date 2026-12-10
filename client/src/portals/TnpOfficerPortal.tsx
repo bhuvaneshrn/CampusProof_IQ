@@ -1,3 +1,4 @@
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -529,6 +530,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <tbody className="divide-y divide-[#DFD7C8]">
                 {students
                   .filter((s: any) => {
+                    if (s.user_status === 'deleted') return false;
                     const q = studentSearch.trim().toLowerCase();
                     const matchQ = !q || String(s.name || '').toLowerCase().includes(q) || String(s.email || '').toLowerCase().includes(q) || String(s.roll_no || '').toLowerCase().includes(q);
                     const matchB = filterBranch === 'All' || s.branch === filterBranch;
@@ -564,6 +566,10 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         >
                           <Eye className="w-3.5 h-3.5" /> Student Overview
                         </button>
+                        <DeleteAccountButton userId={s.user_id} name={s.name} onDeleted={() => {
+                          showToast('Account deleted.');
+                          load();
+                        }} />
                       </td>
                     </tr>
                   ))}
