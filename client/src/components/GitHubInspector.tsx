@@ -121,7 +121,7 @@ export const GitHubInspector: React.FC<Props> = ({
                 mode === 'profile' ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
               }`}
             >
-              Verify Git Profile
+              Git Profile Details
             </button>
           </div>
         )}
@@ -197,9 +197,17 @@ export const GitHubInspector: React.FC<Props> = ({
                       </a>
                     </div>
                     {profileData.bio && <div className="text-xs text-[#4A433C] mt-0.5">{profileData.bio}</div>}
-                    <div className="text-[11px] text-[#6A6158] mt-0.5 flex flex-wrap gap-3">
+                    <div className="text-[11px] text-[#6A6158] mt-1 flex flex-wrap gap-3">
                       {profileData.location && <span>Location: {profileData.location}</span>}
                       {profileData.company && <span>Company: {profileData.company}</span>}
+                      {profileData.blog && (
+                        <a href={profileData.blog.startsWith('http') ? profileData.blog : `https://${profileData.blog}`} target="_blank" rel="noreferrer" className="text-brand-ink hover:underline">
+                          Website: {profileData.blog}
+                        </a>
+                      )}
+                      {profileData.createdAt && (
+                        <span>Joined: {String(profileData.createdAt).slice(0, 10)}</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -207,6 +215,7 @@ export const GitHubInspector: React.FC<Props> = ({
                   <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Repos: <strong>{profileData.publicRepos ?? 0}</strong></span>
                   <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Stars: <strong>{profileData.totalStars ?? 0}</strong></span>
                   <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Followers: <strong>{profileData.followers ?? 0}</strong></span>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Following: <strong>{profileData.following ?? 0}</strong></span>
                 </div>
               </div>
 
@@ -331,7 +340,23 @@ export const GitHubInspector: React.FC<Props> = ({
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158]">Owner / Student Username</div>
               <div className="text-base font-bold text-[#17151B] mt-1 truncate">@{data.studentUsername || data.ownerUsername}</div>
-              <div className="text-[11px] text-brand-ink mt-0.5">Repo Owner: @{data.ownerUsername}</div>
+              <div className="text-[11px] text-brand-ink mt-0.5 flex items-center justify-between gap-2">
+                <span>Repo Owner: @{data.ownerUsername}</span>
+                {showProfileVerifier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetUser = data.studentUsername || data.ownerUsername;
+                      setMode('profile');
+                      setProfileInput(`https://github.com/${targetUser}`);
+                      handleVerifyProfile(undefined, `https://github.com/${targetUser}`);
+                    }}
+                    className="underline font-semibold cursor-pointer"
+                  >
+                    Git Profile Details →
+                  </button>
+                )}
+              </div>
             </div>
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
               <div className="text-xs text-[#6A6158] flex items-center gap-1">
