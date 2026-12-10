@@ -195,3 +195,128 @@ def record_github_verification(analysis, current_user):
             "live": analysis["live"],
         },
     )
+
+
+_PROFILE_URL_RE = re.compile(rf"^https?://(?:www\.)?github\.com/({_OWNER})/?(?:[?#].*)?$", re.I)
+_PLAIN_USER_RE = re.compile(rf"^@?({_OWNER})$")
+
+
+def parse_github_profile_url(raw: str) -> Optional[str]:
+    """Extract a validated GitHub username from a profile URL or handle."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().rstrip("/")
+    m = _PROFILE_URL_RE.match(cleaned) or _PLAIN_USER_RE.match(cleaned)
+    if not m:
+        return None
+    return m.group(1)
+
+
+async def analyze_github_profile(profile_input: str) -> dict:
+    """Fetch full GitHub profile info, repositories, and aggregated languages used."""
+    username = parse_github_profile_url(profile_input)
+    if not username:
+        raise ValueError("Invalid GitHub profile link or username. Example: https://github.com/username")
+
+    timer = Timer()
+    try:
+        async with httpx.AsyncClient() as client:
+            user_data = await _gh_fetch(client, f"https://api.github.com/users/{quote(username)}")
+            repos_raw = await _gh_fetch(
+                client,
+                f"https://api.github.com/users/{quote(username)}/repos?per_page=30&sort=updated",
+            )
+            if not isinstance(repos_raw, list):
+                repos_raw = []
+
+            non_fork_repos = [r for r in repos_raw if not r.get("fork")]
+            sample_repos = (non_fork_repos or repos_raw)[:10]
+
+            async def _fetch_langs(r: dict):
+                lang_url = r.get("languages_url")
+                if not lang_url:
+                    return {}
+                try:
+                    res = await _gh_fetch(client, lang_url)
+                    return res if isinstance(res, dict) else {}
+                except Exception:
+                    return {}
+
+            lang_maps = await asyncio.gather(*[_fetch_langs(r) for r in sample_repos])
+            lang_totals: dict = {}
+            for lmap in lang_maps:
+                for lang, b in lmap.items():
+                    if isinstance(b, (int, float)):
+                        lang_totals[lang] = lang_totals.get(lang, 0) + int(b)
+
+            # Include primary language for any remaining repos not in the top 10
+            for r in repos_raw:
+                primary = r.get("language")
+                if primary and primary not in lang_totals:
+                    lang_totals[primary] = 1
+
+            total_bytes = sum(lang_totals.values()) or 1
+            languages = [
+                {
+                    "name": lang,
+                    "bytes": b,
+                    "percentage": round((b / total_bytes) * 100, 1),
+                }
+                for lang, b in sorted(lang_totals.items(), key=lambda x: -x[1])
+            ]
+
+            top_repos = [
+                {
+                    "name": r.get("name"),
+                    "fullName": r.get("full_name"),
+                    "htmlUrl": r.get("html_url"),
+                    "description": r.get("description") or "",
+                    "language": r.get("language") or "",
+                    "stars": r.get("stargazers_count") or 0,
+                    "forks": r.get("forks_count") or 0,
+                    "updatedAt": r.get("updated_at"),
+                }
+                for r in (non_fork_repos or repos_raw)[:12]
+            ]
+            total_stars = sum((r.get("stargazers_count") or 0) for r in repos_raw)
+
+            record_event("github", "live", True, timer.ms, 200, None, {"profile": username, "repos": len(repos_raw)})
+            return {
+                "live": True,
+                "analysisFailed": False,
+                "username": user_data.get("login") or username,
+                "profileUrl": user_data.get("html_url") or f"https://github.com/{username}",
+                "name": user_data.get("name") or user_data.get("login") or username,
+                "avatarUrl": user_data.get("avatar_url"),
+                "bio": user_data.get("bio") or "",
+                "company": user_data.get("company") or "",
+                "location": user_data.get("location") or "",
+                "blog": user_data.get("blog") or "",
+                "followers": user_data.get("followers") or 0,
+                "following": user_data.get("following") or 0,
+                "publicRepos": user_data.get("public_repos") or len(repos_raw),
+                "totalStars": total_stars,
+                "createdAt": user_data.get("created_at"),
+                "languages": languages,
+                "allLanguages": [l["name"] for l in languages],
+                "topRepos": top_repos,
+                "fetchedAt": datetime.now(timezone.utc).isoformat(),
+            }
+    except Exception as err:
+        reason = str(err)
+        status_match = re.search(r"GitHub API (\d{3})", reason)
+        status_code = int(status_match.group(1)) if status_match else None
+        reachable = status_code in (404, 422)
+        record_event("github", "live", reachable, timer.ms, status_code, None if reachable else reason, {"profile": username})
+        return {
+            "live": False,
+            "analysisFailed": True,
+            "error": reason,
+            "username": username,
+            "profileUrl": f"https://github.com/{username}",
+            "name": username,
+            "languages": [],
+            "allLanguages": [],
+            "topRepos": [],
+            "fetchedAt": datetime.now(timezone.utc).isoformat(),
+        }

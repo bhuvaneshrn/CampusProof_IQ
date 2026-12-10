@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { AtsResumeScorer } from '../components/AtsResumeScorer';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { InterviewProctorCamera } from '../components/InterviewProctorCamera';
@@ -84,6 +85,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const [profSaving, setProfSaving] = useState(false);
   const [generatingResume, setGeneratingResume] = useState(false);
   const [resumeProvider, setResumeProvider] = useState('');
+  const [ghProfileInput, setGhProfileInput] = useState('');
+  const [ghProfileData, setGhProfileData] = useState<any>(null);
+  const [ghProfileSaving, setGhProfileSaving] = useState(false);
 
   // Skills & Evidence state
   const [skillFilter, setSkillFilter] = useState('All');
@@ -1367,6 +1371,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               )}
             </div>
           </div>
+
+          <AtsResumeScorer
+            title="ATS Score Any Resume"
+            subtitle="Upload any PDF/TXT/MD resume or paste any resume text to get an instant ATS score — independent of your logged-in profile."
+            showToast={showToast}
+          />
         </div>
       )}
 
@@ -1531,7 +1541,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 onChange={(e) => setNewSkillName(e.target.value)}
                 className="px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
               />
-              <button type="submit" className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-medium flex items-center gap-1 cursor-pointer">
+              <button type="submit" className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer">
                 <Plus className="w-3.5 h-3.5" /> Add Claimed
               </button>
             </form>
@@ -2422,6 +2432,101 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       {/* S11. MY PROJECTS (GITHUB LIVE VERIFICATION) */}
       {activePage === 'projects' && (
         <div className="space-y-6">
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[#17151B]">Link GitHub Profile &amp; Sync Languages</h3>
+                <p className="text-xs text-[#6A6158] mt-0.5">
+                  Add your GitHub profile URL so T&amp;P Officers see your full GitHub profile, repositories, and all languages you use.
+                </p>
+              </div>
+              {profile.github_username && (
+                <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold">
+                  Linked: @{profile.github_username}
+                </span>
+              )}
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const val = ghProfileInput.trim() || (profile.github_username ? `https://github.com/${profile.github_username}` : '');
+                if (!val) return;
+                setGhProfileSaving(true);
+                try {
+                  const res = await apiRequest<any>('/api/student/github/profile', {
+                    method: 'POST',
+                    body: JSON.stringify({ profileUrl: val }),
+                  });
+                  setGhProfileData(res.profile);
+                  showToast(res.message || 'GitHub profile linked!');
+                  loadDashboard();
+                } catch (err: any) {
+                  showToast(err.message || 'Could not link GitHub profile.');
+                } finally {
+                  setGhProfileSaving(false);
+                }
+              }}
+              className="flex flex-wrap gap-2"
+            >
+              <input
+                type="text"
+                value={ghProfileInput || (profile.github_username ? `https://github.com/${profile.github_username}` : '')}
+                onChange={(e) => setGhProfileInput(e.target.value)}
+                placeholder="https://github.com/your-username"
+                className="flex-1 min-w-[240px] px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
+              />
+              <button
+                type="submit"
+                disabled={ghProfileSaving}
+                className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {ghProfileSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {ghProfileSaving ? 'Syncing Profile...' : 'Save & Sync GitHub Profile'}
+              </button>
+            </form>
+
+            {(() => {
+              const ghProf =
+                ghProfileData ||
+                evidence.find((e: any) => e.type === 'github_profile' && e.githubAnalysis)?.githubAnalysis;
+              if (!ghProf || !ghProf.username) return null;
+              return (
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      {ghProf.avatarUrl && (
+                        <img src={ghProf.avatarUrl} alt={ghProf.username} className="w-10 h-10 rounded-full border border-[#CFC4B2]" />
+                      )}
+                      <div>
+                        <div className="text-sm font-bold text-[#17151B]">
+                          {ghProf.name} <span className="text-[#6A6158] font-normal">(@{ghProf.username})</span>
+                        </div>
+                        {ghProf.bio && <div className="text-[#4A433C]">{ghProf.bio}</div>}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Repos: <strong>{ghProf.publicRepos ?? 0}</strong></span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Stars: <strong>{ghProf.totalStars ?? 0}</strong></span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">Followers: <strong>{ghProf.followers ?? 0}</strong></span>
+                    </div>
+                  </div>
+                  {(ghProf.languages?.length || 0) > 0 && (
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-[#6A6158] mb-1">Languages Used Across Repositories</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ghProf.languages.map((l: any, idx: number) => (
+                          <span key={idx} className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[11px] font-medium">
+                            {l.name} ({l.percentage}%)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
           <GitHubInspector
             initialUrl={profile.github_project_url || 'https://github.com/expressjs/express'}
             studentUsername={profile.github_username || ''}

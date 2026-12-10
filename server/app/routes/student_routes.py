@@ -24,7 +24,7 @@ from ..services.ai import (
 )
 from ..security import EVIDENCE_TYPES, RESUME_TYPES, read_validated_upload, store_upload
 from ..services.audit import log_audit
-from ..services.github import analyze_github_repository
+from ..services.github import analyze_github_profile, analyze_github_repository
 from functools import partial
 from anyio import from_thread
 from .files_routes import file_available, file_url_for
@@ -1165,3 +1165,94 @@ def public_mock_drive(d: dict, extra: dict) -> dict:
     item["aptitudeQuestions"] = [{k: v for k, v in q.items() if k != "ans"}
                                  for q in (safe_json_parse(d.get("aptitude_questions_json"), []) or [])]
     return item
+
+
+@router.get("/github/profile")
+def get_student_github_profile(current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    ev = query_one(
+        "SELECT * FROM evidence_items WHERE student_id = $1 AND type = 'github_profile' ORDER BY id DESC LIMIT 1",
+        [student["id"]],
+    )
+    cached = safe_json_parse((ev or {}).get("github_analysis_json"), None)
+    if cached and cached.get("username"):
+        return {"profile": cached}
+    if student.get("github_username"):
+        try:
+            profile = from_thread.run(partial(analyze_github_profile, student["github_username"]))
+            return {"profile": profile}
+        except Exception:
+            pass
+    return {"profile": None}
+
+
+@router.post("/github/profile")
+def link_student_github_profile(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    user, student, _ = _get_student_context(current_user["id"])
+    raw_input = str(body.get("profileUrl") or body.get("username") or "").strip()
+    if not raw_input:
+        raise HTTPException(status_code=400, detail="Please enter a GitHub profile link or username.")
+
+    try:
+        profile = from_thread.run(partial(analyze_github_profile, raw_input))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    if profile.get("analysisFailed") and not profile.get("username"):
+        raise HTTPException(status_code=502, detail=profile.get("error") or "Could not fetch GitHub profile.")
+
+    gh_user = profile["username"]
+    query("UPDATE student_profiles SET github_username = $1 WHERE id = $2", [gh_user, student["id"]])
+
+    langs_str = ", ".join(profile.get("allLanguages") or []) or "None detected"
+    advisory = (
+        f"GitHub profile @{gh_user}: {profile.get('publicRepos', 0)} public repos, "
+        f"{profile.get('followers', 0)} followers, {profile.get('totalStars', 0)} stars. "
+        f"Languages: {langs_str}."
+    )
+    existing_ev = query_one(
+        "SELECT id FROM evidence_items WHERE student_id = $1 AND type = 'github_profile' ORDER BY id DESC LIMIT 1",
+        [student["id"]],
+    )
+    if existing_ev:
+        query(
+            """UPDATE evidence_items
+               SET title = $1, source_url = $2, linked_skills_json = $3, github_analysis_json = $4,
+                   ai_suggestion = $5, status = 'Evidence-linked'
+               WHERE id = $6""",
+            [
+                f"GitHub Profile: @{gh_user}",
+                profile["profileUrl"],
+                json.dumps(profile.get("allLanguages") or []),
+                json.dumps(profile),
+                advisory[:1000],
+                existing_ev["id"],
+            ],
+        )
+    else:
+        query(
+            """INSERT INTO evidence_items
+               (student_id, college_id, type, title, source_url, linked_skills_json, github_analysis_json, status, ai_suggestion)
+               VALUES ($1,$2,'github_profile',$3,$4,$5,$6,'Evidence-linked',$7)""",
+            [
+                student["id"],
+                student["college_id"],
+                f"GitHub Profile: @{gh_user}",
+                profile["profileUrl"],
+                json.dumps(profile.get("allLanguages") or []),
+                json.dumps(profile),
+                advisory[:1000],
+            ],
+        )
+
+    log_audit(
+        "GITHUB_PROFILE_LINKED",
+        college_id=student["college_id"],
+        actor_id=user["id"],
+        actor_name=user["name"],
+        actor_role="student",
+        target_type="student",
+        target_id=str(student["id"]),
+        details={"githubUsername": gh_user, "languages": profile.get("allLanguages") or []},
+    )
+    return {"profile": profile, "message": f"GitHub profile @{gh_user} linked and analyzed."}

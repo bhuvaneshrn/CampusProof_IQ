@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, Sparkles, CheckCircle2, AlertTriangle, FileText, GitBranch, Award, Shield, Loader2 } from 'lucide-react';
+import { X, Sparkles, CheckCircle2, AlertTriangle, FileText, GitBranch, Award, Shield, Loader2, Download, ExternalLink, Code2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadFile } from '../lib/api';
 
 interface Props {
   studentId: number | null;
@@ -45,12 +45,28 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               Evidence-backed competency profile, resume, GitHub verification, interviews & audit trail
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#4A433C] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {data && !loading && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadFile(
+                    `/api/ai/student-overview/${studentId}/document.pdf`,
+                    `${(data.user?.name || 'Student').replace(/\s+/g, '_')}_Overview_Dossier.pdf`
+                  )
+                }
+                className="px-3 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Download Clean Document (PDF)
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#4A433C] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 space-y-6">
@@ -144,6 +160,146 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                   </div>
                 </div>
               </div>
+
+              {/* GitHub Profile Info & All Languages Used */}
+              {data.githubProfile && (
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      {data.githubProfile.avatarUrl && (
+                        <img
+                          src={data.githubProfile.avatarUrl}
+                          alt={data.githubProfile.username}
+                          className="w-11 h-11 rounded-full border border-[#CFC4B2]"
+                        />
+                      )}
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wider text-brand-accent-ink flex items-center gap-1.5">
+                          <GitBranch className="w-3.5 h-3.5" /> GitHub Profile Info
+                        </div>
+                        <div className="text-sm font-bold text-[#17151B] flex items-center gap-2">
+                          <span>{data.githubProfile.name || data.githubProfile.username}</span>
+                          <a
+                            href={data.githubProfile.profileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-brand-ink hover:underline"
+                          >
+                            @{data.githubProfile.username} <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                        {data.githubProfile.bio && <div className="text-xs text-[#4A433C] mt-0.5">{data.githubProfile.bio}</div>}
+                        <div className="text-[11px] text-[#6A6158] mt-0.5 flex flex-wrap gap-3">
+                          {data.githubProfile.location && <span>Location: {data.githubProfile.location}</span>}
+                          {data.githubProfile.company && <span>Company: {data.githubProfile.company}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                        Repos: <strong>{data.githubProfile.publicRepos ?? 0}</strong>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                        Stars: <strong>{data.githubProfile.totalStars ?? 0}</strong>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
+                        Followers: <strong>{data.githubProfile.followers ?? 0}</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-1.5">
+                      <Code2 className="w-3.5 h-3.5 text-brand-ink" /> All Languages Used by Student
+                    </div>
+                    {(data.githubProfile.languages?.length || 0) > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {data.githubProfile.languages.map((lang: any, idx: number) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink border border-brand-accent/25 text-xs font-semibold"
+                          >
+                            {lang.name} — {lang.percentage}%
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[#6A6158]">No public repository languages detected yet.</div>
+                    )}
+                  </div>
+
+                  {(data.githubProfile.topRepos?.length || 0) > 0 && (
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4A433C] mb-1.5">
+                        Top Public Repositories
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {data.githubProfile.topRepos.slice(0, 6).map((repo: any, idx: number) => (
+                          <a
+                            key={idx}
+                            href={repo.htmlUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2.5 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand/50 transition-colors block"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#17151B] truncate">{repo.name}</span>
+                              <span className="text-[11px] text-[#6A6158] shrink-0">
+                                {repo.language || 'Code'} • ★ {repo.stars ?? 0}
+                              </span>
+                            </div>
+                            {repo.description && (
+                              <div className="text-[11px] text-[#6A6158] mt-0.5 line-clamp-1">{repo.description}</div>
+                            )}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Groq AI Clean Document Preview */}
+              {data.cleanDocument && (
+                <div className="p-4 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFD7C8] pb-2">
+                    <div>
+                      <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5" /> Groq Clean Candidate Dossier
+                      </div>
+                      <div className="text-sm font-bold text-[#17151B] mt-0.5">{data.cleanDocument.documentTitle}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadFile(
+                          `/api/ai/student-overview/${studentId}/document.pdf`,
+                          `${(data.user?.name || 'Student').replace(/\s+/g, '_')}_Overview_Dossier.pdf`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download PDF
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#2D2824] leading-relaxed">{data.cleanDocument.executiveSummary}</p>
+                  {data.cleanDocument.githubProfileSummary && (
+                    <p className="text-xs text-[#4A433C] leading-relaxed">
+                      <strong>GitHub Summary:</strong> {data.cleanDocument.githubProfileSummary}
+                    </p>
+                  )}
+                  {data.cleanDocument.languageProficiencyNarrative && (
+                    <p className="text-xs text-[#4A433C] leading-relaxed">
+                      <strong>Languages Used:</strong> {data.cleanDocument.languageProficiencyNarrative}
+                    </p>
+                  )}
+                  {data.cleanDocument.placementRecommendation && (
+                    <div className="p-2.5 rounded-lg bg-[#F3EFE7] text-xs text-[#17151B]">
+                      <strong>Placement Recommendation:</strong> {data.cleanDocument.placementRecommendation}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Skill Percentage Graph + Table */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
