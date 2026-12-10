@@ -746,3 +746,288 @@ Requirement Specification:
         "codingQuestions": cod_list,
         "interviewQuestions": itv_list,
     }
+
+
+def extract_text_from_resume_bytes(raw_bytes: bytes, filename: str = "", content_type: str = "") -> str:
+    """Extract plain text from an uploaded PDF, TXT, or MD resume."""
+    import io
+    from pypdf import PdfReader
+
+    try:
+        if "pdf" in content_type.lower() or filename.lower().endswith(".pdf"):
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            return "\n".join((p.extract_text() or "") for p in reader.pages)[:15000]
+        if content_type.startswith("text/") or filename.lower().endswith((".txt", ".md")):
+            return raw_bytes.decode("utf-8", errors="ignore")[:15000]
+    except Exception:
+        pass
+    return ""
+
+
+def _heuristic_ats_score(resume_text: str, target_role: Optional[str] = None) -> dict:
+    """Deterministic ATS scorer used when no Groq API key is configured or as fallback."""
+    text = (resume_text or "").strip()
+    lower = text.lower()
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+    # Detect candidate name from first clean line
+    candidate_name = "Candidate"
+    for ln in lines[:4]:
+        if "@" in ln or "http" in ln or re.search(r"\d{5,}", ln):
+            continue
+        words = [w for w in re.split(r"\s+", ln) if w]
+        if 1 <= len(words) <= 4 and all(re.match(r"^[A-Za-z.\-']+$", w) for w in words):
+            candidate_name = ln.title() if ln.isupper() else ln
+            break
+
+    common_skills = [
+        "python", "javascript", "typescript", "react", "next.js", "node.js", "express",
+        "fastapi", "django", "flask", "java", "spring", "c++", "sql", "postgresql",
+        "mysql", "mongodb", "redis", "docker", "kubernetes", "aws", "gcp", "azure",
+        "git", "github", "rest", "graphql", "tailwind", "html", "css", "linux",
+        "ci/cd", "machine learning", "pandas", "numpy", "pytorch", "tensorflow",
+    ]
+    matched_skills = [s.title() if len(s) > 3 else s.upper() for s in common_skills if re.search(rf"\b{re.escape(s)}\b", lower)]
+
+    role_keywords_map = {
+        "backend": ["python", "node.js", "sql", "postgresql", "docker", "redis", "rest", "aws"],
+        "frontend": ["react", "typescript", "javascript", "next.js", "css", "tailwind", "html", "git"],
+        "full": ["react", "node.js", "typescript", "python", "sql", "docker", "git", "rest"],
+        "data": ["python", "sql", "pandas", "numpy", "machine learning", "pytorch", "aws", "git"],
+    }
+    role_lower = (target_role or "Software Engineer").lower()
+    expected = ["python", "javascript", "typescript", "sql", "git", "react", "node.js", "docker", "aws", "rest"]
+    for key, kws in role_keywords_map.items():
+        if key in role_lower:
+            expected = kws
+            break
+    missing_keywords = [k.title() if len(k) > 3 else k.upper() for k in expected if not re.search(rf"\b{re.escape(k)}\b", lower)]
+
+    has_email = bool(re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", text))
+    has_phone = bool(re.search(r"\+?\d[\d\s\-()]{7,}", text))
+    has_links = bool(re.search(r"(github\.com|linkedin\.com|portfolio|\.dev)", lower))
+    section_hits = sum(1 for sec in ("summary", "experience", "internship", "project", "skill", "education") if sec in lower)
+    metrics_hits = len(re.findall(r"\b\d+(?:\.\d+)?%|\b\d+\+|\b\d+\s*(?:ms|s|x|users|requests|projects|clients)\b", lower))
+    action_verbs = sum(
+        1 for v in ("built", "designed", "developed", "implemented", "optimized", "deployed", "led", "engineered", "reduced", "improved", "architected")
+        if re.search(rf"\b{v}\b", lower)
+    )
+
+    formatting_score = min(100, 35 + (15 if has_email else 0) + (10 if has_phone else 0) + (15 if has_links else 0) + min(25, section_hits * 5))
+    skills_score = min(100, 30 + min(70, len(matched_skills) * 7))
+    impact_score = min(100, 25 + min(45, metrics_hits * 15) + min(30, action_verbs * 6))
+    exp_score = min(100, 30 + (20 if ("experience" in lower or "internship" in lower) else 0) + (25 if "project" in lower else 0) + (15 if "education" in lower else 0) + (10 if len(text) > 800 else 0))
+
+    overall = round(formatting_score * 0.25 + skills_score * 0.30 + impact_score * 0.20 + exp_score * 0.25)
+    overall = max(15, min(98, overall))
+
+    verdict = "Strong ATS Match" if overall >= 80 else "Good ATS Match" if overall >= 65 else "Needs Optimization"
+
+    strengths = []
+    if has_email and has_links:
+        strengths.append("Complete contact & portfolio/GitHub links detected.")
+    if len(matched_skills) >= 5:
+        strengths.append(f"Strong technical keyword density ({len(matched_skills)} core skills detected).")
+    if metrics_hits >= 2:
+        strengths.append("Includes quantified impact metrics and measurable outcomes.")
+    if not strengths:
+        strengths.append("Readable plain-text structure suitable for ATS parsing.")
+
+    tips = []
+    if metrics_hits < 2:
+        tips.append("Add measurable impact metrics (e.g., 'reduced API latency by 35%', 'served 1,200+ users').")
+    if missing_keywords:
+        tips.append(f"Consider adding relevant keywords for {target_role or 'the target role'}: {', '.join(missing_keywords[:5])}.")
+    if not has_links:
+        tips.append("Include clickable GitHub and LinkedIn profile URLs in the header.")
+    if len(text) < 500:
+        tips.append("Expand project and experience bullet points with technical stack and outcomes.")
+
+    return {
+        "provider": "deterministic-ats-scorer",
+        "model": "ats-heuristic-v1",
+        "candidateName": candidate_name,
+        "targetRole": target_role or "General Software / Campus Placement",
+        "atsScore": overall,
+        "verdict": verdict,
+        "breakdown": {
+            "formatting": formatting_score,
+            "skillsMatch": skills_score,
+            "impactMetrics": impact_score,
+            "experienceProjects": exp_score,
+        },
+        "matchedSkills": matched_skills[:16],
+        "missingKeywords": missing_keywords[:8],
+        "strengths": strengths,
+        "improvementTips": tips,
+        "summary": f"ATS scored {candidate_name}'s resume at {overall}/100 ({verdict}) with {len(matched_skills)} recognized technical skills.",
+    }
+
+
+async def score_resume_with_ats(
+    *,
+    resume_text: str,
+    target_role: Optional[str] = None,
+) -> dict:
+    """Score any uploaded or pasted resume text for ATS compatibility."""
+    cleaned = (resume_text or "").strip()
+    if len(cleaned) < 30:
+        raise ValueError("Resume text is too short to score. Please upload a readable PDF/TXT or paste resume content.")
+
+    api_key = (get_secret("GROQ_RESUME_API_KEY") or get_secret("GROQ_CHAT_API_KEY") or "").strip()
+    model = (os.getenv("GROQ_RESUME_MODEL") or "openai/gpt-oss-120b").strip()
+    role_label = (target_role or "Software Engineer / Campus Placement").strip()
+
+    if api_key:
+        try:
+            prompt = f"""You are an expert ATS (Applicant Tracking System) Resume Evaluator.
+Analyze ONLY the resume text provided below (do NOT invent or substitute any other person's details).
+Target Role: {role_label}
+
+Resume Text:
+\"\"\"
+{cleaned[:9000]}
+\"\"\"
+
+Return valid JSON with these exact keys:
+{{
+  "candidateName": string,
+  "atsScore": number (0-100 integer),
+  "verdict": string ("Strong ATS Match" | "Good ATS Match" | "Needs Optimization"),
+  "breakdown": {{
+    "formatting": number (0-100),
+    "skillsMatch": number (0-100),
+    "impactMetrics": number (0-100),
+    "experienceProjects": number (0-100)
+  }},
+  "matchedSkills": string[],
+  "missingKeywords": string[],
+  "strengths": string[],
+  "improvementTips": string[],
+  "summary": string
+}}"""
+            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.2, True)
+            parsed = safe_json_parse(raw, None)
+            if isinstance(parsed, dict) and isinstance(parsed.get("atsScore"), (int, float)):
+                score = max(0, min(100, int(round(parsed["atsScore"]))))
+                bd = parsed.get("breakdown") or {}
+                return {
+                    "provider": "groq-ats-evaluator",
+                    "model": model,
+                    "candidateName": str(parsed.get("candidateName") or "Candidate"),
+                    "targetRole": role_label,
+                    "atsScore": score,
+                    "verdict": str(parsed.get("verdict") or ("Strong ATS Match" if score >= 80 else "Good ATS Match" if score >= 65 else "Needs Optimization")),
+                    "breakdown": {
+                        "formatting": max(0, min(100, int(round(bd.get("formatting", score))))),
+                        "skillsMatch": max(0, min(100, int(round(bd.get("skillsMatch", score))))),
+                        "impactMetrics": max(0, min(100, int(round(bd.get("impactMetrics", score))))),
+                        "experienceProjects": max(0, min(100, int(round(bd.get("experienceProjects", score))))),
+                    },
+                    "matchedSkills": list(parsed.get("matchedSkills") or [])[:18],
+                    "missingKeywords": list(parsed.get("missingKeywords") or [])[:10],
+                    "strengths": list(parsed.get("strengths") or [])[:5],
+                    "improvementTips": list(parsed.get("improvementTips") or [])[:6],
+                    "summary": str(parsed.get("summary") or f"ATS score {score}/100 for {role_label}."),
+                }
+        except Exception as err:
+            print(f"[Groq ATS Score Fallback]: {err}")
+
+    return _heuristic_ats_score(cleaned, role_label)
+
+
+async def generate_clean_student_document_with_groq(
+    *,
+    student: dict,
+    user: dict,
+    college: Optional[dict],
+    skills: List[dict],
+    github_profile: Optional[dict],
+    github_analysis: Optional[dict],
+    mock_attempts: List[dict],
+    drive_apps: List[dict],
+) -> dict:
+    """Generate a clean, structured student dossier document (including GitHub profile & all languages) via Groq."""
+    api_key = (get_secret("GROQ_RESUME_API_KEY") or get_secret("GROQ_CHAT_API_KEY") or "").strip()
+    model = (os.getenv("GROQ_RESUME_MODEL") or "openai/gpt-oss-120b").strip()
+
+    gh_langs = (github_profile or {}).get("languages") or []
+    all_languages = (github_profile or {}).get("allLanguages") or []
+    if not all_languages and github_analysis:
+        all_languages = [l.get("name") for l in (github_analysis.get("languages") or []) if l.get("name")]
+
+    verified_skills = [f"{s['name']} ({s['confidence']}%)" for s in skills if s.get("state") == "Verified"]
+    other_skills = [f"{s['name']} ({s['state']}, {s['confidence']}%)" for s in skills if s.get("state") != "Verified"]
+    top_repos = (github_profile or {}).get("topRepos") or []
+
+    if api_key:
+        try:
+            prompt = f"""You are a Placement Officer Dossier Writer for CampusProof IQ.
+Present the student's complete profile, GitHub activity, and programming languages in a clean, executive, recruiter-ready document.
+Use ONLY the facts provided below.
+
+Student: {user.get('name')} ({user.get('email')})
+Roll No: {student.get('roll_no')} | College: {(college or {}).get('name') or 'CampusProof IQ'}
+Branch: {student.get('branch')} | Batch: {student.get('batch_year')} | CGPA: {student.get('cgpa')} | Backlogs: {student.get('backlogs')}
+Readiness Score: {student.get('readiness_score')}% | LeetCode Solved: {student.get('leetcode_solved') or 0}
+GitHub Profile: {json.dumps({k: v for k, v in (github_profile or {}).items() if k in ('username', 'profileUrl', 'name', 'bio', 'location', 'company', 'followers', 'following', 'publicRepos', 'totalStars')})}
+All Languages Used (GitHub): {json.dumps(gh_langs[:15])}
+Top Repositories: {json.dumps([{'name': r.get('name'), 'language': r.get('language'), 'stars': r.get('stars'), 'description': r.get('description')} for r in top_repos[:6]])}
+Verified Skills: {json.dumps(verified_skills)}
+Other Skills: {json.dumps(other_skills)}
+Mock Attempts: {len(mock_attempts)} | Drive Applications: {len(drive_apps)}
+
+Return valid JSON with exact keys:
+{{
+  "documentTitle": string,
+  "executiveSummary": string,
+  "githubProfileSummary": string,
+  "languageProficiencyNarrative": string,
+  "projectHighlights": string[],
+  "placementRecommendation": string
+}}"""
+            raw = await call_groq(api_key, model, [{"role": "user", "content": prompt}], 0.25, True)
+            parsed = safe_json_parse(raw, None)
+            if isinstance(parsed, dict) and parsed.get("executiveSummary"):
+                return {
+                    "provider": "groq-document-presenter",
+                    "model": model,
+                    "documentTitle": str(parsed.get("documentTitle") or f"{user.get('name')} — Candidate Profile & GitHub Dossier"),
+                    "executiveSummary": str(parsed.get("executiveSummary")),
+                    "githubProfileSummary": str(parsed.get("githubProfileSummary") or ""),
+                    "languageProficiencyNarrative": str(parsed.get("languageProficiencyNarrative") or ""),
+                    "projectHighlights": list(parsed.get("projectHighlights") or [])[:6],
+                    "placementRecommendation": str(parsed.get("placementRecommendation") or ""),
+                    "allLanguages": all_languages,
+                }
+        except Exception as err:
+            print(f"[Groq Clean Document Fallback]: {err}")
+
+    lang_str = ", ".join(f"{l['name']} ({l['percentage']}%)" for l in gh_langs[:10]) or ", ".join(all_languages) or "Not detected yet"
+    gh_user = (github_profile or {}).get("username") or student.get("github_username") or "Not linked"
+    return {
+        "provider": "deterministic-document-builder",
+        "model": "v1",
+        "documentTitle": f"{user.get('name')} — Candidate Profile & GitHub Dossier",
+        "executiveSummary": (
+            f"{user.get('name')} is a {student.get('branch')} student (Batch {student.get('batch_year')}, CGPA {student.get('cgpa')}, "
+            f"{student.get('backlogs')} backlogs) with a recorded placement readiness score of {student.get('readiness_score')}%. "
+            f"Verified competencies include {', '.join(verified_skills[:6]) or 'pending officer verification'}."
+        ),
+        "githubProfileSummary": (
+            f"GitHub @{gh_user}: {(github_profile or {}).get('publicRepos', 0)} public repositories, "
+            f"{(github_profile or {}).get('totalStars', 0)} total stars, {(github_profile or {}).get('followers', 0)} followers. "
+            + ((github_profile or {}).get("bio") or "")
+        ).strip(),
+        "languageProficiencyNarrative": f"Languages used across GitHub repositories: {lang_str}.",
+        "projectHighlights": [
+            f"{r.get('name')} ({r.get('language') or 'Multi-language'}, ★ {r.get('stars', 0)}): {r.get('description') or 'Public repository'}"
+            for r in top_repos[:5]
+        ],
+        "placementRecommendation": (
+            "Recommended for technical interviews and placement drives matching verified stack."
+            if (student.get("readiness_score") or 0) >= 70
+            else "Recommended for targeted mock drives and skill verification prior to final placement."
+        ),
+        "allLanguages": all_languages,
+    }

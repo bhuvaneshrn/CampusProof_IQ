@@ -1,26 +1,36 @@
+import io
 import os
+import re
 from functools import partial
 from typing import Optional
 from uuid import UUID, uuid4
 
 from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from kombu.exceptions import OperationalError
 from pydantic import BaseModel
 from redis import RedisError
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate
 
 from ..auth import get_current_user, require_roles
 from ..db import query, query_all, query_one, safe_json_parse
 from ..redis_store import redis_client
+from ..security import RESUME_TYPES, read_validated_upload
 from ..services.ai import (
     chat_with_groq_consultant,
+    extract_text_from_resume_bytes,
+    generate_clean_student_document_with_groq,
     generate_student_overview_with_groq,
+    score_resume_with_ats,
     synthesize_with_deepgram,
     transcribe_with_deepgram,
 )
 from ..services.audit import log_audit
-from ..services.github import analyze_github_repository, record_github_verification
+from ..services.github import analyze_github_profile, analyze_github_repository, record_github_verification
 from ..worker import JOB_TTL_SECONDS, analyze_repository, queue
 
 router = APIRouter()
@@ -92,11 +102,7 @@ def github_job(job_id: UUID, current_user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=503, detail="Analysis queue is temporarily unavailable.")
 
 
-@router.get("/student-overview/{student_id}")
-def student_overview(
-    student_id: int,
-    current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "dept_coordinator", "mentor", "recruiter", "main_admin")),
-):
+def _build_student_overview_payload(student_id: int, current_user: dict) -> dict:
     student = query_one("SELECT * FROM student_profiles WHERE id = $1", [student_id])
     if not student:
         raise HTTPException(status_code=404, detail="Student not found.")
@@ -158,6 +164,30 @@ def student_overview(
         except Exception:
             github_analysis = None
 
+    gh_profile_ev = next((e for e in evidence if e.get("type") == "github_profile"), None)
+    github_profile = safe_json_parse((gh_profile_ev or {}).get("github_analysis_json"), None)
+    if (not github_profile or not github_profile.get("languages")) and student.get("github_username"):
+        try:
+            live_profile = from_thread.run(partial(analyze_github_profile, student["github_username"]))
+            if live_profile and not live_profile.get("analysisFailed"):
+                github_profile = live_profile
+        except Exception:
+            pass
+
+    clean_document = from_thread.run(
+        partial(
+            generate_clean_student_document_with_groq,
+            student={**student, "readiness_score": canonical_readiness},
+            user=user,
+            college=college,
+            skills=skills,
+            github_profile=github_profile,
+            github_analysis=github_analysis,
+            mock_attempts=mock_attempts,
+            drive_apps=drive_apps,
+        )
+    )
+
     return {
         "student": {
             **student,
@@ -196,7 +226,96 @@ def student_overview(
         "auditLogs": audit_logs,
         "aiOverview": ai_overview,
         "githubAnalysis": github_analysis,
+        "githubProfile": github_profile,
+        "cleanDocument": clean_document,
     }
+
+
+@router.get("/student-overview/{student_id}")
+def student_overview(
+    student_id: int,
+    current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "dept_coordinator", "mentor", "recruiter", "main_admin")),
+):
+    return _build_student_overview_payload(student_id, current_user)
+
+
+@router.get("/student-overview/{student_id}/document.pdf")
+def download_student_overview_document_pdf(
+    student_id: int,
+    current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "dept_coordinator", "mentor", "recruiter", "main_admin")),
+):
+    payload = _build_student_overview_payload(student_id, current_user)
+    user = payload["user"] or {}
+    student = payload["student"] or {}
+    college = payload["college"] or {}
+    gh = payload.get("githubProfile") or {}
+    doc_ai = payload.get("cleanDocument") or {}
+    skills = payload.get("skills") or []
+
+    buf = io.BytesIO()
+    pdf = SimpleDocTemplate(buf, pagesize=A4, leftMargin=45, rightMargin=45, topMargin=42, bottomMargin=42)
+    styles = getSampleStyleSheet()
+    title_st = ParagraphStyle("DocTitle", parent=styles["Heading1"], fontSize=17, textColor=colors.HexColor("#17151B"), spaceAfter=4)
+    sub_st = ParagraphStyle("DocSub", parent=styles["Normal"], fontSize=9.5, textColor=colors.HexColor("#6A6158"), spaceAfter=6)
+    head_st = ParagraphStyle("DocHead", parent=styles["Heading2"], fontSize=11.5, textColor=colors.HexColor("#BF3B0B"), spaceBefore=10, spaceAfter=4)
+    body_st = ParagraphStyle("DocBody", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#17151B"), leading=14, spaceAfter=4)
+
+    story = [
+        Paragraph(doc_ai.get("documentTitle") or f"{user.get('name', 'Student')} — Candidate Profile Dossier", title_st),
+        Paragraph(
+            f"{user.get('email', '')} | {college.get('name', 'CampusProof IQ')} | "
+            f"Branch: {student.get('branch')} | Batch: {student.get('batch_year')} | "
+            f"CGPA: {student.get('cgpa')} | Readiness: {student.get('readiness_score')}%",
+            sub_st,
+        ),
+        Paragraph("EXECUTIVE SUMMARY (GROQ AI)", head_st),
+        Paragraph(doc_ai.get("executiveSummary") or "", body_st),
+    ]
+
+    story.append(Paragraph("GITHUB PROFILE & ACTIVITY", head_st))
+    if gh.get("username"):
+        story.append(
+            Paragraph(
+                f"<b>@{gh.get('username')}</b> ({gh.get('profileUrl')}) — "
+                f"Repos: {gh.get('publicRepos', 0)} | Stars: {gh.get('totalStars', 0)} | Followers: {gh.get('followers', 0)}",
+                body_st,
+            )
+        )
+        if gh.get("bio"):
+            story.append(Paragraph(f"Bio: {gh.get('bio')}", sub_st))
+    if doc_ai.get("githubProfileSummary"):
+        story.append(Paragraph(doc_ai["githubProfileSummary"], body_st))
+
+    story.append(Paragraph("ALL PROGRAMMING LANGUAGES USED", head_st))
+    langs = gh.get("languages") or []
+    if langs:
+        lang_text = "  •  ".join(f"{l['name']} ({l['percentage']}%)" for l in langs)
+    else:
+        lang_text = "  •  ".join(doc_ai.get("allLanguages") or []) or "No GitHub languages detected yet."
+    story.append(Paragraph(lang_text, body_st))
+    if doc_ai.get("languageProficiencyNarrative"):
+        story.append(Paragraph(doc_ai["languageProficiencyNarrative"], sub_st))
+
+    if doc_ai.get("projectHighlights"):
+        story.append(Paragraph("TOP GITHUB REPOSITORIES & HIGHLIGHTS", head_st))
+        for h in doc_ai["projectHighlights"]:
+            story.append(Paragraph(f"• {h}", body_st))
+
+    story.append(Paragraph("SKILLS & VERIFICATION STATUS", head_st))
+    skill_line = "  •  ".join(f"{s['name']} ({s['state']}, {s['confidence']}%)" for s in skills[:18]) or "None recorded"
+    story.append(Paragraph(skill_line, body_st))
+
+    if doc_ai.get("placementRecommendation"):
+        story.append(Paragraph("PLACEMENT RECOMMENDATION", head_st))
+        story.append(Paragraph(doc_ai["placementRecommendation"], body_st))
+
+    pdf.build(story)
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", user.get("name") or "Student")
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_Overview_Dossier.pdf"'},
+    )
 
 
 @router.get("/chat/history")
@@ -324,3 +443,28 @@ def consultant_voice(
         "reply": groq_res["reply"],
         "audioDataUrl": audio_data_url,
     }
+
+
+@router.post("/resume/ats-score")
+def score_any_resume_ats(
+    resumeText: str = Form(""),
+    targetRole: str = Form(""),
+    resume: Optional[UploadFile] = File(None),
+    current_user: dict = Depends(get_current_user),
+):
+    """Score any uploaded or pasted resume with ATS without tying it to the user's profile."""
+    text = (resumeText or "").strip()
+    if resume and resume.filename:
+        raw_bytes, _ = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
+        extracted = extract_text_from_resume_bytes(raw_bytes, resume.filename, resume.content_type or "")
+        if extracted:
+            text = extracted
+
+    try:
+        result = from_thread.run(
+            partial(score_resume_with_ats, resume_text=text, target_role=targetRole.strip() or None)
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    return {**result, "extractedText": text}
