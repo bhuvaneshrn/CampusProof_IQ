@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Sparkles, CheckCircle2, AlertTriangle, FileText, GitBranch, Award, Shield, Loader2, Download, ExternalLink, Code2 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { ProtectedFileLink } from './ProtectedFileLink';
 
 interface Props {
   studentId: number | null;
@@ -408,13 +409,56 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               </div>
 
               {data.student?.resume_text && (
-                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5 mb-2">
-                    <FileText className="w-3.5 h-3.5 text-brand-ink" /> Student Resume Text / Summary
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-brand-ink" /> Student Uploaded Resume &amp; Summary
+                    </div>
+                    {data.student?.resume_file_url && (
+                      String(data.student.resume_file_url).startsWith('http') ? (
+                        <a
+                          href={data.student.resume_file_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand text-brand-on text-xs font-semibold"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Open Uploaded Resume
+                        </a>
+                      ) : (
+                        <ProtectedFileLink
+                          fileUrl={data.student.resume_file_url}
+                          fileAvailable={data.student.resumeAvailable}
+                          label="Download Real Uploaded Resume"
+                        />
+                      )
+                    )}
                   </div>
                   <pre className="text-xs text-[#4A433C] whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto">
                     {data.student.resume_text}
                   </pre>
+                </div>
+              )}
+              {!data.student?.resume_text && data.student?.resume_file_url && (
+                <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#4A433C] flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-brand-ink" /> Student Uploaded Resume File
+                  </div>
+                  {String(data.student.resume_file_url).startsWith('http') ? (
+                    <a
+                      href={data.student.resume_file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand text-brand-on text-xs font-semibold"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Open Uploaded Resume
+                    </a>
+                  ) : (
+                    <ProtectedFileLink
+                      fileUrl={data.student.resume_file_url}
+                      fileAvailable={data.student.resumeAvailable}
+                      label="Download Real Uploaded Resume"
+                    />
+                  )}
                 </div>
               )}
 

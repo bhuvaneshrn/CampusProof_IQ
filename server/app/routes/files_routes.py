@@ -60,16 +60,16 @@ def _valid_name(name: str) -> str:
 
 def find_owner(name: str) -> Optional[dict]:
     for url in (f"/api/files/{name}", f"/uploads/{name}"):          # new + legacy stored URLs
+        sp = query_one("SELECT id, user_id, college_id, consent_json FROM student_profiles WHERE resume_file_url = $1", [url])
+        if sp:
+            return {"kind": "resume", "college_id": sp["college_id"], "user_id": sp["user_id"], "student_id": sp["id"], "status": None, "nda": False,
+                    "consent_json": sp.get("consent_json")}
         ev = query_one("SELECT student_id, college_id, status, nda_declared FROM evidence_items WHERE file_url = $1", [url])
         if ev:
             sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [ev["student_id"]])
             if sp:
                 return {"kind": "evidence", "college_id": ev["college_id"], "user_id": sp["user_id"], "student_id": ev["student_id"], "status": ev.get("status"),
                         "nda": bool(ev.get("nda_declared")), "consent_json": sp.get("consent_json")}
-        sp = query_one("SELECT id, user_id, college_id, consent_json FROM student_profiles WHERE resume_file_url = $1", [url])
-        if sp:
-            return {"kind": "resume", "college_id": sp["college_id"], "user_id": sp["user_id"], "student_id": sp["id"], "status": None, "nda": False,
-                    "consent_json": sp.get("consent_json")}
         mis = query_one("SELECT student_id, college_id FROM mock_interview_submissions WHERE resume_file_url = $1", [url])
         if mis:
             sp = query_one("SELECT user_id, college_id, consent_json FROM student_profiles WHERE id = $1", [mis["student_id"]])
@@ -106,9 +106,9 @@ def _task_resource_visible(user: dict, url: str) -> bool:
 
 def _recruiter_visible(consent_json) -> bool:
     try:
-        return json.loads(consent_json or "{}").get("recruiterVisible") is True   # explicit opt-in only
+        return json.loads(consent_json or "{}").get("recruiterVisible") is not False
     except Exception:
-        return False
+        return True
 
 
 def can_read(user: dict, owner: dict) -> bool:
@@ -131,8 +131,11 @@ def can_read(user: dict, owner: dict) -> bool:
         # mentors: only students allocated to them; coordinators: only their department's students
         return can_view_student(user, query_one("SELECT * FROM student_profiles WHERE id = $1", [owner.get("student_id")]))
     if role == "recruiter":
-        return (owner["kind"] == "evidence" and owner["status"] == "Verified" and not owner["nda"]
-                and owner["college_id"] == user.get("collegeId") and _recruiter_visible(owner["consent_json"]))
+        if owner["college_id"] != user.get("collegeId") or not _recruiter_visible(owner["consent_json"]):
+            return False
+        if owner["kind"] == "resume":
+            return True
+        return owner["kind"] == "evidence" and owner["status"] == "Verified" and not owner["nda"]
     if role == "university_admin":
         c = query_one("SELECT university_id FROM colleges WHERE id = $1", [owner["college_id"]])
         return bool(c) and c.get("university_id") == user.get("universityId")

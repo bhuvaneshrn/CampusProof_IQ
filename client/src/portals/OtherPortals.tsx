@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, downloadFile } from '../lib/api';
 import { GitHubInspector } from '../components/GitHubInspector';
+import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
 
 // Navigation configs (the Department Coordinator portal lives in ./dept/DeptPortal)
@@ -391,8 +392,26 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                     }
                     className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] font-semibold flex items-center gap-1 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" /> Resume PDF
+                    <Download className="w-3.5 h-3.5" /> AI Resume PDF
                   </button>
+                  {c.resume_file_url && (
+                    String(c.resume_file_url).startsWith('http') ? (
+                      <a
+                        href={c.resume_file_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Uploaded Resume
+                      </a>
+                    ) : (
+                      <ProtectedFileLink
+                        fileUrl={c.resume_file_url}
+                        fileAvailable={c.resumeAvailable}
+                        label="Uploaded Resume"
+                      />
+                    )
+                  )}
                   <button
                     onClick={async () => {
                       try {

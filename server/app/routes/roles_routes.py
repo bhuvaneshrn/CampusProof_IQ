@@ -1669,7 +1669,7 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
     college_id = resolve_college_id(current_user)
     drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY drive_date DESC, id DESC", [college_id])
     students = query_all(
-        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.placed_company, sp.placed_package_lpa, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
+        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.placed_company, sp.placed_package_lpa, sp.resume_file_url, sp.resume_text, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
         [college_id],
     )
     all_skills = query_all("SELECT * FROM skills WHERE college_id = $1 ORDER BY confidence DESC", [college_id])
@@ -1765,6 +1765,7 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
         consented.append(
             {
                 **{k: v for k, v in s.items() if k not in ("consent_json", "target_roles_json")},
+                "resumeAvailable": file_available(s.get("resume_file_url")) if str(s.get("resume_file_url") or "").startswith(("/api/files/", "/uploads/")) else bool(s.get("resume_file_url")),
                 "graduationYear": s.get("batch_year"),
                 "readinessExplanation": "Calculated from officer-verified skills, assessment scores, and verified project evidence.",
                 "targetRoles": safe_json_parse(s.get("target_roles_json"), []),

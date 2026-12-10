@@ -265,6 +265,7 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
     return {
         "student": {
             **student_safe,
+            "resumeAvailable": file_available(student.get("resume_file_url")) if str(student.get("resume_file_url") or "").startswith(("/api/files/", "/uploads/")) else bool(student.get("resume_file_url")),
             "readiness_score": canonical_readiness,
             "github_connected": gh_status["connected"],
             "github_project_url": proj_url,
