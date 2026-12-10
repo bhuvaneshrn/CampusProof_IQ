@@ -1041,4 +1041,17 @@ CREATE TABLE IF NOT EXISTS coding_assessments (
 CREATE INDEX IF NOT EXISTS idx_evidence_versions_evidence ON evidence_versions (evidence_id, version_no);
 CREATE INDEX IF NOT EXISTS idx_eligibility_decisions_student ON eligibility_decisions (student_id, drive_kind, drive_id, id);
 CREATE INDEX IF NOT EXISTS idx_coding_assessments_student ON coding_assessments (student_id, id);
-CREATE INDEX IF NOT EXISTS idx_appeals_evidence ON appeals (evidence_id)
+CREATE INDEX IF NOT EXISTS idx_appeals_evidence ON appeals (evidence_id);
+
+ALTER TABLE mock_drives ADD COLUMN registration_starts_at TEXT;
+ALTER TABLE mock_drives ADD COLUMN registration_ends_at TEXT;
+ALTER TABLE mock_interview_tests ADD COLUMN registration_starts_at TEXT;
+ALTER TABLE mock_interview_tests ADD COLUMN registration_ends_at TEXT;
+
+CREATE TABLE IF NOT EXISTS mock_interview_registrations (
+    test_id INTEGER NOT NULL REFERENCES mock_interview_tests(id) ON DELETE CASCADE,
+    student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
+    registered_at TEXT NOT NULL,
+    PRIMARY KEY (test_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mock_interview_registrations_student ON mock_interview_registrations (student_id);

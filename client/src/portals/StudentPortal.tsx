@@ -1,3 +1,4 @@
+import { RegistrationWindowText } from '../components/MockRegistration';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
@@ -1630,6 +1631,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                         Role: <strong className="text-brand-ink">{t.target_role}</strong> • Scheduled: {t.scheduled_at} •{' '}
                         {t.question_count} Questions • {t.duration_minutes} mins
                       </div>
+                      <RegistrationWindowText start={t.registration_starts_at} end={t.registration_ends_at} />
+                      {t.isRegistered && <p className="text-xs font-semibold text-brand-ink">Registered</p>}
                       {t.instructions && <div className="text-xs text-[#4A433C] mt-1">{t.instructions}</div>}
                     </div>
                     <span
@@ -1651,6 +1654,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                         ? 'Retest Granted — 1 Strict Attempt'
                         : questions.length > 0
                         ? 'Strict Attempt In Progress'
+                        : t.registrationRequired && !t.isRegistered
+                        ? 'Registration required'
                         : 'Pending Resume Upload (1 Attempt Only)'}
                     </span>
                   </div>
@@ -1667,8 +1672,27 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     </div>
                   )}
 
+                  {t.registrationRequired && !t.isRegistered && (
+                    t.registrationStatus === 'open' ? (
+                      <button type="button" disabled={miBusyId === t.id} onClick={async () => {
+                        setMiBusyId(t.id);
+                        try {
+                          const res = await apiRequest(`/api/student/mock-interviews/${t.id}/register`, { method: 'POST' });
+                          showToast(res.message);
+                          await loadMockInterviews();
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : 'Could not register.');
+                        } finally {
+                          setMiBusyId(null);
+                        }
+                      }} className="rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-brand-on">Register</button>
+                    ) : (
+                      <p className="text-xs font-semibold">{t.registrationStatus === 'upcoming' ? 'Registration opens soon' : 'Registration closed'}</p>
+                    )
+                  )}
+
                   {/* Step 1: Upload / Confirm Resume & Generate Questions (Locked once questions are generated) */}
-                  {t.status !== 'ended' && sub?.status !== 'evaluated' && (questions.length === 0 || sub?.status === 'retake_granted') && (
+                  {t.status !== 'ended' && (!t.registrationRequired || t.isRegistered) && sub?.status !== 'evaluated' && (questions.length === 0 || sub?.status === 'retake_granted') && (
                     <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-3">
                       <div className="text-xs font-bold text-[#17151B]">
                         Step 1: Upload Your Resume (PDF / TXT) or Paste Resume Summary

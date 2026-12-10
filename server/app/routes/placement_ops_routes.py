@@ -20,6 +20,8 @@ from ..db import query, query_all, query_one, safe_json_parse, transactional
 from ..security import EVIDENCE_TYPES, read_validated_upload, store_upload
 from ..services.ai import generate_mock_drive_questions_from_pdf
 from ..services.audit import log_audit
+from ..services.mock_registration import parse_window
+from ..services.reporting import XLSX_MEDIA, build_xlsx
 from ..services.consistency import compute_drive_status
 from .files_routes import UPLOAD_DIR, file_url_for
 from .student_routes import _extract_file_text
@@ -110,12 +112,15 @@ def create_company_recruiter_mock_drive(
     customCodingJson: Optional[str] = Form(None),
     customParagraphJson: Optional[str] = Form(None),
     customInterviewJson: Optional[str] = Form(None),
+    registrationStartsAt: Optional[str] = Form(None),
+    registrationEndsAt: Optional[str] = Form(None),
     requirementPdf: Optional[UploadFile] = File(None),
     collegeId: Optional[int] = Form(None),
     current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
 ):
     """Create a Company Recruiter Mock Drive (T&P direct publish, T&P assign recruiter, or Recruiter request pending T&P confirm)."""
     cid = resolve_college_id(current_user, collegeId)
+    starts_at, ends_at = parse_window(registrationStartsAt, registrationEndsAt)
     role_clean = targetRole.strip()
     if not role_clean:
         raise HTTPException(status_code=400, detail="Required role is mandatory.")
@@ -185,8 +190,8 @@ def create_company_recruiter_mock_drive(
            (college_id, title, target_role, company_name, drive_category, organizer, scheduled_date, scheduled_time, duration_minutes,
             month_label, academic_year, rounds_count, rounds_config_json, min_cgpa, min_twelfth_pct, requirement_pdf_url,
             requirement_text, aptitude_questions_json, machine_questions_json, coding_questions_json, paragraph_questions_json,
-            interview_questions_json, recruiter_id, assigned_recruiter_id, approval_status, created_by_role, status, created_by)
-           VALUES ($1,$2,$3,$4,'Company Recruiter Mock Drive',$5,$6,$7,$8,$9,'2026-27',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+            interview_questions_json, recruiter_id, assigned_recruiter_id, approval_status, created_by_role, status, created_by, registration_starts_at, registration_ends_at)
+           VALUES ($1,$2,$3,$4,'Company Recruiter Mock Drive',$5,$6,$7,$8,$9,'2026-27',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, $23,$24,$25,$26,$27,$28)
            RETURNING *""",
         [
             cid,
@@ -214,7 +219,7 @@ def create_company_recruiter_mock_drive(
             app_status,
             current_user["role"],
             drive_status,
-            current_user["id"],
+            current_user["id"], starts_at, ends_at,
         ],
     )
     if drive_status == "published":
@@ -277,12 +282,16 @@ def confirm_and_schedule_mock_drive(
     sched_date = body.get("scheduledDate") or md.get("scheduled_date") or "2026-12-20"
     sched_time = body.get("scheduledTime") or md.get("scheduled_time") or "10:00 AM"
     dur = int(body.get("durationMinutes") or md.get("duration_minutes") or 60)
+    starts_at, ends_at = md.get("registration_starts_at"), md.get("registration_ends_at")
+    if decision == "approved" and ("registrationStartsAt" in body or "registrationEndsAt" in body):
+        starts_at, ends_at = parse_window(body.get("registrationStartsAt"), body.get("registrationEndsAt"))
     new_status = "published" if decision == "approved" else "rejected"
     query(
         """UPDATE mock_drives
-           SET approval_status = $1, status = $2, scheduled_date = $3, scheduled_time = $4, duration_minutes = $5
+           SET approval_status = $1, status = $2, scheduled_date = $3, scheduled_time = $4, duration_minutes = $5,
+               registration_starts_at = $7, registration_ends_at = $8
            WHERE id = $6""",
-        [decision, new_status, sched_date, sched_time, dur, mock_id],
+        [decision, new_status, sched_date, sched_time, dur, mock_id, starts_at, ends_at],
     )
     if md.get("recruiter_id"):
         query(
@@ -363,6 +372,8 @@ def update_mock_drive_attendance(
         raise HTTPException(status_code=400, detail="attendance must be registered, present, or absent")
     reg = query_one("SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2", [mock_id, student_id])
     if not reg:
+        if md.get("registration_ends_at"):
+            raise HTTPException(status_code=409, detail="This student is not registered for the mock drive.")
         reg = query_one(
             "INSERT INTO mock_registrations (mock_drive_id, student_id, college_id, status, attendance, eligible) VALUES ($1,$2,$3,'registered',$4,$5) RETURNING *",
             [mock_id, student_id, md["college_id"], attendance, True if eligible is None else bool(eligible)],
@@ -373,6 +384,46 @@ def update_mock_drive_attendance(
             [attendance, eligible, reg["id"]],
         )
     return {"message": "Mock drive attendance updated."}
+
+
+@router.get("/tnp/mock-rosters/{kind}/{event_id}")
+def mock_registration_roster(
+    kind: str,
+    event_id: int,
+    format: str = "json",
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    if kind == "drive":
+        event = get_tenant_row(current_user, "mock_drives", event_id)
+        registrations = """SELECT student_id, MIN(CAST(registered_at AS TEXT)) AS registered_at
+                           FROM mock_registrations WHERE mock_drive_id = $1 GROUP BY student_id"""
+    elif kind == "interview":
+        event = get_tenant_row(current_user, "mock_interview_tests", event_id)
+        registrations = """SELECT student_id, MIN(registered_at) AS registered_at FROM (
+                               SELECT student_id, registered_at FROM mock_interview_registrations WHERE test_id = $1
+                               UNION ALL
+                               SELECT student_id, CAST(created_at AS TEXT) FROM mock_interview_submissions WHERE test_id = $1
+                           ) history GROUP BY student_id"""
+    else:
+        raise HTTPException(status_code=404, detail="Mock event type not found.")
+    rows = query_all(
+        f"""SELECT u.name, u.email, sp.roll_no, sp.branch, sp.division, sp.batch_year, r.registered_at
+            FROM ({registrations}) r
+            JOIN student_profiles sp ON sp.id = r.student_id
+            JOIN users u ON u.id = sp.user_id
+            WHERE sp.college_id = $2 ORDER BY u.name, sp.id""",
+        [event_id, event["college_id"]],
+    )
+    if format == "xlsx":
+        columns = ("name", "email", "roll_no", "branch", "division", "batch_year", "registered_at")
+        workbook = build_xlsx(event["title"], f"{len(rows)} registered students", [{
+            "title": "Registered students",
+            "headers": ["Name", "Email", "Roll number", "Department", "Division", "Batch", "Registered at (UTC)"],
+            "rows": [[row[column] for column in columns] for row in rows],
+        }])
+        return Response(workbook, media_type=XLSX_MEDIA,
+                        headers={"Content-Disposition": f'attachment; filename="mock-{kind}-{event_id}-registrations.xlsx"'})
+    return {"students": rows}
 
 
 @router.get("/tnp/mock-drives/{mock_id}/report")

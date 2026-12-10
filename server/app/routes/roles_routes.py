@@ -17,6 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import COLLEGE_SCOPED_ROLES, get_tenant_row, invalidate_user, require_roles, resolve_college_id
+from ..services.mock_registration import parse_window
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transactional
 from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
 from ..services.audit import log_audit
@@ -841,6 +842,7 @@ def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Depends(r
     if not title:
         raise HTTPException(status_code=400, detail="Mock interview test title is required.")
 
+    starts_at, ends_at = parse_window(body.get("registrationStartsAt"), body.get("registrationEndsAt"))
     target_role = (body.get("targetRole") or "Software Engineer").strip()
     scheduled_at = (body.get("scheduledAt") or "2026-12-20 10:00 AM").strip()
     duration_minutes = max(10, min(120, int(body.get("durationMinutes") or 25)))
@@ -854,9 +856,9 @@ def schedule_mock_interview(body: Dict[str, Any], current_user: dict = Depends(r
 
     row = query_one(
         """INSERT INTO mock_interview_tests
-           (college_id, title, target_role, scheduled_at, duration_minutes, question_count, assignment_scope, assigned_student_ids_json, instructions, status, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'scheduled',$10) RETURNING *""",
-        [college_id, title, target_role, scheduled_at, duration_minutes, question_count, scope, json.dumps(assigned_ids), instructions, current_user["id"]],
+           (college_id, title, target_role, scheduled_at, duration_minutes, question_count, assignment_scope, assigned_student_ids_json, instructions, status, created_by, registration_starts_at, registration_ends_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'scheduled',$10,$11,$12) RETURNING *""",
+        [college_id, title, target_role, scheduled_at, duration_minutes, question_count, scope, json.dumps(assigned_ids), instructions, current_user["id"], starts_at, ends_at],
     )
 
     if scope == "all":
@@ -1279,6 +1281,7 @@ def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require
         raise HTTPException(status_code=400, detail="Mock drive title is required.")
 
     target_role = (body.get("targetRole") or "Backend Developer").strip()
+    starts_at, ends_at = parse_window(body.get("registrationStartsAt"), body.get("registrationEndsAt"))
     num_rounds = max(1, min(8, int(body.get("roundsCount") or 3)))
     default_names = ["Aptitude & Reasoning", "Machine Test (Coding/SQL)", "Technical Interview", "System Design", "HR & Behavioral", "Group Discussion", "Case Study", "Final Viva"]
     rounds_in = body.get("rounds")
@@ -1302,8 +1305,8 @@ def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require
     ins = query_one(
         """INSERT INTO mock_drives
            (college_id, title, target_role, rounds_count, rounds_config_json, scheduled_date, description,
-            aptitude_questions_json, machine_questions_json, interview_questions_json, retake_policy, status, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',$12) RETURNING *""",
+            aptitude_questions_json, machine_questions_json, interview_questions_json, retake_policy, status, created_by, registration_starts_at, registration_ends_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'published',$12,$13,$14) RETURNING *""",
         [
             college_id,
             title,
@@ -1316,7 +1319,7 @@ def create_mock_drive(body: Dict[str, Any], current_user: dict = Depends(require
             json.dumps(default_machine),
             json.dumps(default_interview),
             body.get("retakePolicy") or "Allowed after 48h & 1 remediation task",
-            current_user["id"],
+            current_user["id"], starts_at, ends_at,
         ],
     )
     log_audit(

@@ -1,3 +1,4 @@
+import { MockRegistrationRoster, readRegistrationWindow, RegistrationWindowFields, RegistrationWindowText } from '../components/MockRegistration';
 import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
@@ -1292,36 +1293,32 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         Eligibility: {md.min_cgpa != null ? `CGPA ≥ ${md.min_cgpa}` : 'Any CGPA'} | {md.min_twelfth_pct != null ? `12th ≥ ${md.min_twelfth_pct}%` : 'Any 12th %'}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="date"
-                        defaultValue={md.scheduled_date || '2026-12-20'}
-                        id={`sched-date-${md.id}`}
-                        className="px-2 py-1 rounded-lg border border-[#CFC4B2] text-xs"
-                      />
-                      <input
-                        type="text"
-                        defaultValue={md.scheduled_time || '10:00 AM'}
-                        id={`sched-time-${md.id}`}
-                        placeholder="10:00 AM"
-                        className="w-24 px-2 py-1 rounded-lg border border-[#CFC4B2] text-xs"
-                      />
-                      <button
-                        onClick={async () => {
-                          const dVal = (document.getElementById(`sched-date-${md.id}`) as HTMLInputElement)?.value || md.scheduled_date;
-                          const tVal = (document.getElementById(`sched-time-${md.id}`) as HTMLInputElement)?.value || '10:00 AM';
-                          const res = await apiRequest<any>(`/api/tnp/mock-drives/${md.id}/confirm`, {
-                            method: 'POST',
-                            body: JSON.stringify({ decision: 'approved', scheduledDate: dVal, scheduledTime: tVal }),
-                          });
-                          showToast(res.message || 'Confirmed & scheduled!');
-                          load();
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on font-semibold cursor-pointer"
-                      >
+                    <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.currentTarget);
+                      try {
+                        const res = await apiRequest<any>(`/api/tnp/mock-drives/${md.id}/confirm`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            decision: 'approved',
+                            scheduledDate: form.get('scheduledDate'),
+                            scheduledTime: form.get('scheduledTime'),
+                            ...readRegistrationWindow(event.currentTarget),
+                          }),
+                        });
+                        showToast(res.message || 'Confirmed and scheduled.');
+                        load();
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : 'Could not confirm the mock drive.');
+                      }
+                    }}>
+                      <label>Drive date <input type="date" required name="scheduledDate" defaultValue={md.scheduled_date} className="rounded-lg border p-2" /></label>
+                      <label>Drive time <input required name="scheduledTime" defaultValue={md.scheduled_time || '10:00 AM'} className="w-24 rounded-lg border p-2" /></label>
+                      <RegistrationWindowFields />
+                      <button type="submit" className="rounded-xl bg-brand-accent px-3 py-2 font-semibold text-brand-accent-on">
                         Confirm &amp; Schedule
                       </button>
-                      <button
+                      <button type="button"
                         onClick={async () => {
                           await apiRequest(`/api/tnp/mock-drives/${md.id}/confirm`, {
                             method: 'POST',
@@ -1334,7 +1331,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       >
                         Reject
                       </button>
-                    </div>
+                    </form>
                   </div>
                 ))}
             </div>
@@ -1342,6 +1339,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
 
           {mockDrives.map((md: any) => (
             <div key={md.id} className="glass-card p-5 rounded-2xl space-y-3">
+              <RegistrationWindowText start={md.registration_starts_at} end={md.registration_ends_at} />
+              <MockRegistrationRoster kind="drive" eventId={md.id} />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-base font-bold text-[#17151B]">{md.title}</div>
@@ -1417,6 +1416,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                     title: miTitle,
                     targetRole: miRole,
                     scheduledAt: formattedSchedule,
+                    ...readRegistrationWindow(e.currentTarget),
                     questionCount: miQuestionCount,
                     assignmentScope: miScope,
                     assignedStudentIds: miScope === 'selected' ? miSelectedIds : [],
@@ -1488,6 +1488,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 />
               </div>
             </div>
+
+            <RegistrationWindowFields />
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
               <div>
@@ -1698,6 +1700,9 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                     </button>
                   </div>
                 </div>
+
+                <RegistrationWindowText start={mt.registration_starts_at} end={mt.registration_ends_at} />
+                <MockRegistrationRoster kind="interview" eventId={mt.id} />
 
                 {/* Live KPI Summary & Post-Exam Graphs */}
                 <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1">

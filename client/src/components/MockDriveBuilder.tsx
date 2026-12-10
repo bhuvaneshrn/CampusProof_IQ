@@ -1,5 +1,6 @@
 'use client';
 
+import { readRegistrationWindow, RegistrationWindowFields } from './MockRegistration';
 import React, { useState } from 'react';
 import { Briefcase, Download, Loader2, Trophy } from 'lucide-react';
 import { apiRequest, getToken } from '../lib/api';
@@ -59,7 +60,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
   const [draftCodPrompt, setDraftCodPrompt] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!role.trim()) return;
     setBusy(true);
@@ -69,6 +70,13 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
       fd.append('targetRole', role.trim());
       fd.append('scheduledDate', date);
       fd.append('scheduledTime', timeStr);
+      if (mode === 'tnp') {
+        const { registrationStartsAt, registrationEndsAt } = readRegistrationWindow(e.currentTarget);
+        if (registrationStartsAt && registrationEndsAt) {
+          fd.append('registrationStartsAt', registrationStartsAt);
+          fd.append('registrationEndsAt', registrationEndsAt);
+        }
+      }
       fd.append('durationMinutes', String(Math.max(10, Number(duration || 60))));
       if (assignedRecId) fd.append('assignedRecruiterId', assignedRecId);
       if (minCgpa.trim()) fd.append('minCgpa', minCgpa.trim());
@@ -165,6 +173,8 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
           <input type="file" accept=".pdf,.txt,.md,.doc,.docx" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} className="hidden" />
         </label>
       </div>
+
+      {mode === 'tnp' && <RegistrationWindowFields />}
 
       <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
         <div>

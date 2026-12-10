@@ -1,3 +1,4 @@
+import { MockRegistrationRoster, readRegistrationWindow, RegistrationWindowFields, RegistrationWindowText } from '../components/MockRegistration';
 import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
@@ -1239,12 +1240,13 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                     roundsCount: mockRoundsCount,
                     rounds: mockRoundNames,
                     scheduledDate: mockDate,
+                    ...readRegistrationWindow(e.currentTarget),
                     description: mockDesc,
                   }),
                 });
                 setMockTitle('');
                 setMockDesc('');
-                showToast(`Mock Drive created with ${mockRoundsCount} round(s)! Students can now register.`);
+                showToast(`Mock Drive created with ${mockRoundsCount} round(s)! The registration window is saved.`);
                 load();
               } catch (err: any) {
                 showToast(err.message);
@@ -1311,6 +1313,8 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
               </div>
             </div>
 
+            <RegistrationWindowFields />
+
             <div className="space-y-2">
               <div className="text-xs font-semibold text-brand-ink">Configure Each Round ({mockRoundsCount} Rounds)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -1346,6 +1350,8 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <h3 className="text-sm font-bold text-[#17151B]">Published Mock Drives ({mockDrives.length})</h3>
             {mockDrives.map((md: any) => (
               <div key={md.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2.5">
+                <RegistrationWindowText start={md.registration_starts_at} end={md.registration_ends_at} />
+                <MockRegistrationRoster kind="drive" eventId={md.id} />
                 <div className="flex flex-wrap justify-between items-start gap-3">
                   <div>
                     <div className="text-sm font-bold text-[#17151B]">{md.title}</div>
