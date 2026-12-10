@@ -969,3 +969,76 @@ CREATE TABLE IF NOT EXISTS intervention_followups (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_intervention_followups_iv ON intervention_followups (intervention_id, scheduled_date)
+;
+
+-- 0013_student_portal
+ALTER TABLE evidence_items ADD COLUMN description TEXT;
+ALTER TABLE evidence_items ADD COLUMN file_name TEXT;
+ALTER TABLE evidence_items ADD COLUMN version_no INTEGER DEFAULT 1;
+ALTER TABLE evidence_items ADD COLUMN linked_project_id INTEGER;
+ALTER TABLE evidence_items ADD COLUMN updated_at TEXT;
+ALTER TABLE evidence_items ADD COLUMN decided_at TEXT;
+ALTER TABLE appeals ADD COLUMN evidence_id INTEGER;
+ALTER TABLE appeals ADD COLUMN appeal_type TEXT DEFAULT 'eligibility';
+ALTER TABLE appeals ADD COLUMN additional_info TEXT;
+ALTER TABLE appeals ADD COLUMN decided_at TEXT;
+CREATE TABLE IF NOT EXISTS evidence_versions (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  evidence_id INTEGER REFERENCES evidence_items(id) ON DELETE CASCADE,
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  version_no INTEGER NOT NULL,
+  title TEXT,
+  description TEXT,
+  file_url TEXT,
+  file_name TEXT,
+  source_url TEXT,
+  linked_skills_json TEXT DEFAULT '[]',
+  status TEXT,
+  verifier_note TEXT,
+  verified_by TEXT,
+  change_note TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS eligibility_decisions (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  drive_kind TEXT NOT NULL,
+  drive_id INTEGER NOT NULL,
+  eligible BOOLEAN NOT NULL,
+  rules_json TEXT DEFAULT '[]',
+  mock_attempt_id INTEGER,
+  mock_source_month TEXT,
+  mock_pct REAL,
+  trigger TEXT,
+  created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS coding_assessments (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER REFERENCES colleges(id),
+  student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  language TEXT NOT NULL,
+  topic TEXT,
+  difficulty TEXT,
+  source TEXT NOT NULL,
+  questions_json TEXT NOT NULL DEFAULT '{}',
+  drafts_json TEXT DEFAULT '{}',
+  results_json TEXT DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'pending',
+  machine_score REAL,
+  machine_max REAL,
+  score_pct REAL,
+  ai_feedback_json TEXT,
+  ai_provider TEXT,
+  evaluation_error TEXT,
+  time_limit_minutes INTEGER DEFAULT 45,
+  run_count INTEGER DEFAULT 0,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  submitted_at TEXT,
+  completed_at TEXT,
+  updated_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_evidence_versions_evidence ON evidence_versions (evidence_id, version_no);
+CREATE INDEX IF NOT EXISTS idx_eligibility_decisions_student ON eligibility_decisions (student_id, drive_kind, drive_id, id);
+CREATE INDEX IF NOT EXISTS idx_coding_assessments_student ON coding_assessments (student_id, id);
+CREATE INDEX IF NOT EXISTS idx_appeals_evidence ON appeals (evidence_id)

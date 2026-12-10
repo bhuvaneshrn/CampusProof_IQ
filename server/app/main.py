@@ -63,6 +63,7 @@ from .routes import (
     mentor_records_routes,
     placement_ops_routes,
     roles_routes,
+    student_portal_routes,
     student_routes,
     support_routes,
 )
@@ -282,6 +283,8 @@ app.include_router(
     student_routes.router,
     prefix="/api/student"
 )
+
+app.include_router(student_portal_routes.router, prefix="/api/student")
 
 app.include_router(
     ai_routes.router,

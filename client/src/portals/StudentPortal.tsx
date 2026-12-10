@@ -30,6 +30,12 @@ import {
   Award,
   Plus,
   RefreshCw,
+  Code2,
+  History,
+  Users,
+  CalendarClock,
+  LifeBuoy,
+  Bell,
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
@@ -41,21 +47,33 @@ import { LeaderboardsPanel } from '../components/PlacementOpsPanels';
 import { TaskStageBadge } from '../components/tasks/TaskParts';
 import { StudentTasksPage } from './student/StudentTasks';
 import { StudentAttestations } from './student/StudentAttestations';
+import { StudentOverview } from './student/StudentOverview';
+import { StudentCoding } from './student/StudentCoding';
+import { EvidenceTracker, AppealsList } from './student/StudentEvidence';
+import { SkillsGapPage, SkillInventory, ProgressPage } from './student/StudentGrowth';
+import { MentorshipPage, EvaluationsPage, SupportPage, NotificationsPage } from './student/StudentPeople';
+import { AssessmentHistoryPage, PlacementsPage, MockDriveBoard } from './student/StudentRecords';
 
 export const STUDENT_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'profile', label: 'My Profile & Resume', icon: User },
   { id: 'evidence', label: 'Evidence Centre', icon: FolderCheck },
-  { id: 'skills', label: 'My Skills', icon: Puzzle },
+  { id: 'skills', label: 'My Skills & Attestations', icon: Puzzle },
   { id: 'gap', label: 'Target Role & Gap', icon: Target },
   { id: 'learning', label: 'Learning Tasks', icon: BookOpen },
-  { id: 'mock', label: 'Mock Drive', icon: ClipboardCheck },
+  { id: 'mentorship', label: 'Mentorship', icon: Users },
+  { id: 'coding', label: 'Coding Tests', icon: Code2 },
+  { id: 'mock', label: 'College Mock Drives', icon: ClipboardCheck },
   { id: 'mock_interview', label: 'AI Mock Interview', icon: Sparkles },
-  { id: 'reports', label: 'My Reports', icon: BarChart3 },
+  { id: 'evaluations', label: 'Walkthroughs & Vivas', icon: CalendarClock },
+  { id: 'assessments', label: 'Assessment History', icon: History },
+  { id: 'reports', label: 'My Progress', icon: BarChart3 },
   { id: 'leaderboards', label: 'Annual Leaderboards', icon: Award },
-  { id: 'drives', label: 'My Drives & Eligibility', icon: Building2 },
+  { id: 'drives', label: 'Recruitment Drives', icon: Building2 },
   { id: 'appeals', label: 'Appeals', icon: Scale },
   { id: 'projects', label: 'My Projects (GitHub)', icon: Wrench },
+  { id: 'support', label: 'Support Plans', icon: LifeBuoy },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'privacy', label: 'Privacy & Consent', icon: Lock },
   { id: 'chatbot', label: 'Ed Chat', icon: MessageSquare },
   { id: 'consultant', label: 'Call Ed (Voice Mentor)', icon: Phone },
@@ -68,6 +86,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
+  const [evidenceVersion, setEvidenceVersion] = useState(0);
+  const [appealVersion, setAppealVersion] = useState(0);
 
   // Profile / Resume state
   const [resumeDraft, setResumeDraft] = useState('');
@@ -499,27 +519,38 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )
     );
     if (evFile) fd.append('file', evFile);
-
-    await apiRequest('/api/student/evidence', {
-      method: 'POST',
-      body: fd,
-    });
+    if (evFile && evFile.size > 5 * 1024 * 1024) {
+      showToast('The file is larger than the 5 MB upload limit.');
+      return;
+    }
+    try {
+      await apiRequest('/api/student/evidence', { method: 'POST', body: fd });
+    } catch (err: any) {
+      showToast(err?.message || 'Upload failed. Nothing was saved.');
+      return;
+    }
     setEvTitle('');
     setEvUrl('');
     setEvQr('');
     setEvSkills('');
     setEvFile(null);
-    showToast('Document / evidence uploaded and queued for College Admin & T&P verification!');
+    (e.target as HTMLFormElement).reset();
+    showToast('Evidence submitted. It is now pending verification.');
+    setEvidenceVersion((v) => v + 1);
     loadDashboard();
   };
 
-  const handleGenerateTasks = async () => {
-    const res = await apiRequest('/api/student/learning-path/generate', {
-      method: 'POST',
-      body: JSON.stringify({ targetRole: selectedRole }),
-    });
-    showToast(res.message);
-    loadDashboard();
+  const handleGenerateTasks = async (role?: string) => {
+    try {
+      const res = await apiRequest('/api/student/learning-path/generate', {
+        method: 'POST',
+        body: JSON.stringify({ targetRole: role || selectedRole }),
+      });
+      showToast(res.message);
+      loadDashboard();
+    } catch (err: any) {
+      showToast(err?.message || 'Could not generate learning tasks.');
+    }
   };
 
   const handleMockRegister = async (mockDriveId: number) => {
@@ -583,25 +614,26 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   };
   mockSubmitRef.current = handleMockSubmit;
 
-  const handleDriveRegister = async (driveId: number) => {
-    const res = await apiRequest(`/api/student/drives/${driveId}/register`, { method: 'POST' });
-    showToast(res.eligible ? 'Eligible! Registered for drive.' : 'Not eligible per current policy — see rule table or raise appeal.');
-    loadDashboard();
-  };
-
   const handleRaiseAppeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/student/appeals', {
-      method: 'POST',
-      body: JSON.stringify({
-        driveId: appealDriveId || null,
-        reason: appealReason,
-        supportingEvidenceUrl: appealEvidenceUrl,
-      }),
-    });
+    try {
+      await apiRequest('/api/student/appeals', {
+        method: 'POST',
+        body: JSON.stringify({
+          driveId: appealDriveId || null,
+          reason: appealReason,
+          supportingEvidenceUrl: appealEvidenceUrl,
+        }),
+      });
+    } catch (err: any) {
+      showToast(err?.message || 'Could not submit the appeal.');
+      return;
+    }
     setAppealReason('');
     setAppealEvidenceUrl('');
-    showToast('Appeal submitted to T&P Officer.');
+    setAppealDriveId('');
+    showToast('Appeal submitted to your T&P Officer.');
+    setAppealVersion((v) => v + 1);
     loadDashboard();
   };
 
@@ -865,24 +897,6 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     return `${m}:${s}`;
   };
 
-  // Compute Target Role Gap columns
-  const roleReqs = roleCatalog?.[selectedRole] || { mustHave: ['Node.js', 'SQL'], preferred: ['Docker'] };
-  const allRoleSkills = [
-    ...roleReqs.mustHave.map((n: string) => ({ name: n, tag: 'Must-Have' })),
-    ...roleReqs.preferred.map((n: string) => ({ name: n, tag: 'Preferred' })),
-  ];
-  const matchedCols: any[] = [];
-  const missingCols: any[] = [];
-  const weakCols: any[] = [];
-  const staleCols: any[] = [];
-  for (const rs of allRoleSkills) {
-    const found = skills.find((s: any) => s.name.toLowerCase() === rs.name.toLowerCase());
-    if (!found) missingCols.push({ ...rs, reason: 'No skill record or evidence submitted yet.' });
-    else if (found.state === 'Verified') matchedCols.push({ ...rs, reason: `Verified via ${found.source}` });
-    else if (found.state === 'Expired') staleCols.push({ ...rs, reason: `Expired on ${found.expires_at}. Needs refresh.` });
-    else weakCols.push({ ...rs, reason: `State is '${found.state}' — needs full verification.` });
-  }
-
   return (
     <div className="space-y-6">
       {toast && (
@@ -893,177 +907,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )}
 
       {/* S1. DASHBOARD */}
-      {activePage === 'dashboard' && (
-        <div className="space-y-6">
-          {/* Top Readiness Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="glass-card p-4 rounded-2xl border border-brand/35">
-              <div className="text-xs text-brand-ink">Readiness &amp; Officer-Verified Skills</div>
-              <div className="dashboard-metric text-[#17151B] mt-1">
-                {summary.readinessScore ?? profile.readiness_score}% <span className="text-sm font-normal text-[#6A6158]">({summary.verifiedSkillsCount} verified / {summary.evidenceLinkedSkillsCount ?? 0} linked)</span>
-              </div>
-              <div className="text-[11px] text-[#6A6158] mt-1">Verified Docs: {summary.verifiedEvidenceCount ?? 0} • Target: {profile.targetRoles?.[0]}</div>
-            </div>
-            <div className="glass-card p-4 rounded-2xl">
-              <div className="text-xs text-[#6A6158]">Open Learning Gaps</div>
-              <div className="dashboard-metric text-brand-ink mt-1">{summary.openGapsCount}</div>
-              <div className="text-[11px] text-[#6A6158] mt-1">
-                {data?.learningGaps ? `${data.learningGaps.missingSkillsCount} missing + ${data.learningGaps.weakEvidenceSkillsCount} weak evidence` : `Next deadline: ${summary.nextDeadline}`}
-              </div>
-            </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">Pending Appeals</div>
-              <div className="dashboard-metric text-brand-accent-ink mt-1">{summary.pendingAppealsCount}</div>
-              <div className="text-[11px] text-[#6A6158] mt-1">Policy-versioned reviews</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
-              <div className="text-xs text-[#6A6158]">Expiring / Expired Skills</div>
-              <div className="dashboard-metric text-rose-700 mt-1">{summary.expiringSkillsCount}</div>
-              <div className="text-[11px] text-[#6A6158] mt-1">
-                GitHub Consent: {profile.consent?.githubReadOnly ? 'Active (Read-Only)' : 'Revoked'}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Next Tasks */}
-            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#17151B]">Open Learning Tasks</h3>
-                <button onClick={() => onNavigate('learning')} className="text-xs text-brand-ink hover:underline cursor-pointer">
-                  Open Learning Tasks →
-                </button>
-              </div>
-              {tasks.filter((t: any) => t.status !== 'cancelled' && t.status !== 'completed').length === 0 && (
-                <div className="text-xs text-[#6A6158]">No open tasks.</div>
-              )}
-              {tasks
-                .filter((t: any) => t.status !== 'cancelled' && t.status !== 'completed')
-                .slice(0, 5)
-                .map((t: any) => (
-                  <div key={t.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-medium text-[#17151B]">{t.title}</div>
-                      <div className="text-xs text-[#6A6158]">
-                        Skill: {t.skill_name} • Due: {t.due_date}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <TaskStageBadge task={t} />
-                      <button
-                        onClick={() => onNavigate('learning')}
-                        className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium cursor-pointer"
-                      >
-                        {t.status === 'pending' ? 'Start' : t.status === 'needs_revision' ? 'Fix & resubmit' : 'Open'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-
-            {/* Recent Interviews Taken by College & Upcoming Drives */}
-            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#17151B]">Recent College Interviews & Upcoming Drives</h3>
-                <button onClick={() => onNavigate('drives')} className="text-xs text-brand-ink hover:underline cursor-pointer">
-                  All Drives →
-                </button>
-              </div>
-              {recentInterviews.map((ri: any) => (
-                <div key={ri.id} className="p-3 rounded-xl bg-brand-accent/10 border border-brand-accent/35">
-                  <div className="flex justify-between text-sm font-semibold text-[#17151B]">
-                    <span>{ri.company_name} — {ri.role_title}</span>
-                    <span className="text-xs text-brand-accent-ink">{ri.stage}</span>
-                  </div>
-                  <div className="text-xs text-[#4A433C] mt-1">{ri.interview_slot || ri.drive_date}</div>
-                  {ri.interview_feedback && <div className="text-[11px] text-[#6A6158] mt-1">{ri.interview_feedback}</div>}
-                </div>
-              ))}
-              {drives.slice(0, 2).map((d: any) => (
-                <div key={d.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-medium text-[#17151B]">{d.company_name} ({d.package_lpa} LPA)</div>
-                    <div className="text-xs text-[#6A6158]">{d.role_title} • {d.drive_date} • {d.room}</div>
-                  </div>
-                  <button
-                    onClick={() => onNavigate('drives')}
-                    className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-xs text-[#17151B] cursor-pointer"
-                  >
-                    Open Drive
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* College Mock Drives Registration Strip */}
-          {data.mockDrives?.length > 0 && (
-            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#17151B]">Upcoming College Mock Drives (Register & Practice)</h3>
-                <button onClick={() => onNavigate('mock')} className="text-xs text-brand-ink hover:underline cursor-pointer">
-                  Open Mock Drive Simulator →
-                </button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {data.mockDrives.slice(0, 4).map((md: any) => (
-                  <div key={md.id} className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-semibold text-[#17151B]">{md.title}</div>
-                      <div className="text-xs text-[#6A6158]">
-                        {md.target_role} • <strong className="text-brand-ink">{md.roundsCount} Rounds</strong> • {md.scheduledDate}
-                      </div>
-                    </div>
-                    {md.isRegistered ? (
-                      <span className="px-3 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold shrink-0">
-                        Registered ✓
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => handleMockRegister(md.id)}
-                        className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold shrink-0 cursor-pointer"
-                      >
-                        Register
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Quick AI Shortcuts */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button
-              onClick={() => onNavigate('profile')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand/60 text-left transition cursor-pointer"
-            >
-              <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-brand-ink" /> AI Resume Builder
-              </div>
-              <div className="text-xs text-[#6A6158] mt-1">Upload draft & generate ATS-ready PDF from verified skills.</div>
-            </button>
-            <button
-              onClick={() => onNavigate('chatbot')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand/60 text-left transition cursor-pointer"
-            >
-              <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-brand-accent-ink" /> Ed Chat
-              </div>
-              <div className="text-xs text-[#6A6158] mt-1">Message Ed directly for study roadmaps, SQL help &amp; interview prep.</div>
-            </button>
-            <button
-              onClick={() => onNavigate('consultant')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand/60 text-left transition cursor-pointer"
-            >
-              <div className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <PhoneCall className="w-4 h-4 text-brand-accent-ink" /> Call Ed (AI Voice Mentor)
-              </div>
-              <div className="text-xs text-[#6A6158] mt-1">Start a real-time hands-free voice call with Ed.</div>
-            </button>
-          </div>
-        </div>
-      )}
+      {activePage === 'dashboard' && <StudentOverview onToast={showToast} onNavigate={onNavigate} />}
 
       {/* S2. MY PROFILE & RESUME */}
       {activePage === 'profile' && (
@@ -1388,7 +1232,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             <div className="text-sm text-[#17151B] font-medium">
               Connected Sources:{' '}
               <span className="text-brand-accent-ink">
-                GitHub ({profile.github_connected ? `✓ @${profile.github_username}` : 'Not connected'})
+                GitHub account ({profile.github_connected ? `connected as @${profile.github_username}` : 'not connected'})
               </span>
             </div>
             <div className="text-xs text-[#6A6158]">No GitHub? Submit Certificates (QR/URL), Lab Work, Competitions, or Private Projects.</div>
@@ -1447,7 +1291,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-3">
               <label className="text-xs text-[#4A433C] flex items-center gap-2">
                 <Upload className="w-4 h-4 text-brand-ink" />
-                Attach File (PDF, PNG, JPG, DOC, TXT — max 15MB):
+                Attach File (PDF, PNG, JPG, DOC, TXT — max 5 MB):
               </label>
               <input
                 type="file"
@@ -1462,58 +1306,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             </button>
           </form>
 
-          <div className="overflow-x-auto rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4]">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F3EFE7] text-[#6A6158]">
-                <tr>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Title & Uploaded File / Link</th>
-                  <th className="px-4 py-3">Linked Skills</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Verifier Note / AI Info</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DFD7C8]">
-                {evidence.map((e: any) => (
-                  <tr key={e.id}>
-                    <td className="px-4 py-3 text-brand-ink uppercase font-medium">{e.type.replace('_', ' ')}</td>
-                    <td className="px-4 py-3 text-[#17151B] space-y-1">
-                      <div className="font-medium">{e.title}</div>
-                      {e.file_url && (
-                        <div>
-                          <ProtectedFileLink fileUrl={e.file_url} />
-                        </div>
-                      )}
-                      {e.source_url && <div className="text-[11px] text-[#6A6158] truncate max-w-xs">{e.source_url}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-[#4A433C]">{(e.linkedSkills || []).join(', ') || '—'}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full ${
-                          e.status === 'Verified'
-                            ? 'bg-brand-accent/12 text-brand-accent-ink'
-                            : e.status === 'Rejected'
-                            ? 'bg-rose-600/12 text-rose-700'
-                            : 'bg-brand/12 text-brand-ink'
-                        }`}
-                      >
-                        {e.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-[#6A6158] max-w-xs">
-                      {e.verifier_note ? (
-                        <span className="text-[#2D2824]">
-                          <strong>{e.verified_by}:</strong> {e.verifier_note}
-                        </span>
-                      ) : (
-                        e.ai_suggestion
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <EvidenceTracker onToast={showToast} onNavigate={onNavigate} refreshKey={evidenceVersion} />
         </div>
       )}
 
@@ -1600,63 +1393,14 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               ))}
           </div>
 
+          <SkillInventory key={evidenceVersion} />
+
           <StudentAttestations onToast={showToast} onChanged={loadDashboard} />
         </div>
       )}
 
-      {/* S5. TARGET ROLE & SKILL GAP */}
-      {activePage === 'gap' && (
-        <div className="space-y-5">
-          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-[#6A6158]">Target Role:</span>
-              <select
-                value={selectedRole}
-                onChange={(e) => setSelectedRole(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
-              >
-                {Object.keys(roleCatalog || {}).map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              onClick={handleGenerateTasks}
-              className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer"
-            >
-              Generate Evidence-Producing Learning Tasks
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { title: 'Matched (Verified)', items: matchedCols, color: 'border-brand-accent/35 bg-brand-accent/10 text-brand-accent-ink' },
-              { title: 'Weak Evidence', items: weakCols, color: 'border-brand/40 bg-brand/10 text-brand-ink' },
-              { title: 'Stale / Expired', items: staleCols, color: 'border-rose-600/35 bg-rose-600/10 text-rose-700' },
-              { title: 'Missing', items: missingCols, color: 'border-[#CFC4B2] bg-[#FFFAF4] text-[#4A433C]' },
-            ].map((col) => (
-              <div key={col.title} className={`p-4 rounded-2xl border ${col.color} space-y-3`}>
-                <div className="text-sm font-bold">{col.title} ({col.items.length})</div>
-                {col.items.length === 0 ? (
-                  <div className="text-xs text-[#7E746A]">None in this category.</div>
-                ) : (
-                  col.items.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-1">
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs font-semibold text-[#17151B]">{item.name}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#EAE3D5] text-[#4A433C]">{item.tag}</span>
-                      </div>
-                      <div className="text-[11px] text-[#6A6158]">{item.reason}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* S5. TARGET ROLE & SKILL GAP (server-computed; same definition as every other view) */}
+      {activePage === 'gap' && <SkillsGapPage onToast={showToast} onNavigate={onNavigate} onGenerateTasks={handleGenerateTasks} />}
 
       {/* S6. LEARNING TASKS (mentor-assigned + learning path) */}
       {activePage === 'learning' && <StudentTasksPage onToast={showToast} onChanged={loadDashboard} onGenerate={handleGenerateTasks} />}
@@ -1664,70 +1408,18 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       {/* S7. MOCK DRIVE */}
       {activePage === 'mock' && mockData && (
         <div className="space-y-5">
-          {/* Mock Drives List with Registration & Rounds Info */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {!mockExamActive && (mockData.mockDrives || []).map((md: any) => (
-              <div
-                key={md.id}
-                onClick={() => setActiveMockId(md.id)}
-                className={`p-4 rounded-2xl border transition cursor-pointer space-y-2.5 ${
-                  activeMockId === md.id
-                    ? 'bg-brand/10 border-brand'
-                    : 'bg-[#FFFAF4] border-[#DFD7C8] hover:border-[#B9AC98]'
-                }`}
-              >
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-[#17151B]">{md.title}</div>
-                    <div className="text-xs text-[#6A6158] mt-0.5">
-                      {md.driveCategory || 'College Mock Drive'} • Role: <strong className="text-brand-ink">{md.target_role}</strong> •{' '}
-                      <strong className="text-brand-accent-ink">{md.roundsCount || 3} Round(s)</strong> • Date: {md.scheduledDate || '2026-12-20'}
-                    </div>
-                    {(md.minCgpa != null || md.minTwelfthPct != null) && (
-                      <div className="text-[11px] mt-1 flex flex-wrap gap-2">
-                        {md.minCgpa != null && <span className="px-2 py-0.5 rounded bg-[#F3EFE7] border border-[#DFD7C8]">Min CGPA: <b>{md.minCgpa}</b></span>}
-                        {md.minTwelfthPct != null && <span className="px-2 py-0.5 rounded bg-[#F3EFE7] border border-[#DFD7C8]">Min 12th: <b>{md.minTwelfthPct}%</b></span>}
-                        <span className={`px-2 py-0.5 rounded font-bold ${md.eligible === false ? 'bg-rose-500/15 text-rose-700' : 'bg-emerald-500/15 text-brand-accent-ink'}`}>
-                          {md.eligible === false ? 'Ineligible (Strict Criteria)' : 'Eligible ✓'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    {md.eligible === false ? (
-                      <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 text-xs font-semibold">
-                        Locked (Ineligible)
-                      </span>
-                    ) : md.isRegistered ? (
-                      <button
-                        onClick={() => {
-                          setActiveMockId(md.id);
-                          setMockExamActive(true);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer shadow-sm"
-                      >
-                        Start Fullscreen Exam
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleMockRegister(md.id)}
-                        className="px-3 py-1.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer"
-                      >
-                        Register for Mock Drive
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(md.roundsConfig || ['Aptitude', 'Machine Test', 'Interview']).map((rName: string, idx: number) => (
-                    <span key={idx} className="px-2 py-0.5 rounded bg-[#F3EFE7] border border-[#DFD7C8] text-[11px] text-[#4A433C]">
-                      Round {idx + 1}: {rName}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          {/* Mock drives grouped by academic year / month, with eligibility basis, registration and attendance */}
+          {!mockExamActive && (
+            <MockDriveBoard
+              mockData={mockData}
+              activeId={activeMockId}
+              onRegister={(id) => void handleMockRegister(id)}
+              onOpen={(id) => {
+                setActiveMockId(id);
+                setMockExamActive(true);
+              }}
+            />
+          )}
 
           {mockExamActive && mockEscBanner && (
             <div className="p-4 rounded-2xl bg-rose-600/20 border-2 border-rose-500 text-rose-200 flex flex-wrap items-center justify-between gap-3">
@@ -2186,143 +1878,19 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
-      {/* S8. MY REPORTS */}
-      {activePage === 'reports' && (
-        <div className="space-y-5">
-          <div className="glass-card p-5 rounded-2xl">
-            <h3 className="text-sm font-semibold text-[#17151B] mb-3">Mock Drive Improvement Trend (Aptitude / Machine / Interview)</h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={[...mockAttempts].reverse()}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#DFD7C8" />
-                  <XAxis dataKey="target_role" stroke="#6A6158" fontSize={11} />
-                  <YAxis stroke="#6A6158" fontSize={11} domain={[0, 30]} />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="aptitude_score" name="Aptitude (/30)" stroke="var(--brand)" strokeWidth={2.5} dot={{ r: 4 }} />
-                  <Line type="monotone" dataKey="machine_score" name="Machine Test (/20)" stroke="var(--brand-accent)" strokeWidth={2.5} dot={{ r: 4 }} />
-                  <Line type="monotone" dataKey="interview_score" name="AI Interview (/20)" stroke="var(--highlight)" strokeWidth={2.5} dot={{ r: 4 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {mockAttempts.map((m: any) => (
-              <div key={m.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2">
-                <div className="flex flex-wrap justify-between items-center gap-2">
-                  <div className="text-base font-bold text-[#17151B]">{m.target_role}</div>
-                  <div className="flex gap-2 text-xs">
-                    <span className="px-2.5 py-1 rounded bg-brand/12 text-brand-ink">Apt: {m.aptitude_score}/{m.aptitude_total}</span>
-                    <span className="px-2.5 py-1 rounded bg-brand-accent/12 text-brand-accent-ink">Machine: {m.machine_score}/{m.machine_total}</span>
-                    <span className="px-2.5 py-1 rounded bg-brand/12 text-brand-ink">Interview: {m.interview_score}/{m.interview_total}</span>
-                  </div>
-                </div>
-                <div className="text-xs text-[#4A433C]">{m.feedback}</div>
-                <div className="text-xs text-rose-700">Weak Topics: {(m.weakTopics || []).join(', ') || 'None'}</div>
-                <div className="text-[11px] text-[#6A6158]">Reason Codes: {(m.reasonCodes || []).join(' | ')}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* S8. MY PROGRESS */}
+      {activePage === 'reports' && <ProgressPage onToast={showToast} onNavigate={onNavigate} />}
 
       {activePage === 'leaderboards' && <LeaderboardsPanel />}
 
-      {/* S9. MY DRIVES & ELIGIBILITY */}
-      {activePage === 'drives' && (
-        <div className="space-y-5">
-          {recentInterviews.length > 0 && (
-            <div className="p-5 rounded-2xl bg-brand-accent/10 border border-brand-accent/35 space-y-3">
-              <h3 className="text-sm font-semibold text-brand-accent-ink">Recent Interviews Taken by College</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {recentInterviews.map((ri: any) => (
-                  <div key={ri.id} className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-xs space-y-1">
-                    <div className="font-bold text-[#17151B]">{ri.company_name} — {ri.role_title}</div>
-                    <div className="text-brand-accent-ink">Stage: {ri.stage} • {ri.interview_slot || ri.drive_date}</div>
-                    <div className="text-[#6A6158]">{ri.interview_feedback}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {drives.map((d: any) => {
-              const app = applications.find((a: any) => a.drive_id === d.id);
-              return (
-                <div key={d.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-                  <div className="flex flex-wrap justify-between items-start gap-3">
-                    <div>
-                      <h3 className="text-base font-bold text-[#17151B]">
-                        {d.company_name} — {d.role_title} ({d.package_lpa} LPA)
-                      </h3>
-                      <div className="text-xs text-[#6A6158]">
-                        {d.drive_date} • {d.room} • Policy {d.policy_version || 'v1.0'} • JD {d.jd_version}
-                      </div>
-                      <div className="text-xs text-brand-ink mt-1">
-                        Must-Have: {(d.mustHaveSkills || []).join(', ')} | Preferred: {(d.preferredSkills || []).join(', ')}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {app && (
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                            app.eligible ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-rose-600/12 text-rose-700'
-                          }`}
-                        >
-                          {app.eligible ? `Eligible (${app.stage})` : 'Not Eligible'}
-                        </span>
-                      )}
-                      <button
-                        onClick={() => handleDriveRegister(d.id)}
-                        className="px-3.5 py-1.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer"
-                      >
-                        Check Eligibility & Register
-                      </button>
-                      {app && !app.eligible && (
-                        <button
-                          onClick={() => {
-                            setAppealDriveId(String(d.id));
-                            onNavigate('appeals');
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold cursor-pointer"
-                        >
-                          Appeal
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {app?.ruleResults?.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2">
-                      {app.ruleResults.map((rr: any, idx: number) => (
-                        <div
-                          key={idx}
-                          className={`p-2.5 rounded-xl border text-xs ${
-                            rr.passed ? 'bg-brand-accent/10 border-brand-accent/30' : 'bg-rose-600/10 border-rose-600/30'
-                          }`}
-                        >
-                          <div className="font-semibold text-[#17151B]">{rr.rule}</div>
-                          <div className="text-[11px] text-[#4A433C]">
-                            Actual: {rr.actual} • <strong>{rr.passed ? 'PASS' : 'FAIL'}</strong>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* S9. RECRUITMENT DRIVES & ELIGIBILITY */}
+      {activePage === 'drives' && <PlacementsPage onToast={showToast} onNavigate={onNavigate} />}
 
       {/* S10. APPEALS */}
       {activePage === 'appeals' && (
         <div className="space-y-5">
           <form onSubmit={handleRaiseAppeal} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <h3 className="text-sm font-semibold text-[#17151B]">Raise New Eligibility / Verification Appeal</h3>
+            <h3 className="text-sm font-semibold text-[#17151B]">Raise an eligibility appeal (evidence decisions are appealed from the Evidence Centre)</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <select
                 value={appealDriveId}
@@ -2357,22 +1925,17 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             </button>
           </form>
 
-          <div className="space-y-3">
-            {appeals.map((a: any) => (
-              <div key={a.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-sm font-semibold text-[#17151B]">
-                    {a.decision_ref} • <span className="uppercase text-brand-ink">{a.status}</span>
-                  </div>
-                  <div className="text-xs text-[#4A433C]">{a.reason}</div>
-                  {a.officer_reason && <div className="text-xs text-brand-accent-ink">Officer Decision: {a.officer_reason}</div>}
-                </div>
-                <div className="text-xs text-[#6A6158]">Deadline: {a.deadline}</div>
-              </div>
-            ))}
-          </div>
+          <AppealsList onToast={showToast} onNavigate={onNavigate} refreshKey={appealVersion} />
         </div>
       )}
+
+      {/* New student workspace pages */}
+      {activePage === 'coding' && <StudentCoding onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'assessments' && <AssessmentHistoryPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'mentorship' && <MentorshipPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'evaluations' && <EvaluationsPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'support' && <SupportPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'notifications' && <NotificationsPage onToast={showToast} onNavigate={onNavigate} />}
 
       {/* S11. MY PROJECTS (GITHUB LIVE VERIFICATION) */}
       {activePage === 'projects' && (

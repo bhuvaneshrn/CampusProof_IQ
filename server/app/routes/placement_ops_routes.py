@@ -287,6 +287,10 @@ def confirm_and_schedule_mock_drive(
                 "success" if decision == "approved" else "warning",
             ],
         )
+    if decision == "approved" and md.get("approval_status") != "approved":
+        from ..services.student_portal import notify_college_students
+        notify_college_students(md["college_id"], f"New mock drive: {md['title']}",
+                                f"Scheduled for {sched_date} at {sched_time}. Check your eligibility and register from Mock Drives.")
     _audit("MOCK_DRIVE_CONFIRMED", current_user, md["college_id"], "mock_drive", mock_id, {"decision": decision, "date": sched_date, "time": sched_time})
     return {"message": f"Mock Drive {decision} and scheduled for {sched_date} at {sched_time}."}
 
@@ -664,6 +668,8 @@ def update_drive_application(
             app_id,
         ],
     )
+    from ..services.student_portal import notify_application_change
+    notify_application_change(app, stage, f"Reason: {rejection_reason}" if stage == "Rejected" and rejection_reason else "")
     if stage in ("Offered", "Joined"):
         drive = query_one("SELECT company_name, package_lpa FROM drives WHERE id = $1", [drive_id]) or {}
         pkg = float(offer_pkg) if offer_pkg is not None else float(drive.get("package_lpa") or 0)
