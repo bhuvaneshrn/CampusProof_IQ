@@ -122,7 +122,7 @@ export const SkillAssessmentPage: React.FC<{ filter: Filter }> = ({ filter }) =>
 };
 
 const AssessSkillModal: React.FC<{ skill: any; onClose: () => void; onDone: () => void }> = ({ skill, onClose, onDone }) => {
-  const [form, setForm] = useState({ decision: 'verify', confidence: 85, validityMonths: 12, method: 'Mentor Assessment', notes: '' });
+  const [form, setForm] = useState({ decision: 'verify', confidence: 85, validityMonths: '', method: 'Mentor Assessment', notes: '' });
   const { busy, error, run } = useSubmit();
   const set = (k: string, v: any) => setForm({ ...form, [k]: v });
   return (
@@ -159,7 +159,7 @@ const AssessSkillModal: React.FC<{ skill: any; onClose: () => void; onDone: () =
               <input type="range" min={50} max={100} step={5} value={form.confidence} onChange={(e) => set('confidence', Number(e.target.value))} />
             </Field>
             <Field label="Valid for (months)">
-              <input type="number" min={1} max={36} value={form.validityMonths} onChange={(e) => set('validityMonths', Number(e.target.value))} className={inputClass} />
+              <input type="number" min={1} max={36} placeholder="University default" value={form.validityMonths} onChange={(e) => set('validityMonths', e.target.value)} className={inputClass} />
             </Field>
           </div>
         )}

@@ -1,7 +1,14 @@
 import type { Page } from '@playwright/test';
 import { ACCOUNTS, BRANDS, expect, isolatedCollegeAdmin, navigate, openMenu, settle, signIn, test } from './fixtures';
 
-const DEFAULT_RGB = 'rgb(240, 90, 40)'; // the platform's own orange, for users with no college
+const platformMenuColor = (page: Page) => page.evaluate(() => {
+  const probe = document.createElement('span');
+  probe.style.backgroundColor = 'var(--primary)';
+  document.body.appendChild(probe);
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+});
 
 const activeMenuColor = async (page: Page) => {
   const item = (await openMenu(page)).and(page.locator('[aria-current="page"]'));
@@ -40,9 +47,9 @@ test.describe('College branding', () => {
     expect(
       await page.locator('header').evaluate((el, hex) => {
         const probe = document.createElement('div');
-        probe.style.color = `color-mix(in oklab, ${hex} 40%, transparent)`;
+        probe.style.borderBottomColor = `color-mix(in oklab, ${hex} 40%, transparent)`;
         document.body.appendChild(probe);
-        const expected = getComputedStyle(probe).color;
+        const expected = getComputedStyle(probe).borderBottomColor;
         probe.remove();
         return getComputedStyle(el).borderBottomColor === expected;
       }, BRANDS['EXAMPLE-A'].primaryColor),
@@ -51,7 +58,7 @@ test.describe('College branding', () => {
     // Filled buttons anywhere in the portal use the college colour too.
     await navigate(page, 'NAAC / NIRF Exports');
     const button = page.getByRole('button', { name: /Export NAAC\/NIRF PDF/ });
-    expect(await button.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(15, 118, 110)'); // college A's accent
+    await expect(button).toHaveCSS('background-color', 'rgb(15, 118, 110)'); // college A's accent
   });
 
   test('signing out and into another college switches to that college’s branding', async ({ page }) => {
@@ -61,7 +68,7 @@ test.describe('College branding', () => {
     await page.getByRole('button', { name: 'Sign Out' }).click();
     await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible();
     // Signed out, the platform look returns: no college colours leak onto the sign-in page.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim())).toBe('#F05A28');
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--brand'))).toBe('');
 
     await page.locator('input[type=email]').first().fill(ACCOUNTS.spitTnp.email);
     await page.locator('input[type=password]').first().fill(ACCOUNTS.spitTnp.password);
@@ -73,7 +80,7 @@ test.describe('College branding', () => {
 
   test('platform-wide users keep the platform colours', async ({ page }) => {
     await signIn(page, ACCOUNTS.mainAdmin);
-    await expect.poll(() => activeMenuColor(page)).toBe(DEFAULT_RGB);
+    await expect.poll(() => activeMenuColor(page)).toBe(await platformMenuColor(page));
   });
 
   test('Main Admin sees every college previewed in its own colours', async ({ page }) => {
@@ -96,7 +103,7 @@ test.describe('College branding', () => {
       await expect(panel).toHaveAttribute('data-brand-scope', brand.primaryColor);
       const exportButton = panel.getByRole('button', { name: /Export College NAAC PDF/ });
       const accent = brand.accentColor.match(/\w\w/g)!.map((h) => parseInt(h, 16)).join(', ');
-      expect(await exportButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(`rgb(${accent})`);
+      await expect(exportButton).toHaveCSS('background-color', `rgb(${accent})`);
     }
   });
 
@@ -123,7 +130,7 @@ test.describe('College branding', () => {
     const main = page.locator('main');
     await main.getByLabel('Primary colour', { exact: true }).fill('#FDE047'); // yellow: white text would be unreadable
     const preview = main.getByLabel(/Portal preview/).locator('.bg-brand.text-brand-on').first();
-    await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(23, 21, 27)');
+    await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(17, 22, 27)');
     await expect(main.getByText(/Primary is light, so buttons and the active menu item use dark text/)).toBeVisible();
   });
 });

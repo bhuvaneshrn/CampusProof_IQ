@@ -45,7 +45,7 @@ def fisher_p(a: int, b: int, c: int, d: int) -> float:
     return min(1.0, sum(p for p in (prob(x) for x in range(lo, hi + 1)) if p <= observed * (1 + 1e-9)))
 
 
-def _groups(rows: List[Dict[str, Any]], field: str, flag, minimum: int, outcome_label: str) -> List[Dict[str, Any]]:
+def _groups(rows: List[Dict[str, Any]], field: str, flag, minimum: int, outcome_label: str, threshold: float = RATIO_THRESHOLD) -> List[Dict[str, Any]]:
     """rows: pool entries. `flag(row)` -> (in_denominator, is_success)."""
     acc: Dict[str, Dict[str, int]] = {}
     for r in rows:
@@ -80,7 +80,7 @@ def _groups(rows: List[Dict[str, Any]], field: str, flag, minimum: int, outcome_
             ratio = round(g["rate"] / ref["rate"], 2)
             if g["group"] != ref["group"]:
                 p = round(fisher_p(g["selected"], g["n"] - g["selected"], ref["selected"], ref["n"] - ref["selected"]), 4)
-            flagged = ratio < RATIO_THRESHOLD
+            flagged = ratio < threshold
             if flagged:
                 note = (f"{outcome_label.capitalize()} rate {round(g['rate'] * 100, 1)}% is {ratio} of the reference group "
                         f"'{ref['group']}' ({round(ref['rate'] * 100, 1)}%)."
@@ -102,7 +102,7 @@ def _view(g: Dict[str, Any]) -> Dict[str, Any]:
             "warningText": g["note"] if g["flagged"] else None, "note": g["note"]}
 
 
-def compute(students: List[Dict[str, Any]], applications: List[Dict[str, Any]], minimum: Optional[int] = None) -> Dict[str, Any]:
+def compute(students: List[Dict[str, Any]], applications: List[Dict[str, Any]], minimum: Optional[int] = None, threshold: float = RATIO_THRESHOLD) -> Dict[str, Any]:
     minimum = minimum or min_group()
     selected_ids = {a["student_id"] for a in applications if a.get("stage") in SELECTED_STAGES}
     applied_ids = {a["student_id"] for a in applications}
@@ -114,7 +114,7 @@ def compute(students: List[Dict[str, Any]], applications: List[Dict[str, Any]], 
 
     dims: Dict[str, List[Dict[str, Any]]] = {}
     for key, _label, field in DIMENSIONS:
-        gs = _groups(pool, field, lambda r: (True, r["_selected"]), minimum, "selection")
+        gs = _groups(pool, field, lambda r: (True, r["_selected"]), minimum, "selection", threshold)
         # placement rate per group, from the same pool
         placed_by: Dict[str, int] = {}
         for r in pool:
@@ -132,7 +132,7 @@ def compute(students: List[Dict[str, Any]], applications: List[Dict[str, Any]], 
     tier_rows = [{**r, "_high": float(r.get("placed_package_lpa") or 0) >= median} for r in placed_rows]
     tier_dims = {}
     for key, _label, field in DIMENSIONS:
-        tier_dims[key] = _groups(tier_rows, field, lambda r: (True, r["_high"]), minimum, "above-median-package")
+        tier_dims[key] = _groups(tier_rows, field, lambda r: (True, r["_high"]), minimum, "above-median-package", threshold)
     # Offer tier is reported for each attribute; the portal shows gender and category, the review flow sees all.
     flat_tier = [dict(g, dimension=k) for k, gs in tier_dims.items() for g in gs]
 
@@ -143,7 +143,7 @@ def compute(students: List[Dict[str, Any]], applications: List[Dict[str, Any]], 
         "measuredOutcome": "Selected (shortlisted or better) / students who applied or were placed",
         "timePeriod": "Current academic year, all drives to date",
         "formulaExplanation": ("Impact ratio = group selection rate / selection rate of the highest non-suppressed group (the reference). "
-                               f"Ratios below {RATIO_THRESHOLD} go to human review (four-fifths rule). Groups with fewer than {minimum} students in the pool "
+                               f"Ratios below {threshold} go to human review (four-fifths rule). Groups with fewer than {minimum} students in the pool "
                                "are suppressed and never flagged. The denominator is students who applied or were placed, not everyone enrolled. "
                                "A Fisher exact test shows whether a gap could be chance."),
         "disparityWarning": bool(flagged_all),

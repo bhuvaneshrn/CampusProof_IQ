@@ -29,7 +29,8 @@ class Decision(BaseModel):
 def report_for(cid: int) -> Dict[str, Any]:
     students = query_all("SELECT sp.*, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'", [cid])
     apps = query_all("SELECT student_id, stage FROM drive_applications WHERE college_id = $1", [cid])
-    return fairness.compute(students, apps)
+    from ..services.university_policies import college_university_policies
+    return fairness.compute(students, apps, threshold=float(college_university_policies(cid)["fairnessThresholdRatio"]))
 
 
 def _view(r: Dict[str, Any]) -> Dict[str, Any]:

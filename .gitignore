@@ -36,6 +36,7 @@ Thumbs.db
 # Next.js, Playwright, and local dependency caches
 .next/
 client/.next/
+client/.next-dev/
 client/next-env.d.ts
 client/playwright-report/
 client/test-results/

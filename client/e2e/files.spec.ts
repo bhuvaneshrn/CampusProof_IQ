@@ -55,6 +55,7 @@ test.describe('File uploads and downloads', () => {
 
   test('a University Admin downloads a college accreditation PDF', async ({ page }) => {
     await signIn(page, ACCOUNTS.universityAdmin);
+    await page.getByRole('button', { name: /Example College A/ }).click();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: /Export College NAAC PDF/ }).click();
     const file = await download;

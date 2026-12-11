@@ -25,11 +25,16 @@ _last = {"at": 0.0}
 _lock = threading.Lock()
 
 
-def validity_months() -> int:
+def validity_months() -> Optional[int]:
+    """Months a verification lasts. None means "use the university's published skillExpiryDays" (the default).
+    SKILL_VALIDITY_MONTHS, when set, overrides it for the whole deployment."""
+    raw = os.getenv("SKILL_VALIDITY_MONTHS", "").strip()
+    if not raw:
+        return None
     try:
-        return max(1, min(60, int(os.getenv("SKILL_VALIDITY_MONTHS", "") or 12)))
+        return max(1, min(60, int(raw)))
     except ValueError:
-        return 12
+        return None
 
 
 def _today() -> str:

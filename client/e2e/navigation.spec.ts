@@ -48,7 +48,9 @@ test.describe('Navigation and menus', () => {
 
   test('the notifications menu opens from the top bar', async ({ page }) => {
     await signIn(page, ACCOUNTS.student);
-    await page.locator('header button').filter({ has: page.locator('svg.lucide-bell') }).click();
-    await expect(page.getByText('Notifications', { exact: true })).toBeVisible();
+    const toggle = page.locator('header').getByRole('button', { name: 'Notifications' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#header-notifications')).toBeVisible();
   });
 });

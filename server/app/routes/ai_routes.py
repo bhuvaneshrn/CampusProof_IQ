@@ -18,6 +18,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate
 
 from ..auth import get_current_user, require_roles
 from ..db import query, query_all, query_one, safe_json_parse
+from ..services.access import recruiter_visible
 from ..redis_store import redis_client
 from ..security import RESUME_TYPES, read_validated_upload
 from ..services.ai import (
@@ -148,8 +149,7 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
     ):
         raise HTTPException(status_code=403, detail="Cross-tenant access denied: student belongs to another college.")
     if current_user["role"] == "recruiter":
-        consent = safe_json_parse(student.get("consent_json"), {}) or {}
-        if consent.get("recruiterVisible") is not True:
+        if not recruiter_visible(student.get("consent_json")):
             raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
     elif current_user["role"] in ("mentor", "dept_coordinator"):
         from ..services.access import require_student_access

@@ -1,3 +1,5 @@
+import { MockRegistrationRoster, readRegistrationWindow, RegistrationWindowFields, RegistrationWindowText } from '../components/MockRegistration';
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -190,6 +192,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
     academicYears = [],
     batches = [],
     policies = [],
+    universityPolicies,
     skillCoverage = {},
     mentorshipSummary = {},
     driveSummary = {},
@@ -219,19 +222,6 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
       setNewName('');
       setNewEmail('');
       showToast(`Created ${newRole} account successfully!`);
-      load();
-    } catch (err: any) {
-      showToast(err.message);
-    }
-  };
-
-  const handleDeleteUser = async (id: number, name?: string) => {
-    if (!window.confirm(`Deactivate and anonymize account ${name || `#${id}`}? Historical audit & evidence records will be preserved.`)) {
-      return;
-    }
-    try {
-      await apiRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
-      showToast('User account deactivated.');
       load();
     } catch (err: any) {
       showToast(err.message);
@@ -667,12 +657,10 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                               >
                                 <Edit3 className="w-3 h-3" /> Edit
                               </button>
-                              <button
-                                onClick={() => handleDeleteUser(u.id, u.name)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-600/12 hover:bg-rose-600 text-rose-700 hover:text-white flex items-center gap-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" /> Deactivate
-                              </button>
+                              <DeleteAccountButton userId={u.id} name={u.name} onDeleted={() => {
+                                showToast('Account deleted.');
+                                load();
+                              }} />
                             </>
                           )
                         )}
@@ -1024,7 +1012,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
           </div>
 
           <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <h3 className="text-sm font-bold text-[#17151B]">College Evidence Policies &amp; Taxonomy Mapping (ESCO / O*NET / NSQF)</h3>
+            <h3 className="text-sm font-bold text-[#17151B]">College Evidence Policies &amp; Taxonomy Mapping</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                 <div className="font-semibold text-brand-ink">Evidence-Acceptance Policy</div>
@@ -1036,7 +1024,15 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
               </div>
               <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                 <div className="font-semibold text-brand-ink">Skill Expiry Window</div>
-                <div className="text-[#4A433C] mt-1">365 days; expired skills require fresh repo/test proof.</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.skillExpiryDays} days. Expired skills require fresh repo or test proof.</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Default Taxonomy</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.defaultTaxonomy}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Fairness Benchmark</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.fairnessThresholdRatio}</div>
               </div>
             </div>
           </div>
@@ -1172,12 +1168,13 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                     roundsCount: mockRoundsCount,
                     rounds: mockRoundNames,
                     scheduledDate: mockDate,
+                    ...readRegistrationWindow(e.currentTarget),
                     description: mockDesc,
                   }),
                 });
                 setMockTitle('');
                 setMockDesc('');
-                showToast(`Mock Drive created with ${mockRoundsCount} round(s)! Students can now register.`);
+                showToast(`Mock Drive created with ${mockRoundsCount} round(s)! The registration window is saved.`);
                 load();
               } catch (err: any) {
                 showToast(err.message);
@@ -1244,6 +1241,8 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
               </div>
             </div>
 
+            <RegistrationWindowFields />
+
             <div className="space-y-2">
               <div className="text-xs font-semibold text-brand-ink">Configure Each Round ({mockRoundsCount} Rounds)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -1279,6 +1278,8 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <h3 className="text-sm font-bold text-[#17151B]">Published Mock Drives ({mockDrives.length})</h3>
             {mockDrives.map((md: any) => (
               <div key={md.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2.5">
+                <RegistrationWindowText start={md.registration_starts_at} end={md.registration_ends_at} />
+                <MockRegistrationRoster kind="drive" eventId={md.id} />
                 <div className="flex flex-wrap justify-between items-start gap-3">
                   <div>
                     <div className="text-sm font-bold text-[#17151B]">{md.title}</div>

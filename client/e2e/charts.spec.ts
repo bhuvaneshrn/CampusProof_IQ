@@ -24,12 +24,13 @@ test.describe('Charts and reports', () => {
     await signIn(page, ACCOUNTS.universityAdmin);
     await settle(page);
     await expectChart(page);
+    await page.getByRole('button', { name: /Example College A/ }).click();
     await expect.poll(async () => page.locator('main svg.recharts-surface').count()).toBeGreaterThan(1);
   });
 
   test('College Admin analytics chart renders with a legend', async ({ page }) => {
     await signIn(page, ACCOUNTS.collegeAdmin);
-    await navigate(page, 'College Analytics');
+    await navigate(page, 'Reports & Analytics');
     await expectChart(page);
     await expect(page.locator('main .recharts-legend-wrapper').first()).toBeVisible();
   });

@@ -2,10 +2,12 @@
 workflows persist, scores come only from machine evaluation, and a student can never read or change another student's data."""
 import io
 import json
+import zipfile
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from test_mentor_portal import client, h, ok, sid_of  # noqa: F401  (fixture + helpers)
+from test_mentor_portal import TNP, client, h, ok, sid_of  # noqa: F401  (fixture + helpers)
 
 RAHUL = "student01@example.test"
 OTHER = "student02@example.test"
@@ -253,6 +255,73 @@ def test_mock_drive_register_attend_result_flow(client):
     assert len(hist) == 2 and hist[0]["attemptNo"] == 2 and hist[0]["comparison"]["previousPct"] == hist[1]["pct"]
     titles = [n["title"] for n in ok(client.get("/api/student/notifications", headers=h(RAHUL)))["items"]]
     assert any(t.startswith("Registered: Flow mock") for t in titles) and any(t.startswith("Mock drive result: Flow mock") for t in titles)
+
+
+@pytest.mark.parametrize("kind", ["college", "company", "interview"])
+def test_mock_registration_window_and_roster(client, monkeypatch, kind):
+    from app.db import query
+    from app.routes import placement_ops_routes
+
+    async def generate_questions(**_kwargs):
+        return {}
+
+    monkeypatch.setattr(placement_ops_routes, "generate_mock_drive_questions_from_pdf", generate_questions)
+    now = datetime.now(timezone.utc)
+    opens = (now + timedelta(hours=1)).isoformat()
+    closes = (now + timedelta(hours=2)).isoformat()
+    body = {"title": "Timed mock", "targetRole": "Backend Developer", "scheduledDate": "2099-02-10",
+            "registrationStartsAt": opens, "registrationEndsAt": closes}
+    if kind == "interview":
+        url, result_key = "/api/tnp/mock-interviews", "test"
+    elif kind == "college":
+        url, result_key = "/api/college-admin/mock-drives", "mockDrive"
+    else:
+        url, result_key = "/api/tnp/company-mock-drives", "mockDrive"
+
+    def create(fields):
+        payload = {"data": fields} if kind == "company" else {"json": fields}
+        return client.post(url, headers=h(TNP), **payload)
+
+    assert create({**body, "registrationEndsAt": opens}).status_code == 400
+    created = ok(create(body), 201)
+    event = created[result_key]
+    assert event["registration_starts_at"] == opens and event["registration_ends_at"] == closes
+
+    interview = kind == "interview"
+    collection = "mock-interviews" if interview else "mock-drives"
+    table = "mock_interview_tests" if interview else "mock_drives"
+    roster_kind = "interview" if interview else "drive"
+    event_id = event["id"]
+    student_url = f"/api/student/{collection}"
+    register_url = f"{student_url}/{event_id}/register"
+    roster_url = f"/api/tnp/mock-rosters/{roster_kind}/{event_id}"
+
+    def student_event():
+        response = ok(client.get(student_url, headers=h(RAHUL)))
+        return next(row for row in response["tests" if interview else "mockDrives"] if row["id"] == event_id)
+
+    assert student_event()["registrationStatus"] == "upcoming"
+    assert client.post(register_url, headers=h(RAHUL)).status_code == 409
+    if interview:
+        assert client.post(f"{student_url}/{event_id}/start", headers=h(RAHUL)).status_code == 403
+
+    query(f"UPDATE {table} SET registration_starts_at = $1 WHERE id = $2",
+          [(now - timedelta(hours=2)).isoformat(), event_id])
+    assert student_event()["registrationStatus"] == "open"
+    assert ok(client.post(register_url, headers=h(RAHUL)))["registered"]
+    assert student_event()["isRegistered"]
+    assert client.get(roster_url, headers=h(RAHUL)).status_code == 403
+
+    query(f"UPDATE {table} SET registration_ends_at = $1 WHERE id = $2",
+          [(now - timedelta(hours=1)).isoformat(), event_id])
+    assert student_event()["registrationStatus"] == "closed"
+    assert student_event()["isRegistered"]
+    assert client.post(register_url, headers=h(OTHER)).status_code == 409
+    assert [row["email"] for row in ok(client.get(roster_url, headers=h(TNP)))["students"]] == [RAHUL]
+    workbook = client.get(f"{roster_url}?format=xlsx", headers=h(TNP))
+    assert workbook.status_code == 200 and workbook.headers["content-disposition"].endswith('.xlsx"')
+    with zipfile.ZipFile(io.BytesIO(workbook.content)) as archive:
+        assert RAHUL.encode() in archive.read("xl/worksheets/sheet1.xml")
 
 
 def test_company_drive_registration_requires_eligibility(client):

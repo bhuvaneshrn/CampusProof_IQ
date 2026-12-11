@@ -28,10 +28,13 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
   });
 
   if (!resp.ok) {
-    const errBody = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-    const err: any = new Error(errBody.error || `Request failed (${resp.status})`);
+    const errBody = await resp.json().catch(() => null);
+    const detail = errBody?.detail;
+    const validationMessage = Array.isArray(detail) ? detail[0]?.msg : undefined;
+    const message = [errBody?.error, detail, validationMessage].find((value) => typeof value === 'string' && value.trim());
+    const err: any = new Error(message || `Request failed (${resp.status})`);
     err.status = resp.status;
-    err.detail = errBody.detail;      // structured details (warnings, conflicts) when the API provides them
+    err.detail = detail;      // structured details (warnings, conflicts) when the API provides them
     throw err;
   }
 

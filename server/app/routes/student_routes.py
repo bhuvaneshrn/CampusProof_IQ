@@ -16,7 +16,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import require_roles
-from ..db import query, query_all, query_one, safe_json_parse, transaction, transactional
+from ..services.mock_registration import registration_status, require_open
+from ..db import is_postgres, query, query_all, query_one, safe_json_parse, transaction, transactional
 from ..services.ai import (
     build_candidate_resume_pdf,
     evaluate_mock_interview_answers,
@@ -915,7 +916,7 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
     )
     regs = query_all("SELECT * FROM mock_registrations WHERE college_id = $1", [student["college_id"]])
     attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    today = datetime.now(timezone.utc).date().isoformat()
+    now = datetime.now(timezone.utc)
     out_drives = []
     for d in drives:
         elig = _check_mock_drive_eligibility(student, d, attempts)
@@ -924,6 +925,7 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
         my_attempts = [a for a in attempts if a.get("mock_drive_id") == d["id"]]
         deadline = d.get("registration_deadline") or d.get("scheduled_date")
         status = compute_drive_status({"drive_date": d.get("scheduled_date"), "status_override": d.get("status") if d.get("status") in ("completed", "ongoing", "upcoming") else None})
+        window_status = "closed" if status == "completed" else registration_status(d, now)
         out_drives.append(public_mock_drive(d, {
             "companyName": d.get("company_name"),
             "minCgpa": d.get("min_cgpa"),
@@ -941,7 +943,10 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
             "driveCategory": d.get("drive_category") or "College Mock Drive",
             "organizer": d.get("organizer") or "T&P Cell",
             "registrationDeadline": deadline,
-            "registrationOpen": status != "completed" and (not deadline or str(deadline)[:10] >= today),
+            "registrationStartsAt": d.get("registration_starts_at"),
+            "registrationEndsAt": d.get("registration_ends_at"),
+            "registrationStatus": window_status,
+            "registrationOpen": window_status == "open",
             "computedStatus": status,
             "isRegistered": my_reg is not None,
             "registration": my_reg and {"status": my_reg.get("status"), "attendance": my_reg.get("attendance") if my_reg.get("attendance") in ("present", "absent") and (my_attempts or my_reg.get("attendance") == "absent")
@@ -983,26 +988,32 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
 def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(require_roles("student"))):
     from ..services import student_portal as sp
     _, student, _ = _get_student_context(current_user["id"])
-    mock_drive = query_one("""SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2 AND COALESCE(approval_status, 'approved') = 'approved'
-                              AND COALESCE(status, 'published') <> 'rejected'""", [mock_drive_id, student["college_id"]])
+    lookup = """SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2 AND COALESCE(approval_status, 'approved') = 'approved'
+                AND COALESCE(status, 'published') <> 'rejected'"""
+    params = [mock_drive_id, student["college_id"]]
+    mock_drive = query_one(lookup, params)
     if not mock_drive:
         raise HTTPException(status_code=404, detail="Mock drive not found for your college.")
 
+    require_open(mock_drive, datetime.now(timezone.utc))
     elig = _check_mock_drive_eligibility(student, mock_drive)
     sp.record_decision(student, "mock", mock_drive_id, elig, "registration", elig["mockBasis"])
     if not elig["eligible"]:
         failed = "; ".join(f"{r['rule']} (yours: {r['actual']})" for r in elig["reasons"] if not r["passed"])
         raise HTTPException(status_code=403, detail=f"Not eligible for this mock drive: {failed}")
-    deadline = str(mock_drive.get("registration_deadline") or mock_drive.get("scheduled_date") or "")[:10]
-    existing = query_one("SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2", [mock_drive_id, student["id"]])
-    if existing:
-        raise HTTPException(status_code=409, detail=f'You are already registered for "{mock_drive["title"]}".')
-    if deadline and deadline < datetime.now(timezone.utc).date().isoformat():
-        raise HTTPException(status_code=409, detail=f"Registration closed on {deadline}.")
-    query(
-        "INSERT INTO mock_registrations (mock_drive_id, student_id, college_id, status, eligible, eligibility_reason, attendance) VALUES ($1,$2,$3,'registered',$4,$5,'registered')",
-        [mock_drive_id, student["id"], student["college_id"], True, elig["mockBasis"]["explanation"]],
-    )
+    with transaction():
+        mock_drive = query_one(lookup + (" FOR UPDATE" if is_postgres() else ""), params)
+        if not mock_drive:
+            raise HTTPException(status_code=404, detail="Mock drive not found for your college.")
+        existing = query_one("SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2",
+                             [mock_drive_id, student["id"]])
+        if existing:
+            raise HTTPException(status_code=409, detail=f'You are already registered for "{mock_drive["title"]}".')
+        require_open(mock_drive, datetime.now(timezone.utc))
+        query(
+            "INSERT INTO mock_registrations (mock_drive_id, student_id, college_id, status, eligible, eligibility_reason, attendance) VALUES ($1,$2,$3,'registered',$4,$5,'registered')",
+            [mock_drive_id, student["id"], student["college_id"], True, elig["mockBasis"]["explanation"]],
+        )
     sp.notify_student_id(student["id"], f"Registered: {mock_drive['title']}",
                          f"Your registration is confirmed for {mock_drive.get('scheduled_date') or 'the scheduled date'}"
                          + (f" at {mock_drive['scheduled_time']}" if mock_drive.get("scheduled_time") else "") + ".", "success")
@@ -1337,6 +1348,10 @@ def list_student_mock_interviews(current_user: dict = Depends(require_roles("stu
     tests = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
     subs = query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
     sub_by_test = {s["test_id"]: s for s in subs}
+    registered_ids = {r["test_id"] for r in query_all(
+        "SELECT test_id FROM mock_interview_registrations WHERE student_id = $1", [student["id"]]
+    )}
+    now = datetime.now(timezone.utc)
 
     assigned = []
     for t in tests:
@@ -1347,6 +1362,9 @@ def list_student_mock_interviews(current_user: dict = Depends(require_roles("stu
                 {
                     **t,
                     "assignedStudentIds": assigned_ids,
+                    "registrationRequired": bool(t.get("registration_starts_at")),
+                    "isRegistered": t["id"] in registered_ids or sub is not None,
+                    "registrationStatus": registration_status(t, now),
                     "submission": {
                         "id": sub["id"],
                         "resume_text": sub.get("resume_text"),
@@ -1371,6 +1389,28 @@ def list_student_mock_interviews(current_user: dict = Depends(require_roles("stu
     }
 
 
+@router.post("/mock-interviews/{test_id}/register")
+@transactional
+def register_student_mock_interview(test_id: int, current_user: dict = Depends(require_roles("student"))):
+    _, student, _ = _get_student_context(current_user["id"])
+    lock = " FOR UPDATE" if is_postgres() else ""
+    test = query_one("SELECT * FROM mock_interview_tests WHERE id = $1 AND college_id = $2" + lock,
+                     [test_id, student["college_id"]])
+    if not test:
+        raise HTTPException(status_code=404, detail="Mock interview test not found for your college.")
+    assigned = safe_json_parse(test.get("assigned_student_ids_json"), []) or []
+    if test.get("assignment_scope") != "all" and student["id"] not in [int(value) for value in assigned]:
+        raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
+    now = datetime.now(timezone.utc)
+    require_open(test, now)
+    query(
+        """INSERT INTO mock_interview_registrations (test_id, student_id, registered_at)
+           VALUES ($1,$2,$3) ON CONFLICT (test_id, student_id) DO NOTHING""",
+        [test_id, student["id"], now.isoformat()],
+    )
+    return {"registered": True, "message": "Registered for the mock interview."}
+
+
 @router.post("/mock-interviews/{test_id}/start")
 def start_student_mock_interview(
     test_id: int,
@@ -1390,6 +1430,11 @@ def start_student_mock_interview(
         raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
 
     existing_sub = query_one("SELECT * FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
+    if test.get("registration_starts_at") and not existing_sub and not query_one(
+        "SELECT test_id FROM mock_interview_registrations WHERE test_id = $1 AND student_id = $2",
+        [test_id, student["id"]],
+    ):
+        raise HTTPException(status_code=403, detail="Register for this mock interview before starting it.")
     if existing_sub:
         st_status = existing_sub.get("status")
         if st_status == "evaluated":

@@ -1302,4 +1302,17 @@ ALTER TABLE student_profiles ADD COLUMN github_verified_at TEXT;
 ALTER TABLE student_profiles ADD COLUMN date_of_birth TEXT;
 ALTER TABLE student_profiles ADD COLUMN guardian_json TEXT DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS idx_consent_events_student ON consent_events (student_id, purpose);
-CREATE INDEX IF NOT EXISTS idx_privacy_requests_open ON privacy_requests (college_id, status)
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_open ON privacy_requests (college_id, status);
+-- 0028_mock_registration_windows (renumbered from main's 0014)
+ALTER TABLE mock_drives ADD COLUMN registration_starts_at TEXT;
+ALTER TABLE mock_drives ADD COLUMN registration_ends_at TEXT;
+ALTER TABLE mock_interview_tests ADD COLUMN registration_starts_at TEXT;
+ALTER TABLE mock_interview_tests ADD COLUMN registration_ends_at TEXT;
+
+CREATE TABLE IF NOT EXISTS mock_interview_registrations (
+    test_id INTEGER NOT NULL REFERENCES mock_interview_tests(id) ON DELETE CASCADE,
+    student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
+    registered_at TEXT NOT NULL,
+    PRIMARY KEY (test_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mock_interview_registrations_student ON mock_interview_registrations (student_id);

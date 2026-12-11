@@ -295,6 +295,8 @@ def health():
 
 @app.get("/api/ready", include_in_schema=False)
 def readiness():
+    if get_db_mode() == "sqlite-fallback":
+        return JSONResponse({"ok": False}, status_code=503)
     try:
         check_database()
         client = redis_client()

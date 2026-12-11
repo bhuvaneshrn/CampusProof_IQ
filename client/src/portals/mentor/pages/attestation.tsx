@@ -524,7 +524,7 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
   const [mode, setMode] = useState<'approve' | 'resubmit' | 'reject'>('approve');
   const [level, setLevel] = useState<string>('');
   const [confidence, setConfidence] = useState<string>('');
-  const [months, setMonths] = useState('12');
+  const [months, setMonths] = useState('');
   const [comments, setComments] = useState('');
   const [basis, setBasis] = useState('');
   const [observations, setObservations] = useState(r.observations || '');
@@ -566,7 +566,7 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
     if (mode === 'resubmit' && !corrections.trim()) return setError('List the corrections or additional evidence required.');
     const body: any = { decision: mode, comments, observations };
     if (mode === 'reject') body.basis = basis;
-    if (mode === 'approve') Object.assign(body, { proficiencyLevel: level, confidence: confidence ? Number(confidence) : null, validityMonths: Number(months), skillName });
+    if (mode === 'approve') Object.assign(body, { proficiencyLevel: level, confidence: confidence ? Number(confidence) : null, validityMonths: months ? Number(months) : undefined, skillName });
     if (mode === 'resubmit') Object.assign(body, { corrections, resubmissionDue: due || null });
     if (mode !== 'resubmit') {
       const sure = await confirm(
@@ -631,7 +631,7 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
                 <input type="number" min={50} max={100} value={confidence} onChange={(e) => setConfidence(e.target.value)} className={inputClass} />
               </Field>
               <Field label="Valid for (months)">
-                <input type="number" min={1} max={36} value={months} onChange={(e) => setMonths(e.target.value)} className={inputClass} />
+                <input type="number" min={1} max={36} placeholder="University default" value={months} onChange={(e) => setMonths(e.target.value)} className={inputClass} />
               </Field>
             </div>
           </>

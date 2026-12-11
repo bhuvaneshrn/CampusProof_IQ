@@ -358,7 +358,10 @@ export function App() {
             </button>
             <div className="relative">
               <button
-                onClick={() => setNotifOpen(!notifOpen)}
+                onClick={() => setNotifOpen((open) => !open)}
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+                aria-controls="header-notifications"
                 className="p-2 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-[#4A433C] hover:text-[#17151B] relative cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
@@ -369,7 +372,7 @@ export function App() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
+                <div id="header-notifications" className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-7rem)] rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
                   <div className="text-xs font-bold text-[#17151B] px-1">Notifications</div>
                   {notifications.length === 0 ? (
                     <div className="text-xs text-[#6A6158] p-2">No new alerts.</div>

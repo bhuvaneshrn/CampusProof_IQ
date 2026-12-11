@@ -1,3 +1,4 @@
+import { RegistrationWindowText } from '../../components/MockRegistration';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Info, Scale, XCircle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -439,8 +440,9 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
                     <div className="text-sm font-semibold text-[#17151B]">{md.title}</div>
                     <div className="text-[11px] text-[#6A6158]">
                       {show(md.target_role)} • {md.roundsCount} rounds ({(md.roundsConfig || []).join(', ')}) • {fmtDate(md.scheduledDate, false)} {md.scheduledTime || ''} • {md.durationMinutes} min
-                      {md.registrationDeadline ? ` • register by ${fmtDate(md.registrationDeadline, false)}` : ''}
+                      {!md.registrationEndsAt && md.registrationDeadline ? ` • register by ${fmtDate(md.registrationDeadline, false)}` : ''}
                     </div>
+                    <RegistrationWindowText start={md.registrationStartsAt} end={md.registrationEndsAt} />
                     {!md.eligible && (md.eligibilityReasons || []).length > 0 && <div className="text-[11px] text-rose-700">Not eligible: {md.eligibilityReasons.join('; ')}</div>}
                     {(md.myAttempts || []).length > 0 && (
                       <div className="text-[11px] text-[#4A433C]">
@@ -452,13 +454,13 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
                     <Pill tone={md.computedStatus === 'completed' ? 'neutral' : md.computedStatus === 'live' ? 'warn' : 'info'}>{md.computedStatus}</Pill>
                     {reg ? (
                       <Pill tone={att === 'present' ? 'good' : att === 'absent' ? 'bad' : 'info'}>
-                        {att === 'present' ? 'Attended' : att === 'absent' ? 'Absent' : 'Registered'}
+                        Registered{att === 'present' ? ' ? Attended' : att === 'absent' ? ' ? Absent' : ''}
                         {reg.qualified ? ' • qualified' : ''}
                       </Pill>
                     ) : md.registrationOpen && md.eligible ? (
                       <Btn variant="primary" onClick={() => onRegister(md.id)}>Register</Btn>
                     ) : (
-                      <Pill tone={md.eligible ? 'neutral' : 'bad'}>{md.eligible ? 'Registration closed' : 'Not eligible'}</Pill>
+                      <Pill tone={md.eligible ? 'neutral' : 'bad'}>{md.eligible ? (md.registrationStatus === 'upcoming' ? 'Registration opens soon' : 'Registration closed') : 'Not eligible'}</Pill>
                     )}
                     {reg && md.computedStatus !== 'completed' && (
                       <Btn onClick={() => onOpen(md.id)}>{activeId === md.id ? 'Selected' : 'Take mock'}</Btn>

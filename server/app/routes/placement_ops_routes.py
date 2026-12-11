@@ -20,6 +20,9 @@ from ..db import query, query_all, query_one, safe_json_parse, transactional
 from ..security import EVIDENCE_TYPES, read_validated_upload, store_upload
 from ..services.ai import generate_mock_drive_questions_from_pdf
 from ..services.audit import log_audit
+from ..services.mock_registration import parse_window
+from ..services.placement_outcomes import STAGES, record_placement
+from ..services.reporting import XLSX_MEDIA, build_xlsx
 from ..services.consistency import compute_drive_status
 from ..services.reporting import XLSX_MEDIA, build_xlsx
 from .files_routes import UPLOAD_DIR, file_url_for
@@ -136,12 +139,15 @@ def create_company_recruiter_mock_drive(
     customCodingJson: Optional[str] = Form(None),
     customParagraphJson: Optional[str] = Form(None),
     customInterviewJson: Optional[str] = Form(None),
+    registrationStartsAt: Optional[str] = Form(None),
+    registrationEndsAt: Optional[str] = Form(None),
     requirementPdf: Optional[UploadFile] = File(None),
     collegeId: Optional[int] = Form(None),
     current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
 ):
     """Create a Company Recruiter Mock Drive (T&P direct publish, T&P assign recruiter, or Recruiter request pending T&P confirm)."""
     cid = resolve_college_id(current_user, collegeId)
+    starts_at, ends_at = parse_window(registrationStartsAt, registrationEndsAt)
     role_clean = targetRole.strip()
     if not role_clean:
         raise HTTPException(status_code=400, detail="Required role is mandatory.")
@@ -227,8 +233,8 @@ def create_company_recruiter_mock_drive(
            (college_id, title, target_role, company_name, drive_category, organizer, scheduled_date, scheduled_time, duration_minutes,
             month_label, academic_year, rounds_count, rounds_config_json, min_cgpa, min_twelfth_pct, requirement_pdf_url,
             requirement_text, aptitude_questions_json, machine_questions_json, coding_questions_json, paragraph_questions_json,
-            interview_questions_json, recruiter_id, assigned_recruiter_id, approval_status, created_by_role, status, created_by)
-           VALUES ($1,$2,$3,$4,'Company Recruiter Mock Drive',$5,$6,$7,$8,$9,'2026-27',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
+            interview_questions_json, recruiter_id, assigned_recruiter_id, approval_status, created_by_role, status, created_by, registration_starts_at, registration_ends_at)
+           VALUES ($1,$2,$3,$4,'Company Recruiter Mock Drive',$5,$6,$7,$8,$9,'2026-27',$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22, $23,$24,$25,$26,$27,$28)
            RETURNING *""",
         [
             cid,
@@ -256,9 +262,17 @@ def create_company_recruiter_mock_drive(
             app_status,
             current_user["role"],
             drive_status,
-            current_user["id"],
+            current_user["id"], starts_at, ends_at,
         ],
     )
+    if drive_status == "published":
+        from ..services.student_portal import notify_college_students
+        notify_college_students(
+            cid,
+            f"New Mock Drive: {drive_title}",
+            f"Company Mock Drive '{drive_title}' by {comp_clean} ({role_clean}) is scheduled for {scheduledDate} at {scheduledTime}. Register in Mock Drive.",
+            "info",
+        )
     _audit(
         "COMPANY_MOCK_DRIVE_CREATED",
         current_user,
@@ -314,6 +328,9 @@ def confirm_and_schedule_mock_drive(
     sched_date = body.get("scheduledDate") or md.get("scheduled_date") or "2026-12-20"
     sched_time = body.get("scheduledTime") or md.get("scheduled_time") or "10:00 AM"
     dur = int(body.get("durationMinutes") or md.get("duration_minutes") or 60)
+    starts_at, ends_at = md.get("registration_starts_at"), md.get("registration_ends_at")
+    if decision == "approved" and ("registrationStartsAt" in body or "registrationEndsAt" in body):
+        starts_at, ends_at = parse_window(body.get("registrationStartsAt"), body.get("registrationEndsAt"))
     new_status = "published" if decision == "approved" else "rejected"
     if decision == "approved":
         pending = qb.review_summary({sec: safe_json_parse(md.get(col), []) or [] for sec, col in qb.SECTIONS.items()})
@@ -321,9 +338,10 @@ def confirm_and_schedule_mock_drive(
             raise HTTPException(status_code=409, detail=f"{pending['unreviewed']} drafted question(s) have not been reviewed. Review them in the question bank first.")
     query(
         """UPDATE mock_drives
-           SET approval_status = $1, status = $2, scheduled_date = $3, scheduled_time = $4, duration_minutes = $5
+           SET approval_status = $1, status = $2, scheduled_date = $3, scheduled_time = $4, duration_minutes = $5,
+               registration_starts_at = $7, registration_ends_at = $8
            WHERE id = $6""",
-        [decision, new_status, sched_date, sched_time, dur, mock_id],
+        [decision, new_status, sched_date, sched_time, dur, mock_id, starts_at, ends_at],
     )
     if md.get("recruiter_id"):
         query(
@@ -404,6 +422,8 @@ def update_mock_drive_attendance(
         raise HTTPException(status_code=400, detail="attendance must be registered, present, or absent")
     reg = query_one("SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2", [mock_id, student_id])
     if not reg:
+        if md.get("registration_ends_at"):
+            raise HTTPException(status_code=409, detail="This student is not registered for the mock drive.")
         reg = query_one(
             "INSERT INTO mock_registrations (mock_drive_id, student_id, college_id, status, attendance, eligible) VALUES ($1,$2,$3,'registered',$4,$5) RETURNING *",
             [mock_id, student_id, md["college_id"], attendance, True if eligible is None else bool(eligible)],
@@ -414,6 +434,46 @@ def update_mock_drive_attendance(
             [attendance, eligible, reg["id"]],
         )
     return {"message": "Mock drive attendance updated."}
+
+
+@router.get("/tnp/mock-rosters/{kind}/{event_id}")
+def mock_registration_roster(
+    kind: str,
+    event_id: int,
+    format: str = "json",
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    if kind == "drive":
+        event = get_tenant_row(current_user, "mock_drives", event_id)
+        registrations = """SELECT student_id, MIN(CAST(registered_at AS TEXT)) AS registered_at
+                           FROM mock_registrations WHERE mock_drive_id = $1 GROUP BY student_id"""
+    elif kind == "interview":
+        event = get_tenant_row(current_user, "mock_interview_tests", event_id)
+        registrations = """SELECT student_id, MIN(registered_at) AS registered_at FROM (
+                               SELECT student_id, registered_at FROM mock_interview_registrations WHERE test_id = $1
+                               UNION ALL
+                               SELECT student_id, CAST(created_at AS TEXT) FROM mock_interview_submissions WHERE test_id = $1
+                           ) history GROUP BY student_id"""
+    else:
+        raise HTTPException(status_code=404, detail="Mock event type not found.")
+    rows = query_all(
+        f"""SELECT u.name, u.email, sp.roll_no, sp.branch, sp.division, sp.batch_year, r.registered_at
+            FROM ({registrations}) r
+            JOIN student_profiles sp ON sp.id = r.student_id
+            JOIN users u ON u.id = sp.user_id
+            WHERE sp.college_id = $2 ORDER BY u.name, sp.id""",
+        [event_id, event["college_id"]],
+    )
+    if format == "xlsx":
+        columns = ("name", "email", "roll_no", "branch", "division", "batch_year", "registered_at")
+        workbook = build_xlsx(event["title"], f"{len(rows)} registered students", [{
+            "title": "Registered students",
+            "headers": ["Name", "Email", "Roll number", "Department", "Division", "Batch", "Registered at (UTC)"],
+            "rows": [[row[column] for column in columns] for row in rows],
+        }])
+        return Response(workbook, media_type=XLSX_MEDIA,
+                        headers={"Content-Disposition": f'attachment; filename="mock-{kind}-{event_id}-registrations.xlsx"'})
+    return {"students": rows}
 
 
 @router.get("/tnp/mock-drives/{mock_id}/report")
@@ -679,6 +739,7 @@ def drives_hierarchy(
 
 
 @router.put("/tnp/drives/{drive_id}/applications/{app_id}")
+@transactional
 def update_drive_application(
     drive_id: int,
     app_id: int,
@@ -697,16 +758,19 @@ def update_drive_application(
     round_results = body.get("roundResults")
     rejection_reason = body.get("rejectionReason")
     offer_pkg = body.get("offerPackageLpa")
+    if stage not in STAGES:
+        raise HTTPException(status_code=400, detail="Invalid application stage.")
     try:
-        if score is not None:
-            float(score)
-        if offer_pkg not in (None, ""):
-            if not (0 < float(offer_pkg) <= 500):
-                raise ValueError
-        else:
-            offer_pkg = None
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="assessmentScore must be a number and offerPackageLpa a number of LPA between 0 and 500.")
+        score = float(score) if score is not None else None
+        offer_pkg = float(offer_pkg) if offer_pkg not in (None, "") else None
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Assessment score and offer package must be numbers.") from exc
+    if score is not None and not 0 <= score <= 100:
+        raise HTTPException(status_code=400, detail="Assessment score must be between 0 and 100.")
+    if offer_pkg is not None and not 0 < offer_pkg <= 500:
+        raise HTTPException(status_code=400, detail="Offer package must be more than 0 and at most 500 LPA.")
+    if qualified is not None and not isinstance(qualified, bool):
+        raise HTTPException(status_code=400, detail="Assessment qualified must be a boolean.")
     from ..services.stage import check_transition
     drive_row = query_one("SELECT package_lpa FROM drives WHERE id = $1", [drive_id]) or {}
     package_known = bool(offer_pkg or app.get("offer_package_lpa") or drive_row.get("package_lpa"))
@@ -725,11 +789,11 @@ def update_drive_application(
         [
             attendance,
             stage,
-            float(score) if score is not None else None,
-            bool(qualified) if qualified is not None else None,
+            score,
+            qualified,
             json.dumps(round_results) if round_results is not None else None,
             rejection_reason,
-            float(offer_pkg) if offer_pkg is not None else None,
+            offer_pkg,
             app_id,
         ],
     )

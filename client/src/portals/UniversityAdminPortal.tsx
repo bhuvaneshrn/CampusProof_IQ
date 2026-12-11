@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
-  Building2,
   BarChart3,
   FileSpreadsheet,
   BookMarked,
@@ -9,10 +9,8 @@ import {
   Users,
   Download,
   UserPlus,
-  Trash2,
   CheckCircle2,
   Loader2,
-  MousePointerClick,
   GitBranch,
 } from 'lucide-react';
 import {
@@ -28,6 +26,7 @@ import {
   Cell,
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { UniversityCollegeOverview } from './UniversityCollegeOverview';
 import { BrandScope } from '../components/BrandScope';
 import { RolloutPanel } from '../components/RolloutPanel';
 import { GitHubInspector } from '../components/GitHubInspector';
@@ -37,7 +36,6 @@ const fmtKpi = (value: number | null | undefined, unit: string) => (value == nul
 
 export const UNIV_ADMIN_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'colleges', label: 'Colleges & KPI Drilldown', icon: Building2 },
   { id: 'analytics', label: 'Cross-College Analytics', icon: BarChart3 },
   { id: 'users', label: 'Manage Role Accounts', icon: Users },
   { id: 'reports', label: 'Accreditation Reports', icon: FileSpreadsheet },
@@ -46,10 +44,88 @@ export const UNIV_ADMIN_NAV = [
   { id: 'audit', label: 'Audit Summary', icon: History },
 ];
 
+type UniversityStandards = {
+  defaultTaxonomy: string;
+  skillExpiryDays: number;
+  fairnessThresholdRatio: number;
+};
+
+function UniversityPoliciesForm({ policies, universityId }: {
+  policies: UniversityStandards;
+  universityId: number;
+}) {
+  const [taxonomy, setTaxonomy] = useState(policies.defaultTaxonomy);
+  const [expiry, setExpiry] = useState(String(policies.skillExpiryDays));
+  const [threshold, setThreshold] = useState(String(policies.fairnessThresholdRatio));
+  const [publishing, setPublishing] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const inputClass = 'block mt-1.5 w-full rounded-lg border border-[#DFD7C8] bg-[#F3EFE7] px-3 py-2 text-[#17151B]';
+
+  async function publish(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (publishing) return;
+    setMessage('');
+    setError('');
+    setPublishing(true);
+    try {
+      const result = await apiRequest(`/api/university/policies?universityId=${universityId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          defaultTaxonomy: taxonomy.trim(),
+          skillExpiryDays: Number(expiry),
+          fairnessThresholdRatio: Number(threshold),
+        }),
+      });
+      setTaxonomy(result.policies.defaultTaxonomy);
+      setExpiry(String(result.policies.skillExpiryDays));
+      setThreshold(String(result.policies.fairnessThresholdRatio));
+      setMessage(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not publish university standards.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  return (
+    <form onSubmit={publish} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4 text-sm">
+      <h3 className="text-base font-bold text-[#17151B]">University-Wide Standards &amp; Taxonomy Defaults</h3>
+      <fieldset disabled={publishing} className="grid gap-4 sm:grid-cols-3 text-[#4A433C]">
+        <label>
+          Default Taxonomy
+          <input className={inputClass} required maxLength={200} value={taxonomy}
+            onChange={(event) => setTaxonomy(event.target.value)} />
+        </label>
+        <label>
+          Skill Proof Expiry (days)
+          <input className={inputClass} type="number" required min={1} max={36500} step={1} value={expiry}
+            onChange={(event) => setExpiry(event.target.value)} />
+        </label>
+        <label>
+          Four-Fifths Fairness Benchmark
+          <input className={inputClass} type="number" required min={0} max={1} step="any" value={threshold}
+            onChange={(event) => setThreshold(event.target.value)} />
+        </label>
+      </fieldset>
+      <button type="submit" disabled={publishing || !taxonomy.trim()}
+        className="px-4 py-2 rounded-xl bg-brand text-brand-on font-semibold cursor-pointer disabled:opacity-60">
+        {publishing ? 'Publishing?' : 'Publish Standards to All Colleges'}
+      </button>
+      {message && <p role="status" className="text-brand-ink">{message}</p>}
+      {error && <p role="alert" className="text-red-600">{error}</p>}
+    </form>
+  );
+}
+
 export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reportError, setReportError] = useState('');
   const [selectedCollegeId, setSelectedCollegeId] = useState<number | null>(null);
+  const [collegeSearch, setCollegeSearch] = useState('');
+  const collegeHeading = useRef<HTMLHeadingElement>(null);
   const [toast, setToast] = useState('');
   const [selectedBranding, setSelectedBranding] = useState<any>(null);
 
@@ -59,6 +135,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const [newPass, setNewPass] = useState('');
   const [newRole, setNewRole] = useState('college_admin');
   const [newCollegeId, setNewCollegeId] = useState('1');
+  const managingAccounts = activePage === 'users';
+  const showingDashboard = activePage === 'dashboard' || activePage === 'colleges';
 
   const showToast = (m: string) => {
     setToast(m);
@@ -66,12 +144,12 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   };
 
   const load = async () => {
+    setLoadError('');
     try {
-      const res = await apiRequest('/api/university/workspace');
+      const res = await apiRequest(`/api/university/workspace${managingAccounts ? '?includeManagedStudents=true' : ''}`);
       setData(res);
-      if (res.colleges?.[0] && !selectedCollegeId) {
-        setSelectedCollegeId(res.colleges[0].college.id);
-      }
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load the university workspace.');
     } finally {
       setLoading(false);
     }
@@ -79,10 +157,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   useEffect(() => {
     load();
-  }, []);
+  }, [managingAccounts, activePage === 'policies']);
 
   // The selected college's panel is drawn in that college's own branding, so switching colleges switches the look.
-  const brandingCollegeId = selectedCollegeId ?? data?.colleges?.[0]?.college.id;
+  const brandingCollegeId = showingDashboard ? selectedCollegeId : null;
   useEffect(() => {
     setSelectedBranding(null);
     if (!brandingCollegeId) return;
@@ -94,6 +172,24 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
       current = false;
     };
   }, [brandingCollegeId]);
+
+  const exportReport = async (collegeId: number, filename: string) => {
+    setReportError('');
+    try {
+      await downloadFile(`/api/reports/naac-pdf?collegeId=${collegeId}`, filename);
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : 'Could not download the accreditation report.');
+    }
+  };
+
+  if (loadError) {
+    return (
+      <div role="alert" className="rounded-xl border border-[#DFD7C8] bg-[#FFFAF4] p-5 text-sm text-[#17151B]">
+        <p>{loadError}</p>
+        <button type="button" className="mt-2 font-semibold text-brand-ink underline" onClick={() => void load()}>Retry</button>
+      </div>
+    );
+  }
 
   if (loading || !data) {
     return (
@@ -115,7 +211,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
     skillCoverage: c.kpis.verifiedSkillCoverage,
   }));
 
-  const selectedCollege = colleges.find((c: any) => c.college.id === selectedCollegeId) || colleges[0];
+  const selectedCollege = colleges.find((c: any) => c.college.id === selectedCollegeId);
+  const collegeQuery = collegeSearch.trim().toLowerCase();
+  const visibleColleges = colleges.filter(({ college }: any) =>
+    [college.name, college.code, college.city].some((value) => value?.toLowerCase().includes(collegeQuery)));
   const pieData = selectedCollege
     ? [
         { name: 'Placed Students', value: selectedCollege.kpis.placedCount, color: 'var(--brand-accent)' },
@@ -125,6 +224,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   return (
     <div className="space-y-6">
+      {reportError && <p role="alert" className="text-sm text-red-600">{reportError}</p>}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-brand-accent text-brand-accent-on text-sm font-medium shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
@@ -132,7 +232,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
       )}
 
       {/* U1 & U2. DASHBOARD + PLACED VS UNPLACED GRAPH + TAP COLLEGE FOR KPI ANALYSIS */}
-      {(activePage === 'dashboard' || activePage === 'colleges') && (
+      {showingDashboard && (
         <div className="space-y-6">
           {/* University KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -153,45 +253,31 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
             <div className="p-4 rounded-2xl bg-brand/10 border border-brand/35">
               <div className="text-xs text-brand-ink">Total Unplaced</div>
               <div className="dashboard-metric text-brand-ink mt-1">{totals.totalUnplaced}</div>
-              <div className="text-[11px] text-[#6A6158]">Active remediation cohorts</div>
             </div>
           </div>
 
-          {/* University Placed vs Unplaced Graph Across Every College */}
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[#17151B]">
-                  University-Wide Placed vs Unplaced Students Across Every College
-                </h3>
-                <p className="text-xs text-[#6A6158] flex items-center gap-1">
-                  <MousePointerClick className="w-3.5 h-3.5 text-brand-ink" />
-                  Tap any college card below to inspect its detailed KPI Graph Analysis.
-                </p>
-              </div>
-            </div>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={collegeComparisonChart}>
-                  <XAxis dataKey="code" stroke="#4A433C" fontSize={12} />
-                  <YAxis stroke="#6A6158" fontSize={11} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="placed" name="Placed Students" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
-                  <Bar dataKey="unplaced" name="Unplaced Students" fill="var(--brand)" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h3 className="text-base font-bold text-[#17151B]">Affiliated colleges</h3>
+            <label className="flex flex-col gap-1 text-xs text-[#4A433C]">
+              Find a college
+              <input type="search" value={collegeSearch} onChange={(event) => setCollegeSearch(event.target.value)}
+                placeholder="Name, code, or city"
+                className="rounded-lg border border-[#DFD7C8] bg-[#FFFAF4] px-3 py-2 text-sm text-[#17151B]" />
+            </label>
           </div>
-
-          {/* Clickable College Cards */}
+          {!visibleColleges.length && <p role="status" className="text-sm text-[#6A6158]">No colleges found.</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {colleges.map((c: any) => {
+            {visibleColleges.map((c: any) => {
               const isSelected = selectedCollege?.college.id === c.college.id;
               return (
                 <button
                   key={c.college.id}
-                  onClick={() => setSelectedCollegeId(c.college.id)}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedCollegeId(c.college.id);
+                    requestAnimationFrame(() => collegeHeading.current?.focus());
+                  }}
                   className={`p-5 rounded-2xl border text-left transition cursor-pointer ${
                     isSelected
                       ? 'bg-brand/10 border-brand shadow-lg shadow-indigo-950/30'
@@ -244,30 +330,26 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                     <img src={selectedBranding.logoUrl} alt={`${selectedCollege.college.name} logo`} className="w-10 h-10 rounded-xl object-contain bg-white border border-[#DFD7C8]" />
                   )}
                   <div>
-                    <div className="text-xs text-brand-ink font-semibold uppercase">Selected College KPI Analysis</div>
-                    <h3 className="text-xl font-bold text-[#17151B]">{selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding.name : selectedCollege.college.name}</h3>
+                    <div className="text-xs text-brand-ink font-semibold uppercase">College overview</div>
+                    <h3 ref={collegeHeading} tabIndex={-1} className="text-xl font-bold text-[#17151B]">{selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding.name : selectedCollege.college.name}</h3>
                   </div>
                 </div>
                 <button
-                  onClick={() =>
-                    downloadFile(
-                      `/api/reports/naac-pdf?collegeId=${selectedCollege.college.id}`,
-                      `NAAC_Report_${selectedCollege.college.code}.pdf`
-                    )
-                  }
+                  onClick={() => void exportReport(selectedCollege.college.id, `NAAC_Report_${selectedCollege.college.code}.pdf`)}
                   className="px-4 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" /> Export College NAAC PDF
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 text-xs">
                 {[
                   ['Placement Rate', `${selectedCollege.kpis.placementRate}%`, 'text-brand-accent-ink'],
                   ['Verified Skill Coverage', `${selectedCollege.kpis.verifiedSkillCoverage}%`, 'text-brand-ink'],
                   ['Skill-Gap Closure', fmtKpi(selectedCollege.kpis.skillGapClosureRate, '%'), 'text-brand-accent-ink'],
                   ['Shortlist-to-Offer', fmtKpi(selectedCollege.kpis.shortlistToOfferRatio, '%'), 'text-brand-ink'],
                   ['Time-to-Shortlist', fmtKpi(selectedCollege.kpis.timeToShortlistDays, 'd'), 'text-[#17151B]'],
+                  ['Recruiter Drive Engagement', fmtKpi(selectedCollege.kpis.recruiterEngagementScore, '%'), 'text-brand-ink'],
                   ['Avg Package', fmtKpi(selectedCollege.kpis.avgPackageLpa, ' LPA'), 'text-brand-accent-ink'],
                 ].map(([lbl, val, cls]) => (
                   <div key={lbl} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -276,6 +358,9 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   </div>
                 ))}
               </div>
+
+              <UniversityCollegeOverview key={selectedCollege.college.id}
+                collegeId={selectedCollege.college.id} universityId={university.id} />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -317,6 +402,29 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
               </div>
             </BrandScope>
           )}
+          {/* University Placed vs Unplaced Graph Across Every College */}
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#17151B]">
+                  Placement comparison
+                </h3>
+              </div>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={collegeComparisonChart}>
+                  <XAxis dataKey="code" stroke="#4A433C" fontSize={12} />
+                  <YAxis stroke="#6A6158" fontSize={11} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="placed" name="Placed Students" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="unplaced" name="Unplaced Students" fill="var(--brand)" radius={[8, 8, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
         </div>
       )}
 
@@ -415,16 +523,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                     <td className="px-4 py-3 text-[#6A6158]">{u.college_code || 'University'}</td>
                     <td className="px-4 py-3">
                       {!['main_admin', 'university_admin'].includes(u.role) && (
-                        <button
-                          onClick={async () => {
-                            await apiRequest(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-                            showToast('Account deleted.');
-                            load();
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600/12 text-rose-700 hover:bg-rose-600 hover:text-white flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Delete
-                        </button>
+                        <DeleteAccountButton userId={u.id} name={u.name} onDeleted={() => {
+                          showToast('Account deleted.');
+                          load();
+                        }} />
                       )}
                     </td>
                   </tr>
@@ -446,7 +548,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                 <div className="text-xs text-[#6A6158]">Placement Rate: {c.kpis.placementRate}% • Avg: {fmtKpi(c.kpis.avgPackageLpa, ' LPA')}</div>
               </div>
               <button
-                onClick={() => downloadFile(`/api/reports/naac-pdf?collegeId=${c.college.id}`, `NAAC_${c.college.code}.pdf`)}
+                onClick={() => void exportReport(c.college.id, `NAAC_${c.college.code}.pdf`)}
                 className="px-3.5 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" /> NAAC PDF
@@ -456,26 +558,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
         </div>
       )}
 
-      {/* U5. UNIVERSITY POLICIES */}
-      {activePage === 'policies' && (
-        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 text-xs">
-          <h3 className="text-base font-bold text-[#17151B]">University-Wide Standards & Taxonomy Defaults</h3>
-          <div className="text-[#4A433C]">Default Taxonomy: {university?.policies?.defaultTaxonomy}</div>
-          <div className="text-[#4A433C]">Skill Proof Expiry: {university?.policies?.skillExpiryDays} days</div>
-          <div className="text-[#4A433C]">Four-Fifths Fairness Benchmark: {university?.policies?.fairnessThresholdRatio}</div>
-          <button
-            onClick={async () => {
-              await apiRequest('/api/university/policies', {
-                method: 'PUT',
-                body: JSON.stringify(university?.policies || {}),
-              });
-              showToast('Published shared standards to VPPCOE & SPIT.');
-            }}
-            className="px-4 py-2 rounded-xl bg-brand text-brand-on font-semibold cursor-pointer"
-          >
-            Publish Standards to All Colleges
-          </button>
-        </div>
+      {activePage === 'policies' && university && (
+        <UniversityPoliciesForm key={JSON.stringify([university.id, university.policies])} universityId={university.id} policies={university.policies} />
       )}
 
       {activePage === 'git_verify' && (
