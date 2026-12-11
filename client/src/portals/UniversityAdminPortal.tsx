@@ -120,6 +120,8 @@ function UniversityPoliciesForm({ policies, universityId }: {
 export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reportError, setReportError] = useState('');
   const [selectedCollegeId, setSelectedCollegeId] = useState<number | null>(null);
   const [collegeSearch, setCollegeSearch] = useState('');
   const collegeHeading = useRef<HTMLHeadingElement>(null);
@@ -141,9 +143,12 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   };
 
   const load = async () => {
+    setLoadError('');
     try {
       const res = await apiRequest(`/api/university/workspace${managingAccounts ? '?includeManagedStudents=true' : ''}`);
       setData(res);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not load the university workspace.');
     } finally {
       setLoading(false);
     }
@@ -166,6 +171,24 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
       current = false;
     };
   }, [brandingCollegeId]);
+
+  const exportReport = async (collegeId: number, filename: string) => {
+    setReportError('');
+    try {
+      await downloadFile(`/api/reports/naac-pdf?collegeId=${collegeId}`, filename);
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : 'Could not download the accreditation report.');
+    }
+  };
+
+  if (loadError) {
+    return (
+      <div role="alert" className="rounded-xl border border-[#DFD7C8] bg-[#FFFAF4] p-5 text-sm text-[#17151B]">
+        <p>{loadError}</p>
+        <button type="button" className="mt-2 font-semibold text-brand-ink underline" onClick={() => void load()}>Retry</button>
+      </div>
+    );
+  }
 
   if (loading || !data) {
     return (
@@ -200,6 +223,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   return (
     <div className="space-y-6">
+      {reportError && <p role="alert" className="text-sm text-red-600">{reportError}</p>}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-brand-accent text-brand-accent-on text-sm font-medium shadow-xl flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" /> {toast}
@@ -310,25 +334,21 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   </div>
                 </div>
                 <button
-                  onClick={() =>
-                    downloadFile(
-                      `/api/reports/naac-pdf?collegeId=${selectedCollege.college.id}`,
-                      `NAAC_Report_${selectedCollege.college.code}.pdf`
-                    )
-                  }
+                  onClick={() => void exportReport(selectedCollege.college.id, `NAAC_Report_${selectedCollege.college.code}.pdf`)}
                   className="px-4 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4" /> Export College NAAC PDF
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 text-xs">
                 {[
                   ['Placement Rate', `${selectedCollege.kpis.placementRate}%`, 'text-brand-accent-ink'],
                   ['Verified Skill Coverage', `${selectedCollege.kpis.verifiedSkillCoverage}%`, 'text-brand-ink'],
                   ['Skill-Gap Closure', fmtKpi(selectedCollege.kpis.skillGapClosureRate, '%'), 'text-brand-accent-ink'],
                   ['Shortlist-to-Offer', fmtKpi(selectedCollege.kpis.shortlistToOfferRatio, '%'), 'text-brand-ink'],
                   ['Time-to-Shortlist', fmtKpi(selectedCollege.kpis.timeToShortlistDays, 'd'), 'text-[#17151B]'],
+                  ['Recruiter Drive Engagement', fmtKpi(selectedCollege.kpis.recruiterEngagementScore, '%'), 'text-brand-ink'],
                   ['Avg Package', fmtKpi(selectedCollege.kpis.avgPackageLpa, ' LPA'), 'text-brand-accent-ink'],
                 ].map(([lbl, val, cls]) => (
                   <div key={lbl} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -526,7 +546,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                 <div className="text-xs text-[#6A6158]">Placement Rate: {c.kpis.placementRate}% • Avg: {fmtKpi(c.kpis.avgPackageLpa, ' LPA')}</div>
               </div>
               <button
-                onClick={() => downloadFile(`/api/reports/naac-pdf?collegeId=${c.college.id}`, `NAAC_${c.college.code}.pdf`)}
+                onClick={() => void exportReport(c.college.id, `NAAC_${c.college.code}.pdf`)}
                 className="px-3.5 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" /> NAAC PDF

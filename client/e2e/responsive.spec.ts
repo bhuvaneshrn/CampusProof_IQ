@@ -2,7 +2,7 @@ import { ACCOUNTS, expect, horizontalOverflow, navigate, settle, signIn, test } 
 
 // The busiest page of each portal: wide tables, chart grids and card rows are where layouts break on small screens.
 const PAGES: [string, (typeof ACCOUNTS)[keyof typeof ACCOUNTS], string[]][] = [
-  ['Student', ACCOUNTS.student, ['Dashboard', 'Evidence Centre', 'My Reports']],
+  ['Student', ACCOUNTS.student, ['Dashboard', 'Evidence Centre', 'My Progress']],
   ['T&P Officer', ACCOUNTS.tnp, ['Dashboard', 'Student Directory', 'Verification Queue']],
   ['College Admin', ACCOUNTS.collegeAdmin, ['Dashboard', 'Users & Roles', 'Settings & Integrations']],
   ['University Admin', ACCOUNTS.universityAdmin, ['Dashboard', 'Cross-College Analytics']],
