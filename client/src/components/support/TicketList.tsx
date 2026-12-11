@@ -101,7 +101,7 @@ export const TicketList: React.FC<{ admin?: boolean; header?: React.ReactNode; r
                       setOpenId(t.id);
                     }
                   }}
-                  className="cursor-pointer hover:bg-[#F3EFE7] focus:outline-none focus:bg-[#F3EFE7]"
+                  className="cursor-pointer hover:bg-[var(--primary)] focus:outline-none focus:bg-[var(--primary)]"
                 >
                   <td className="px-4 py-3 text-[#6A6158]">{t.id}</td>
                   <td className="px-4 py-3 font-semibold text-[#17151B]">

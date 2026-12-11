@@ -7,7 +7,7 @@
  *
  * A college picks two colours. The other shades are derived so text stays readable whatever they pick:
  *   strong  hover/pressed shade of the colour
- *   ink     the colour adjusted until it reaches 4.5:1 against the app's paper background (used for text and icons)
+ *   ink     the colour adjusted until it reaches 4.5:1 against the app's surface background (used for text and icons)
  *   on      white or near-black, whichever reads better on the colour (text on filled buttons and active menu items)
  */
 export type BrandColors = { primaryColor: string; accentColor: string };
@@ -16,16 +16,19 @@ export const DEFAULT_PRIMARY = '#283645';
 export const DEFAULT_ACCENT = '#5B9BF3';
 const INK = '#11161B';
 const WHITE = '#EDF2F7';
-const PAPER = '#11161B';
+const READABLE_SURFACE = '#212B36';
+const BRAND_SURFACE_OPACITIES = [0.08, 0.1, 0.12, 0.15];
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 const DEFAULT_TOKENS: Record<string, string> = {
   '--brand': DEFAULT_PRIMARY,
-  '--brand-strong': DEFAULT_PRIMARY,
+  '--brand-strong': '#7AB0F7',
+  '--brand-strong-on': INK,
   '--brand-ink': '#93C5FD',
   '--brand-on': WHITE,
   '--brand-accent': DEFAULT_ACCENT,
-  '--brand-accent-strong': DEFAULT_ACCENT,
+  '--brand-accent-strong': '#7AB0F7',
+  '--brand-accent-strong-on': INK,
   '--brand-accent-ink': '#93C5FD',
   '--brand-accent-on': INK,
 };
@@ -60,23 +63,43 @@ function mix(hex: string, toward: string, amount: number): string {
   return toHex(a.map((v, i) => v + (b[i] - v) * amount));
 }
 
-/** The colour adjusted in small steps until it reaches `ratio` against the paper background. */
+function brandSurfaces(hex: string): string[] {
+  return [
+    READABLE_SURFACE,
+    ...BRAND_SURFACE_OPACITIES.map((opacity) => mix(READABLE_SURFACE, hex, opacity)),
+  ];
+}
+
+function minimumBrandSurfaceContrast(foreground: string, background: string): number {
+  return Math.min(...brandSurfaces(background).map((surface) => contrast(foreground, surface)));
+}
+
+/** The colour adjusted in small steps until it reaches `ratio` against the surface background. */
 function readableOnPaper(hex: string, ratio = 4.5): string {
   let shade = hex;
-  const toward = contrast(WHITE, PAPER) >= contrast(INK, PAPER) ? WHITE : INK;
-  for (let step = 1; contrast(shade, PAPER) < ratio && step <= 20; step++) shade = mix(hex, toward, step * 0.05);
+  const surfaces = brandSurfaces(hex);
+  const toward = contrast(WHITE, READABLE_SURFACE) >= contrast(INK, READABLE_SURFACE) ? WHITE : INK;
+  for (let step = 1; surfaces.some((surface) => contrast(shade, surface) < ratio) && step <= 20; step++) {
+    shade = mix(hex, toward, step * 0.05);
+  }
   return shade;
 }
 
-/** White text unless it falls under 3:1 on the colour (the original orange buttons sit at 3.2:1), then near-black. */
+/** Select the available foreground with sufficient contrast for normal-sized text when possible. */
 function onColor(hex: string): string {
-  return contrast(WHITE, hex) >= 3 || contrast(WHITE, hex) >= contrast(INK, hex) ? WHITE : INK;
+  const whiteContrast = contrast(WHITE, hex);
+  const inkContrast = contrast(INK, hex);
+  if (whiteContrast >= 4.5) return WHITE;
+  if (inkContrast >= 4.5) return INK;
+  return whiteContrast >= inkContrast ? WHITE : INK;
 }
 
 function tokensFor(prefix: string, hex: string): Record<string, string> {
+  const strong = mix(hex, INK, 0.15);
   return {
     [`--${prefix}`]: hex,
-    [`--${prefix}-strong`]: mix(hex, INK, 0.15),
+    [`--${prefix}-strong`]: strong,
+    [`--${prefix}-strong-on`]: onColor(strong),
     [`--${prefix}-ink`]: readableOnPaper(hex),
     [`--${prefix}-on`]: onColor(hex),
   };
@@ -116,12 +139,12 @@ export function brandReport(colors: Partial<BrandColors>) {
   const notes: string[] = [];
   const primaryOn = tokens['--brand-on'];
   if (primaryOn === INK) notes.push('Primary is light, so buttons and the active menu item use dark text.');
-  if (tokens['--brand-ink'] !== tokens['--brand']) notes.push('Primary does not meet text contrast on the page background; headings and links use a contrasting shade.');
-  if (tokens['--brand-accent-ink'] !== tokens['--brand-accent']) notes.push('Accent does not meet text contrast on the page background; status text uses a contrasting shade.');
+  if (tokens['--brand-ink'] !== tokens['--brand']) notes.push('Primary does not meet text contrast on the surface background; headings and links use a contrasting shade.');
+  if (tokens['--brand-accent-ink'] !== tokens['--brand-accent']) notes.push('Accent does not meet text contrast on the surface background; status text uses a contrasting shade.');
   return {
     buttonContrast: contrast(primaryOn, tokens['--brand']),
-    textContrast: contrast(tokens['--brand-ink'], PAPER),
-    accentTextContrast: contrast(tokens['--brand-accent-ink'], PAPER),
+    textContrast: minimumBrandSurfaceContrast(tokens['--brand-ink'], tokens['--brand']),
+    accentTextContrast: minimumBrandSurfaceContrast(tokens['--brand-accent-ink'], tokens['--brand-accent']),
     notes,
   };
 }
