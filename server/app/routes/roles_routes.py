@@ -4,13 +4,14 @@ import json
 import re
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 import bcrypt
 from anyio import from_thread
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field, ValidationError
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -21,6 +22,7 @@ from ..services.mock_registration import parse_window
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transactional
 from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
 from ..services.audit import log_audit
+from ..services.university_policies import college_university_policies, published_policies
 from .files_routes import UPLOAD_DIR, file_available, stored_name
 
 router = APIRouter()
@@ -30,7 +32,9 @@ def _hash_pw(pw: str) -> str:
     return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt(rounds=8)).decode("utf-8")
 
 
-def _compute_fairness_metrics(college_id: int) -> dict:
+def _compute_fairness_metrics(college_id: int, university_policies: Optional[dict] = None) -> dict:
+    policies = university_policies if university_policies is not None else college_university_policies(college_id)
+    threshold = policies["fairnessThresholdRatio"]
     students = query_all(
         "SELECT sp.*, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
         [college_id],
@@ -71,14 +75,14 @@ def _compute_fairness_metrics(college_id: int) -> dict:
         out = []
         for g in lst:
             ratio = 1.0 if g["suppressed"] else round(g["selectionRate"] / max_rate, 2)
-            flagged = (not g["suppressed"]) and ratio < 0.8
+            flagged = (not g["suppressed"]) and ratio < threshold
             out.append({
                 **g,
                 "referenceGroup": ref_group_name,
                 "referenceRate": ref_entry["selectionRate"] if ref_entry else 0.0,
                 "impactRatio": ratio,
                 "flagged": flagged,
-                "warningText": f"Selection rate ({g['selectionRate']}%) is below 80% of reference group '{ref_group_name}' ({ref_entry['selectionRate'] if ref_entry else 0}%)." if flagged else None,
+                "warningText": f"Selection rate ({g['selectionRate']}%) is below {threshold * 100:g}% of reference group '{ref_group_name}' ({ref_entry['selectionRate'] if ref_entry else 0}%)." if flagged else None,
             })
         return out
 
@@ -90,7 +94,7 @@ def _compute_fairness_metrics(college_id: int) -> dict:
         "sampleSize": len(students),
         "measuredOutcome": "Shortlisted / Placed (Selection Rate) & Placed (Placement Rate)",
         "timePeriod": "Academic Year 2026-27 (YTD)",
-        "formulaExplanation": "Impact Ratio = Group Selection Rate / Highest Non-Suppressed Group Selection Rate (Reference Group). Ratios < 0.80 trigger a potential disparity warning (Four-Fifths Rule). Groups with n < 2 are suppressed.",
+        "formulaExplanation": f"Impact Ratio = Group Selection Rate / Highest Non-Suppressed Group Selection Rate (Reference Group). Ratios below the university benchmark ({threshold:g}) trigger a potential disparity warning. Groups with n < 2 are suppressed.",
         "disparityWarning": any_flagged,
         "byGender": by_gender,
         "byCategory": by_category,
@@ -438,18 +442,21 @@ def decide_evidence(
 
     skill_changes = []
     if decision == "Verified":
-        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today = datetime.now(timezone.utc).date()
+        today_str = today.isoformat()
+        expiry_days = college_university_policies(ev["college_id"])["skillExpiryDays"]
+        expires_at = (today + timedelta(days=expiry_days)).isoformat()
         for sk in safe_json_parse(ev.get("linked_skills_json"), []) or []:
             prior = query_one("SELECT state FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
             if (prior or {}).get("state") != "Verified":
                 skill_changes.append({"skill": sk, "from": (prior or {}).get("state"), "to": "Verified"})
             existing = query_one("SELECT id FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
             if existing:
-                query("UPDATE skills SET state = 'Verified', confidence = 90, verified_by = $1, verified_at = $2, expires_at = '2027-12-01' WHERE id = $3", [current_user["name"], today_str, existing["id"]])
+                query("UPDATE skills SET state = 'Verified', confidence = 90, verified_by = $1, verified_at = $2, expires_at = $3 WHERE id = $4", [current_user["name"], today_str, expires_at, existing["id"]])
             else:
                 query(
-                    "INSERT INTO skills (student_id, college_id, name, state, source, confidence, evidence_summary, verified_by, verified_at, expires_at) VALUES ($1,$2,$3,'Verified',$4,90,$5,$6,$7,'2027-12-01')",
-                    [ev["student_id"], ev["college_id"], sk, ev["type"], ev["title"], current_user["name"], today_str],
+                    "INSERT INTO skills (student_id, college_id, name, state, source, confidence, evidence_summary, verified_by, verified_at, expires_at) VALUES ($1,$2,$3,'Verified',$4,90,$5,$6,$7,$8)",
+                    [ev["student_id"], ev["college_id"], sk, ev["type"], ev["title"], current_user["name"], today_str, expires_at],
                 )
 
     log_audit(
@@ -1124,7 +1131,8 @@ def college_admin_workspace(
         [college_id],
     )
     audit_logs = query_all("SELECT * FROM audit_logs WHERE college_id = $1 ORDER BY id DESC LIMIT 50", [college_id])
-    fairness = _compute_fairness_metrics(college_id)
+    university_policies = college_university_policies(college_id)
+    fairness = _compute_fairness_metrics(college_id, university_policies)
     mock_drives_raw = query_all("SELECT * FROM mock_drives WHERE college_id = $1 ORDER BY id DESC", [college_id])
     mock_regs = query_all(
         "SELECT mr.*, u.name AS student_name, sp.branch FROM mock_registrations mr JOIN student_profiles sp ON sp.id = mr.student_id JOIN users u ON u.id = sp.user_id WHERE mr.college_id = $1 ORDER BY mr.id DESC",
@@ -1254,6 +1262,7 @@ def college_admin_workspace(
 
     return {
         **kpi_data,
+        "universityPolicies": university_policies,
         "users": users,
         "departments": departments,
         "departmentComparison": department_comparison,
@@ -1740,7 +1749,7 @@ def university_workspace(universityId: Optional[int] = Query(None),
     total_unplaced = sum(s["kpis"]["unplacedCount"] for s in summaries)
 
     return {
-        "university": {**(university or {}), "policies": safe_json_parse((university or {}).get("policies_json"), {})},
+        "university": {**(university or {}), "policies": published_policies((university or {}).get("policies_json"))},
         "totals": {
             "collegesCount": len(colleges),
             "totalStudents": total_students,
@@ -1754,16 +1763,38 @@ def university_workspace(universityId: Optional[int] = Query(None),
     }
 
 
+class UniversityStandards(BaseModel):
+    defaultTaxonomy: str = Field(max_length=200)
+    skillExpiryDays: int = Field(strict=True, ge=1, le=36500)
+    fairnessThresholdRatio: float = Field(strict=True, ge=0, le=1)
+
+
 @router.put("/university/policies")
+@transactional
 def update_university_policies(body: Dict[str, Any], universityId: Optional[int] = Query(None),
                                current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
     university_id = _university_scope(current_user, universityId)
-    before = query_one("SELECT policies_json FROM universities WHERE id = $1", [university_id])
-    query("UPDATE universities SET policies_json = $1 WHERE id = $2", [json.dumps(body), university_id])
+    try:
+        standards = UniversityStandards.model_validate(body)
+    except ValidationError as exc:
+        first_error = exc.errors()[0]
+        field = first_error["loc"][0]
+        raise HTTPException(status_code=422, detail=f"{field}: {first_error['msg']}") from exc
+    taxonomy = standards.defaultTaxonomy.strip()
+    if not taxonomy:
+        raise HTTPException(status_code=422, detail="Enter a default taxonomy.")
+
+    lock = " FOR UPDATE" if get_db_mode() == "neon-postgres" else ""
+    before = query_one("SELECT policies_json FROM universities WHERE id = $1" + lock, [university_id])
+    if before is None:
+        raise HTTPException(status_code=404, detail="University not found.")
+    previous = published_policies(before["policies_json"])
+    policies = {**previous, **standards.model_dump(), "defaultTaxonomy": taxonomy}
+    query("UPDATE universities SET policies_json = $1 WHERE id = $2", [json.dumps(policies), university_id])
     log_audit("UNIVERSITY_POLICIES_PUBLISHED", university_id=university_id, actor_id=current_user["id"], actor_name=current_user["name"],
               actor_role=current_user["role"], target_type="university", target_id=str(university_id),
-              details={"from": safe_json_parse((before or {}).get("policies_json"), {}), "to": body})
-    return {"message": "University standards published to all affiliated colleges."}
+              details={"from": previous, "to": policies})
+    return {"message": "University standards published to all affiliated colleges.", "policies": policies}
 
 
 @router.get("/mentor/workspace")
@@ -1832,7 +1863,7 @@ def evaluate_mentor_request(req_id: int, body: Dict[str, Any],
               [current_user["id"], now, notes, req_id])
         skill = att.claimed_skill(req)
         if skill and status == "completed":
-            att.verify_skill(skill, current_user["name"], max(70, score or 80), notes, "Mentor Attestation", 12, None, req_id)
+            att.verify_skill(skill, current_user["name"], max(70, score or 80), notes, "Mentor Attestation", request_id=req_id)
         elif skill and skill.get("state") != "Verified":
             query("UPDATE skills SET state = 'Claimed', explanation = $1 WHERE id = $2", [f"Attestation declined: {notes}"[:1000], skill["id"]])
         att.record_event(req, current_user, "approved" if status == "completed" else "rejected", req.get("status"), status, notes,

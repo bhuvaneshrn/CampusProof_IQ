@@ -1662,7 +1662,7 @@ def _decide_attestation(s: Scope, req: dict, body: Dict[str, Any]) -> dict:
     if skill:
         if decision == "approve":
             confidence = _int(body.get("confidence"), "confidence", 50, 100) or max(att.PROFICIENCY_CONFIDENCE[proficiency], score or 0)
-            months = _int(body.get("validityMonths"), "validityMonths", 1, 36, 12)
+            months = _int(body.get("validityMonths"), "validityMonths", 1, 36)
             att.verify_skill(skill, s.user["name"], confidence, comments or f"Attested by {s.user['name']} at {proficiency} level.",
                              "Mentor Attestation", months, proficiency, req["id"])
         elif skill.get("state") != "Verified":     # a rejected attestation must not undo a verification from other evidence
@@ -2112,7 +2112,7 @@ def evaluate_viva(req_id: int, body: Dict[str, Any], s: Scope = Depends(_scope))
         if outcome == "passed":
             level = proficiency or ("Advanced" if (score_pct or 0) >= 85 else "Intermediate" if (score_pct or 0) >= 65 else "Beginner")
             att.verify_skill(skill, s.user["name"], max(att.PROFICIENCY_CONFIDENCE.get(level, 75), round(score_pct or 0)),
-                             observations, f"Mentor {req.get('request_type') or 'viva'}", 12, level)
+                             observations, f"Mentor {req.get('request_type') or 'viva'}", proficiency=level)
             skill_note = f"{skill['name']} verified ({level})."
         elif skill.get("state") != "Verified":
             query("UPDATE skills SET explanation = $1 WHERE id = $2",
@@ -2165,7 +2165,7 @@ def _save_evaluation(s: Scope, source_type: str, source_id: int, student_id: int
     return {"id": row_id, "total": total, "max": max_score, "verdict": verdict, "updated": bool(existing), "scores": scores}
 
 
-def _verify_skill(s: Scope, skill: dict, confidence: int, note: Optional[str], source: str, months: int = 12):
+def _verify_skill(s: Scope, skill: dict, confidence: int, note: Optional[str], source: str, months: Optional[int] = None):
     att.verify_skill(skill, s.user["name"], confidence, note, source, months)
 
 
@@ -2260,7 +2260,7 @@ def assess_skill(skill_id: int, body: Dict[str, Any], s: Scope = Depends(_scope)
         raise HTTPException(status_code=400, detail="Explain the decision so the student knows what to do next.")
     if decision == "verify":
         confidence = _int(body.get("confidence"), "confidence", 0, 100, 85)
-        months = _int(body.get("validityMonths"), "validityMonths", 1, 36, 12)
+        months = _int(body.get("validityMonths"), "validityMonths", 1, 36)
         _verify_skill(s, skill, confidence, notes, _clean(body.get("method"), 80) or "Mentor Assessment", months)
     elif decision == "reject":
         query("UPDATE skills SET state = 'Claimed', confidence = CASE WHEN confidence > 40 THEN 40 ELSE confidence END, "

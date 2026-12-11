@@ -45,6 +45,80 @@ export const UNIV_ADMIN_NAV = [
   { id: 'audit', label: 'Audit Summary', icon: History },
 ];
 
+type UniversityStandards = {
+  defaultTaxonomy: string;
+  skillExpiryDays: number;
+  fairnessThresholdRatio: number;
+};
+
+function UniversityPoliciesForm({ policies, universityId }: {
+  policies: UniversityStandards;
+  universityId: number;
+}) {
+  const [taxonomy, setTaxonomy] = useState(policies.defaultTaxonomy);
+  const [expiry, setExpiry] = useState(String(policies.skillExpiryDays));
+  const [threshold, setThreshold] = useState(String(policies.fairnessThresholdRatio));
+  const [publishing, setPublishing] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const inputClass = 'block mt-1.5 w-full rounded-lg border border-[#DFD7C8] bg-[#F3EFE7] px-3 py-2 text-[#17151B]';
+
+  async function publish(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (publishing) return;
+    setMessage('');
+    setError('');
+    setPublishing(true);
+    try {
+      const result = await apiRequest(`/api/university/policies?universityId=${universityId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          defaultTaxonomy: taxonomy.trim(),
+          skillExpiryDays: Number(expiry),
+          fairnessThresholdRatio: Number(threshold),
+        }),
+      });
+      setTaxonomy(result.policies.defaultTaxonomy);
+      setExpiry(String(result.policies.skillExpiryDays));
+      setThreshold(String(result.policies.fairnessThresholdRatio));
+      setMessage(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not publish university standards.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  return (
+    <form onSubmit={publish} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4 text-sm">
+      <h3 className="text-base font-bold text-[#17151B]">University-Wide Standards &amp; Taxonomy Defaults</h3>
+      <fieldset disabled={publishing} className="grid gap-4 sm:grid-cols-3 text-[#4A433C]">
+        <label>
+          Default Taxonomy
+          <input className={inputClass} required maxLength={200} value={taxonomy}
+            onChange={(event) => setTaxonomy(event.target.value)} />
+        </label>
+        <label>
+          Skill Proof Expiry (days)
+          <input className={inputClass} type="number" required min={1} max={36500} step={1} value={expiry}
+            onChange={(event) => setExpiry(event.target.value)} />
+        </label>
+        <label>
+          Four-Fifths Fairness Benchmark
+          <input className={inputClass} type="number" required min={0} max={1} step="any" value={threshold}
+            onChange={(event) => setThreshold(event.target.value)} />
+        </label>
+      </fieldset>
+      <button type="submit" disabled={publishing || !taxonomy.trim()}
+        className="px-4 py-2 rounded-xl bg-brand text-brand-on font-semibold cursor-pointer disabled:opacity-60">
+        {publishing ? 'Publishing?' : 'Publish Standards to All Colleges'}
+      </button>
+      {message && <p role="status" className="text-brand-ink">{message}</p>}
+      {error && <p role="alert" className="text-red-600">{error}</p>}
+    </form>
+  );
+}
+
 export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +153,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
   useEffect(() => {
     load();
-  }, [managingAccounts]);
+  }, [managingAccounts, activePage === 'policies']);
 
   // The selected college's panel is drawn in that college's own branding, so switching colleges switches the look.
   const brandingCollegeId = selectedCollegeId ?? data?.colleges?.[0]?.college.id;
@@ -449,26 +523,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
         </div>
       )}
 
-      {/* U5. UNIVERSITY POLICIES */}
-      {activePage === 'policies' && (
-        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 text-xs">
-          <h3 className="text-base font-bold text-[#17151B]">University-Wide Standards & Taxonomy Defaults</h3>
-          <div className="text-[#4A433C]">Default Taxonomy: {university?.policies?.defaultTaxonomy}</div>
-          <div className="text-[#4A433C]">Skill Proof Expiry: {university?.policies?.skillExpiryDays} days</div>
-          <div className="text-[#4A433C]">Four-Fifths Fairness Benchmark: {university?.policies?.fairnessThresholdRatio}</div>
-          <button
-            onClick={async () => {
-              await apiRequest('/api/university/policies', {
-                method: 'PUT',
-                body: JSON.stringify(university?.policies || {}),
-              });
-              showToast('Published shared standards to VPPCOE & SPIT.');
-            }}
-            className="px-4 py-2 rounded-xl bg-brand text-brand-on font-semibold cursor-pointer"
-          >
-            Publish Standards to All Colleges
-          </button>
-        </div>
+      {activePage === 'policies' && university && (
+        <UniversityPoliciesForm key={JSON.stringify([university.id, university.policies])} universityId={university.id} policies={university.policies} />
       )}
 
       {activePage === 'git_verify' && (

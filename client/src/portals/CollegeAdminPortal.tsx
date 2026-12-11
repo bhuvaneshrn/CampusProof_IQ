@@ -188,6 +188,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
     academicYears = [],
     batches = [],
     policies = [],
+    universityPolicies,
     skillCoverage = {},
     mentorshipSummary = {},
     driveSummary = {},
@@ -1007,7 +1008,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
           </div>
 
           <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <h3 className="text-sm font-bold text-[#17151B]">College Evidence Policies &amp; Taxonomy Mapping (ESCO / O*NET / NSQF)</h3>
+            <h3 className="text-sm font-bold text-[#17151B]">College Evidence Policies &amp; Taxonomy Mapping</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                 <div className="font-semibold text-brand-ink">Evidence-Acceptance Policy</div>
@@ -1019,7 +1020,15 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
               </div>
               <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
                 <div className="font-semibold text-brand-ink">Skill Expiry Window</div>
-                <div className="text-[#4A433C] mt-1">365 days; expired skills require fresh repo/test proof.</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.skillExpiryDays} days. Expired skills require fresh repo or test proof.</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Default Taxonomy</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.defaultTaxonomy}</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
+                <div className="font-semibold text-brand-ink">Fairness Benchmark</div>
+                <div className="text-[#4A433C] mt-1">{universityPolicies.fairnessThresholdRatio}</div>
               </div>
             </div>
           </div>

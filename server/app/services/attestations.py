@@ -13,10 +13,11 @@ Stored status            Shown as
   rejected                 Rejected
 """
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from ..db import query, query_all, query_one, safe_json_parse
+from .university_policies import college_university_policies
 
 STATUS_LABELS = {
     "pending": "Pending review",
@@ -96,10 +97,14 @@ def evidence_for(req: dict, skill_name: Optional[str], all_evidence: List[dict])
     return [e for e in mine if linked_to(e, skill_name)]
 
 
-def verify_skill(skill: dict, verifier_name: str, confidence: int, note: Optional[str], source: str, months: int = 12,
+def verify_skill(skill: dict, verifier_name: str, confidence: int, note: Optional[str], source: str, months: Optional[int] = None,
                  proficiency: Optional[str] = None, request_id: Optional[int] = None) -> None:
     today = date.today()
-    expires = date(today.year + (today.month - 1 + months) // 12, (today.month - 1 + months) % 12 + 1, min(today.day, 28)).isoformat()
+    if months is None:
+        days = college_university_policies(skill["college_id"])["skillExpiryDays"]
+        expires = (today + timedelta(days=days)).isoformat()
+    else:
+        expires = date(today.year + (today.month - 1 + months) // 12, (today.month - 1 + months) % 12 + 1, min(today.day, 28)).isoformat()
     query("""UPDATE skills SET state = 'Verified', source = $1, confidence = $2, verified_by = $3, verified_at = $4, expires_at = $5,
              explanation = $6, proficiency_level = COALESCE($7, proficiency_level),
              attested_request_id = COALESCE($8, attested_request_id) WHERE id = $9""",
