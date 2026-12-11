@@ -360,6 +360,40 @@ def test_university_admin_sees_only_own_university_aggregates(app_env):
     assert [c["college"]["code"] for c in main_view["colleges"]] == ["OTHC"]
 
 
+def test_university_college_overview_scopes_mock_activity_and_cohorts(app_env):
+    from app.db import query, query_one
+
+    college = query_one("SELECT id FROM colleges ORDER BY id LIMIT 1")["id"]
+    student = query_one("SELECT id, batch_year FROM student_profiles WHERE college_id = $1 LIMIT 1", [college])
+    interview = query_one(
+        "INSERT INTO mock_interview_tests (college_id, title, scheduled_at) VALUES ($1, $2, $3) RETURNING id",
+        [college, "AI mock cohort check", "2027-01-20 10:00 AM"],
+    )["id"]
+    query("INSERT INTO mock_interview_registrations (test_id, student_id, registered_at) VALUES ($1, $2, $3)",
+          [interview, student["id"], "2027-01-12"])
+    query(
+        "INSERT INTO mock_interview_submissions (test_id, student_id, college_id, status, resume_text) "
+        "VALUES ($1, $2, $3, 'evaluated', 'Private test resume')",
+        [interview, student["id"], college],
+    )
+    other_university = query_one("INSERT INTO universities (name, code) VALUES ('Other University', 'OTHER') RETURNING id")["id"]
+    other_college = query_one("INSERT INTO colleges (university_id, name, code) VALUES ($1, 'Other College', 'OUT') RETURNING id",
+                              [other_university])["id"]
+
+    endpoint = f"/api/university/colleges/{college}/overview"
+    response = app_env.get(endpoint, headers=headers(UNIV))
+    assert response.status_code == 200, response.text
+    overview = response.json()
+    assert any(row["batch_year"] == student["batch_year"] for row in overview["cohorts"])
+    assert any(event["kind"] == "drive" for event in overview["mockEvents"])
+    result = next(event for event in overview["mockEvents"] if event["title"] == "AI mock cohort check")
+    assert result["academic_year"] == "2026-27"
+    assert result["registered"] == result["completed"] == 1
+    assert "Private test resume" not in response.text
+    assert app_env.get(endpoint, headers=headers(VPP_ADMIN)).status_code == 403
+    assert app_env.get(f"/api/university/colleges/{other_college}/overview", headers=headers(UNIV)).status_code == 404
+
+
 def test_college_scoped_roles_cannot_reach_other_colleges(app_env):
     from app.db import query_one
     spit = query_one("SELECT id FROM colleges WHERE code = 'EXAMPLE-B'")["id"]

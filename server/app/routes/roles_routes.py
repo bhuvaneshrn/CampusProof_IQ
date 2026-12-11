@@ -22,6 +22,7 @@ from ..services.mock_registration import parse_window
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transactional
 from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
 from ..services.audit import log_audit
+from ..services.university_overview import college_overview
 from ..services.university_policies import college_university_policies, published_policies
 from .files_routes import UPLOAD_DIR, file_available, stored_name
 
@@ -1761,6 +1762,15 @@ def university_workspace(universityId: Optional[int] = Query(None),
         "users": all_users,
         "auditSummary": audit_summary,
     }
+
+
+@router.get("/university/colleges/{college_id}/overview")
+def university_college_overview(college_id: int, universityId: Optional[int] = Query(None),
+                                current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
+    university_id = _university_scope(current_user, universityId)
+    if not query_one("SELECT id FROM colleges WHERE id = $1 AND university_id = $2", [college_id, university_id]):
+        raise HTTPException(status_code=404, detail="College not found in this university.")
+    return college_overview(college_id)
 
 
 class UniversityStandards(BaseModel):

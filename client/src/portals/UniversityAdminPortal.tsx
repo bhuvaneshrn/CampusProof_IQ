@@ -1,8 +1,7 @@
 import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
-  Building2,
   BarChart3,
   FileSpreadsheet,
   BookMarked,
@@ -12,7 +11,6 @@ import {
   UserPlus,
   CheckCircle2,
   Loader2,
-  MousePointerClick,
   GitBranch,
 } from 'lucide-react';
 import {
@@ -28,6 +26,7 @@ import {
   Cell,
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { UniversityCollegeOverview } from './UniversityCollegeOverview';
 import { BrandScope } from '../components/BrandScope';
 import { GitHubInspector } from '../components/GitHubInspector';
 
@@ -36,7 +35,6 @@ const fmtKpi = (value: number | null | undefined, unit: string) => (value == nul
 
 export const UNIV_ADMIN_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'colleges', label: 'Colleges & KPI Drilldown', icon: Building2 },
   { id: 'analytics', label: 'Cross-College Analytics', icon: BarChart3 },
   { id: 'users', label: 'Manage Role Accounts', icon: Users },
   { id: 'reports', label: 'Accreditation Reports', icon: FileSpreadsheet },
@@ -123,6 +121,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedCollegeId, setSelectedCollegeId] = useState<number | null>(null);
+  const [collegeSearch, setCollegeSearch] = useState('');
+  const collegeHeading = useRef<HTMLHeadingElement>(null);
   const [toast, setToast] = useState('');
   const [selectedBranding, setSelectedBranding] = useState<any>(null);
 
@@ -133,6 +133,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   const [newRole, setNewRole] = useState('college_admin');
   const [newCollegeId, setNewCollegeId] = useState('1');
   const managingAccounts = activePage === 'users';
+  const showingDashboard = activePage === 'dashboard' || activePage === 'colleges';
 
   const showToast = (m: string) => {
     setToast(m);
@@ -143,9 +144,6 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
     try {
       const res = await apiRequest(`/api/university/workspace${managingAccounts ? '?includeManagedStudents=true' : ''}`);
       setData(res);
-      if (res.colleges?.[0] && !selectedCollegeId) {
-        setSelectedCollegeId(res.colleges[0].college.id);
-      }
     } finally {
       setLoading(false);
     }
@@ -156,7 +154,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   }, [managingAccounts, activePage === 'policies']);
 
   // The selected college's panel is drawn in that college's own branding, so switching colleges switches the look.
-  const brandingCollegeId = selectedCollegeId ?? data?.colleges?.[0]?.college.id;
+  const brandingCollegeId = showingDashboard ? selectedCollegeId : null;
   useEffect(() => {
     setSelectedBranding(null);
     if (!brandingCollegeId) return;
@@ -189,7 +187,10 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
     skillCoverage: c.kpis.verifiedSkillCoverage,
   }));
 
-  const selectedCollege = colleges.find((c: any) => c.college.id === selectedCollegeId) || colleges[0];
+  const selectedCollege = colleges.find((c: any) => c.college.id === selectedCollegeId);
+  const collegeQuery = collegeSearch.trim().toLowerCase();
+  const visibleColleges = colleges.filter(({ college }: any) =>
+    [college.name, college.code, college.city].some((value) => value?.toLowerCase().includes(collegeQuery)));
   const pieData = selectedCollege
     ? [
         { name: 'Placed Students', value: selectedCollege.kpis.placedCount, color: 'var(--brand-accent)' },
@@ -206,7 +207,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
       )}
 
       {/* U1 & U2. DASHBOARD + PLACED VS UNPLACED GRAPH + TAP COLLEGE FOR KPI ANALYSIS */}
-      {(activePage === 'dashboard' || activePage === 'colleges') && (
+      {showingDashboard && (
         <div className="space-y-6">
           {/* University KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -227,45 +228,31 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
             <div className="p-4 rounded-2xl bg-brand/10 border border-brand/35">
               <div className="text-xs text-brand-ink">Total Unplaced</div>
               <div className="dashboard-metric text-brand-ink mt-1">{totals.totalUnplaced}</div>
-              <div className="text-[11px] text-[#6A6158]">Active remediation cohorts</div>
             </div>
           </div>
 
-          {/* University Placed vs Unplaced Graph Across Every College */}
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[#17151B]">
-                  University-Wide Placed vs Unplaced Students Across Every College
-                </h3>
-                <p className="text-xs text-[#6A6158] flex items-center gap-1">
-                  <MousePointerClick className="w-3.5 h-3.5 text-brand-ink" />
-                  Tap any college card below to inspect its detailed KPI Graph Analysis.
-                </p>
-              </div>
-            </div>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={collegeComparisonChart}>
-                  <XAxis dataKey="code" stroke="#4A433C" fontSize={12} />
-                  <YAxis stroke="#6A6158" fontSize={11} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="placed" name="Placed Students" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
-                  <Bar dataKey="unplaced" name="Unplaced Students" fill="var(--brand)" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h3 className="text-base font-bold text-[#17151B]">Affiliated colleges</h3>
+            <label className="flex flex-col gap-1 text-xs text-[#4A433C]">
+              Find a college
+              <input type="search" value={collegeSearch} onChange={(event) => setCollegeSearch(event.target.value)}
+                placeholder="Name, code, or city"
+                className="rounded-lg border border-[#DFD7C8] bg-[#FFFAF4] px-3 py-2 text-sm text-[#17151B]" />
+            </label>
           </div>
-
-          {/* Clickable College Cards */}
+          {!visibleColleges.length && <p role="status" className="text-sm text-[#6A6158]">No colleges found.</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {colleges.map((c: any) => {
+            {visibleColleges.map((c: any) => {
               const isSelected = selectedCollege?.college.id === c.college.id;
               return (
                 <button
                   key={c.college.id}
-                  onClick={() => setSelectedCollegeId(c.college.id)}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedCollegeId(c.college.id);
+                    requestAnimationFrame(() => collegeHeading.current?.focus());
+                  }}
                   className={`p-5 rounded-2xl border text-left transition cursor-pointer ${
                     isSelected
                       ? 'bg-brand/10 border-brand shadow-lg shadow-indigo-950/30'
@@ -318,8 +305,8 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                     <img src={selectedBranding.logoUrl} alt={`${selectedCollege.college.name} logo`} className="w-10 h-10 rounded-xl object-contain bg-white border border-[#DFD7C8]" />
                   )}
                   <div>
-                    <div className="text-xs text-brand-ink font-semibold uppercase">Selected College KPI Analysis</div>
-                    <h3 className="text-xl font-bold text-[#17151B]">{selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding.name : selectedCollege.college.name}</h3>
+                    <div className="text-xs text-brand-ink font-semibold uppercase">College overview</div>
+                    <h3 ref={collegeHeading} tabIndex={-1} className="text-xl font-bold text-[#17151B]">{selectedBranding?.collegeId === selectedCollege.college.id ? selectedBranding.name : selectedCollege.college.name}</h3>
                   </div>
                 </div>
                 <button
@@ -350,6 +337,9 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
                   </div>
                 ))}
               </div>
+
+              <UniversityCollegeOverview key={selectedCollege.college.id}
+                collegeId={selectedCollege.college.id} universityId={university.id} />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -391,6 +381,29 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
               </div>
             </BrandScope>
           )}
+          {/* University Placed vs Unplaced Graph Across Every College */}
+          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#17151B]">
+                  Placement comparison
+                </h3>
+              </div>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={collegeComparisonChart}>
+                  <XAxis dataKey="code" stroke="#4A433C" fontSize={12} />
+                  <YAxis stroke="#6A6158" fontSize={11} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="placed" name="Placed Students" fill="var(--brand-accent)" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="unplaced" name="Unplaced Students" fill="var(--brand)" radius={[8, 8, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
         </div>
       )}
 
