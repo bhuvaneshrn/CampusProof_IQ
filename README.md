@@ -41,15 +41,9 @@ Open http://localhost:3000. The migration container upgrades PostgreSQL before t
 
 Before upgrading an existing deployment, take a database backup and retain its upload files. The baseline adopts existing tables and adds the known missing columns, performance indexes, and audit trigger. Index creation can lock writes while building. Run migrations during a planned deployment window for large databases. The revisions are forward-only. Restore a backup if an earlier database state is needed. Move existing uploaded files from `server/uploads` to the Compose upload volume if the old deployment stored them locally.
 
-### Privileged MFA enrollment
+### MFA status
 
-Accounts with a privileged role require an authenticator. For an existing active account, an operator runs the enrollment command in a private terminal and confirms a code from the account holder's authenticator.
-
-```bash
-docker compose exec api python -m app.enroll_mfa admin@example.com
-```
-
-The setup URI contains a secret. Treat it like a password. Use the subsequent code to sign in because enrollment consumes the confirmation code. Other users can enable or disable MFA from Account Settings with their password and an authenticator code. Store the encryption key durably because existing enrollments depend on it.
+MFA is currently disabled for sign-in by design: all accounts, including privileged roles, authenticate with a password only. The Main Admin Security page reports this state. The repository contains MFA schema and helper code, but the login and Account Settings flows do not enforce or manage enrollment; `app.enroll_mfa` does not make sign-in require an authenticator. Do not treat the MFA encryption key or an enrolled secret as a second factor. Reintroducing MFA requires an end-to-end login challenge and supported enrollment/recovery flows.
 
 ## Local development
 
@@ -58,11 +52,20 @@ python -m pip install -r server/requirements.txt pytest
 npm ci --prefix client
 ```
 
-Copy `.env.example` to `server/.env` and set a unique `DEMO_ACCOUNT_PASSWORD` before enabling `SEED_DEMO_DATA=true`; all seeded demo accounts share that password. Set `PUBLIC_DEMO_ACCESS=true` only on an isolated, non-production instance with synthetic data and no live integration credentials. This intentionally displays the shared password and provides sign-in buttons for every demo role, including main admin. Production refuses to start with public demo access enabled. For PostgreSQL, run `python -m alembic -c server/alembic.ini upgrade head` before starting the API. With an empty `DATABASE_URL`, development uses a temporary SQLite database. Use `DEMO_MODE=true` with a locally chosen `DEMO_MFA_CODE` only when testing the demo's privileged login.
+Copy `.env.example` to `server/.env` and set a unique `DEMO_ACCOUNT_PASSWORD` before enabling `SEED_DEMO_DATA=true`; all seeded demo accounts share that password. Set `PUBLIC_DEMO_ACCESS=true` only on an isolated, non-production instance with synthetic data and no live integration credentials. This intentionally displays the shared password and provides sign-in buttons for every demo role, including main admin. Production refuses to start with public demo access enabled. For PostgreSQL, run `python -m alembic -c server/alembic.ini upgrade head` before starting the API. With an empty `DATABASE_URL`, development uses a temporary SQLite database.
 
 Run `npm run dev:server` and `npm run dev:client` in separate terminals and open http://localhost:5173. Next.js forwards relative API requests to port 5000. To use a different backend, set `API_ORIGIN` before launching Next.js or building its production output.
 
 For local queued analysis, set `REDIS_URL`, `CELERY_BROKER_URL`, and `CELERY_RESULT_BACKEND` in `server/.env` to your Redis instance and start the worker from `server` with `celery -A app.worker:queue worker --loglevel=INFO`. For a Windows local worker use `--pool=solo`. The GitHub Inspector queues jobs when the broker is configured, then polls the owner-scoped status endpoint. Existing API clients can still request synchronous analysis. Login and registration GitHub linking, Groq, and interactive Deepgram calls keep their current request/response behavior.
+
+## Confirmed backend gaps
+
+- **MFA is intentionally not enforced.** Sign-in checks passwords only; the schema/helper code and `app.enroll_mfa` do not make login require an authenticator. The Security page reports MFA as off. If policy changes, complete the login challenge, enrollment and recovery flows, session enforcement, and regression tests together before claiming MFA protection.
+- **Code execution is optional.** Without `CODE_RUNNER_URL`, coding assessments contain concept questions only and code answers are not machine-scored. Configure a reachable Piston-compatible sandbox and set `CODE_RUNNER_URL`; do not run untrusted code inside the API process.
+- **Real PostgreSQL coverage is environment-dependent.** `server/test/test_perf_pg.py` skips when neither `pgserver` nor `CAMPUSPROOF_TEST_PG_URL` is available. Install `pgserver` for local disposable test databases or set that variable to a disposable PostgreSQL instance; the suite resets its public schema.
+- **AI, voice, and GitHub integrations require external credentials.** Configure the relevant `GROQ_*_API_KEY`, `DEEPGRAM_API_KEY`, and optionally `GITHUB_TOKEN` values, then verify them with the operator health/API checks. Unconfigured AI features may use built-in question banks or be unavailable.
+- **Queued analysis is optional outside Compose.** Without Redis/Celery configuration, GitHub analysis runs synchronously in API requests. Configure Redis, the Celery broker/result backend, and a running worker when queued processing is required.
+- **CI and alerting are not checked in.** Add a CI workflow that runs the client build, backend SQLite tests, PostgreSQL tests against a disposable service, and a Chrome smoke suite; add Prometheus alert rules and a notification target for production operations.
 
 ## Tests and monitoring
 

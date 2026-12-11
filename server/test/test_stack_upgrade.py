@@ -32,8 +32,7 @@ def runtime(monkeypatch):
         yield client
 
 
-@pytest.mark.skip(reason="MFA was removed from login and its /api/auth/mfa endpoints deleted (commit e2f069f); "
-                         "re-enable this test if MFA is restored.")
+@pytest.mark.skip(reason="MFA sign-in and enrollment flows are intentionally disabled; re-enable after an approved end-to-end implementation.")
 def test_enrollment_revokes_old_token_and_blocks_code_replay(runtime, monkeypatch):
     from app import mfa
 
