@@ -6,11 +6,20 @@
 - External Assessors: evaluate and verify; they do not run mentorship work (tasks, meetings, interventions, programmes,
   allocation follow-ups).
 """
+import json
 from typing import Any, Dict, Optional, Set
 
 from fastapi import HTTPException
 
 from ..db import query_all, query_one
+
+def recruiter_visible(consent_json) -> bool:
+    try:
+        consent = json.loads(consent_json or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(consent, dict) and consent.get("recruiterVisible") is True
+
 
 OFFICER_ROLES = ("tnp_officer", "college_admin")
 READ_STATUSES_EXCLUDED = ("recommended", "declined")

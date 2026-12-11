@@ -19,8 +19,10 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import COLLEGE_SCOPED_ROLES, get_tenant_row, invalidate_user, require_roles, resolve_college_id
 from ..services.mock_registration import parse_window
+from ..services.placement_outcomes import STAGES, average_time_to_shortlist, record_placement, recruiter_engagement_rate
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transactional
 from ..services.ai import extract_text_from_resume_bytes, score_resume_with_ats
+from ..services.access import recruiter_visible
 from ..services.audit import log_audit
 from ..services.university_overview import college_overview
 from ..services.university_policies import college_university_policies, published_policies
@@ -158,8 +160,8 @@ def _compute_college_kpis(college_id: int) -> dict:
             # Measured from learning tasks / application stages; None = not enough data (shown as "—").
             "skillGapClosureRate": round(task_done * 100 / task_total, 1) if task_total else None,
             "shortlistToOfferRatio": round(offered * 100 / shortlisted, 1) if shortlisted else None,
-            "timeToShortlistDays": None,          # stage-change timestamps are not recorded, so this cannot be measured yet
-            "recruiterEngagementScore": None,
+            "timeToShortlistDays": average_time_to_shortlist(college_id),
+            "recruiterEngagementScore": recruiter_engagement_rate(college_id),
             "avgPackageLpa": avg_pkg,
             "activeDrivesCount": len(drives),
             "verifiedDocsCount": sum(1 for e in evidence if e.get("status") == "Verified"),
@@ -1049,7 +1051,7 @@ def naac_pdf(
         Paragraph(f"Total Students: {k['totalStudents']} | Placed: {k['placedCount']} | Unplaced: {k['unplacedCount']}", body_st),
         Paragraph(f"Placement Rate: {k['placementRate']}% | Average Package: {k['avgPackageLpa']} LPA", body_st),
         Paragraph(f"Verified Skill Coverage: {k['verifiedSkillCoverage']}% | Skill-Gap Closure Rate: {_pct(k['skillGapClosureRate'])}", body_st),
-        Paragraph(f"Shortlist-to-Offer Ratio: {_pct(k['shortlistToOfferRatio'])} | Avg Time-to-Shortlist: not tracked", body_st),
+        Paragraph(f"Shortlist-to-Offer Ratio: {_pct(k['shortlistToOfferRatio'])} | Avg Time-to-Shortlist (days): {k['timeToShortlistDays'] if k['timeToShortlistDays'] is not None else 'n/a'}", body_st),
         Spacer(1, 8),
         Paragraph("BRANCH-WISE PLACEMENT OUTCOMES", sec_st),
     ]
@@ -1932,10 +1934,15 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
         "SELECT da.id, da.student_id, da.drive_id, da.stage, da.interview_slot, da.interview_feedback, da.offer_package_lpa, da.offer_status, u.name AS student_name, sp.branch, sp.batch_year, d.company_name, d.role_title, d.drive_date FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 ORDER BY da.id DESC",
         [college_id],
     )
+    if current_user["role"] == "recruiter":
+        visible_students = {student["id"] for student in students if recruiter_visible(student.get("consent_json"))}
+        own_drives = {drive["id"] for drive in drives if drive.get("recruiter_id") == current_user["id"]}
+        shortlist = [row for row in shortlist if row["student_id"] in visible_students
+                     and row["recruiter_id"] == current_user["id"]]
+        interviews = [row for row in interviews if row["student_id"] in visible_students and row["drive_id"] in own_drives]
     consented = []
     for s in students:
-        consent = safe_json_parse(s.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
-        if consent.get("recruiterVisible") is False:
+        if not recruiter_visible(s.get("consent_json")):
             continue
         st_skills = [sk for sk in all_skills if sk["student_id"] == s["id"]]
         verified = [sk for sk in st_skills if sk.get("state") == "Verified"]
@@ -2048,8 +2055,7 @@ def download_recruiter_candidate_resume_pdf(
 
     student = get_tenant_row(current_user, "student_profiles", student_id)
     if current_user["role"] == "recruiter":
-        consent = safe_json_parse(student.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
-        if consent.get("recruiterVisible") is False:
+        if not recruiter_visible(student.get("consent_json")):
             raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
 
     user = query_one("SELECT id, name, email FROM users WHERE id = $1", [student["user_id"]]) or {"name": "Candidate", "email": ""}
@@ -2105,8 +2111,7 @@ def add_shortlist(body: Dict[str, Any], current_user: dict = Depends(require_rol
     if body.get("studentId") is None:
         raise HTTPException(status_code=400, detail="studentId is required.")
     student = get_tenant_row(current_user, "student_profiles", body["studentId"])      # same college or 404
-    consent = safe_json_parse(student.get("consent_json"), {}) or {}
-    if consent.get("recruiterVisible") is not True:
+    if not recruiter_visible(student.get("consent_json")):
         raise HTTPException(status_code=403, detail="This student has not consented to recruiter visibility.")
     drive_id = None
     if body.get("driveId"):
@@ -2127,6 +2132,7 @@ def add_shortlist(body: Dict[str, Any], current_user: dict = Depends(require_rol
 
 
 @router.post("/recruiter/interviews/{app_id}/feedback")
+@transactional
 def record_interview_feedback(app_id: int, body: Dict[str, Any],
                                     current_user: dict = Depends(require_roles("recruiter", "tnp_officer"))):
     app = get_tenant_row(current_user, "drive_applications", app_id)
@@ -2141,7 +2147,7 @@ def record_interview_feedback(app_id: int, body: Dict[str, Any],
     if offer_status is not None and len(str(offer_status)) > 30:
         raise HTTPException(status_code=400, detail="Invalid offerStatus.")
     pkg = None
-    if body.get("offerPackageLpa"):
+    if body.get("offerPackageLpa") not in (None, ""):
         try:
             pkg = float(body["offerPackageLpa"])
         except (TypeError, ValueError):
@@ -2149,11 +2155,13 @@ def record_interview_feedback(app_id: int, body: Dict[str, Any],
         if not 0 <= pkg <= 500:
             raise HTTPException(status_code=400, detail="offerPackageLpa out of range.")
     from ..services.student_portal import notify_application_change
-    notify_application_change(app, stage)
     query("""UPDATE drive_applications SET stage = COALESCE($1, stage), interview_feedback = COALESCE($2, interview_feedback),
-             offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status)
+             offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status),
+             updated_at = CURRENT_TIMESTAMP
              WHERE id = $5 AND college_id = $6""",
           [stage, body.get("feedback") or None, pkg, offer_status, app_id, app["college_id"]])
+    notify_application_change(app, stage)
+    record_placement(app, stage, pkg)
     _audit("INTERVIEW_OUTCOME_RECORDED", current_user, app["college_id"], "drive_application", app_id,
            {"stage": stage, "offerStatus": offer_status, "offerPackageLpa": pkg})
     return {"message": "Interview feedback / offer outcome recorded."}
@@ -2212,6 +2220,3 @@ def _audit(action, user, college_id, target_type, target_id, details=None):
     log_audit(action, college_id=college_id, actor_id=user["id"], actor_name=user["name"], actor_role=user["role"],
               target_type=target_type, target_id=str(target_id), details=details or {},
               student_id=sid if isinstance(sid, int) else None)
-
-
-STAGES = ("Registered", "Shortlisted", "Interviewing", "Offered", "Joined", "Rejected", "Withdrawn")

@@ -1,7 +1,6 @@
 """Authenticated file access. Replaces `app.mount("/uploads", StaticFiles(...))`, which served every
 resume/certificate to anyone on the internet and let uploaded .html run on the app's origin.
 Mount at prefix /api  ->  GET /api/files/{name}  and  GET /api/files/{name}/link"""
-import json
 import re
 import time
 from pathlib import Path
@@ -13,7 +12,7 @@ from fastapi.responses import FileResponse
 
 from .. import auth
 from ..db import query_all, query_one
-from ..services.access import can_view_student
+from ..services.access import can_view_student, recruiter_visible
 
 router = APIRouter()
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
@@ -104,13 +103,6 @@ def _task_resource_visible(user: dict, url: str) -> bool:
     return any(can_view_student(user, query_one("SELECT * FROM student_profiles WHERE id = $1", [t["student_id"]])) for t in tasks)
 
 
-def _recruiter_visible(consent_json) -> bool:
-    try:
-        return json.loads(consent_json or "{}").get("recruiterVisible") is not False
-    except Exception:
-        return True
-
-
 def can_read(user: dict, owner: dict) -> bool:
     role = user.get("role")
     if role == "main_admin":
@@ -131,7 +123,7 @@ def can_read(user: dict, owner: dict) -> bool:
         # mentors: only students allocated to them; coordinators: only their department's students
         return can_view_student(user, query_one("SELECT * FROM student_profiles WHERE id = $1", [owner.get("student_id")]))
     if role == "recruiter":
-        if owner["college_id"] != user.get("collegeId") or not _recruiter_visible(owner["consent_json"]):
+        if owner["college_id"] != user.get("collegeId") or not recruiter_visible(owner["consent_json"]):
             return False
         if owner["kind"] == "resume":
             return True

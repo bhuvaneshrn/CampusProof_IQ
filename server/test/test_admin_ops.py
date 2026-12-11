@@ -68,6 +68,71 @@ def other_student_email():
     return query_one("SELECT email FROM users WHERE role = 'student' AND email <> $1 ORDER BY id LIMIT 1", [STUDENT])["email"]
 
 
+def test_registration_validation_and_atomic_retry(app_env, monkeypatch):
+    from app.db import query_one
+    from app.routes import auth_routes
+
+    college = query_one("SELECT id FROM colleges ORDER BY id LIMIT 1")
+    data = {"name": "First Student", "email": "signup@example.test", "password": "registration-test-password",
+            "collegeId": str(college["id"])}
+    assert app_env.post("/api/auth/register", data={**data, "collegeId": "invalid"}).status_code == 400
+    assert app_env.post("/api/auth/register", data={**data, "cgpa": "nan"}).status_code == 400
+    assert app_env.post("/api/auth/register", data={**data, "password": "é" * 37}).status_code == 400
+
+    real_query = auth_routes.query_one
+
+    def fail_profile(sql, params=None):
+        if "INSERT INTO student_profiles" in sql:
+            raise RuntimeError("profile insert failed")
+        return real_query(sql, params)
+
+    with monkeypatch.context() as failure:
+        failure.setattr(auth_routes, "UPLOAD_DIR", app_env.uploads)
+        failure.setattr(auth_routes, "query_one", fail_profile)
+        with pytest.raises(RuntimeError, match="profile insert failed"):
+            app_env.post("/api/auth/register", data=data, files={"resume": ("resume.pdf", PDF, "application/pdf")})
+
+    assert query_one("SELECT id FROM users WHERE email = $1", [data["email"]]) is None
+    assert not list(app_env.uploads.iterdir())
+    assert app_env.post("/api/auth/register", data=data).status_code == 201
+    assert app_env.post("/api/auth/register", data=data).status_code == 409
+
+
+def test_database_fallback_reports_unready_and_rejects_registration(app_env, monkeypatch):
+    from app import main
+    from app.routes import auth_routes
+
+    monkeypatch.setattr(main, "get_db_mode", lambda: "sqlite-fallback")
+    monkeypatch.setattr(auth_routes, "get_db_mode", lambda: "sqlite-fallback")
+    assert app_env.get("/api/health").status_code == 200
+    assert app_env.get("/api/ready").status_code == 503
+    assert app_env.post("/api/auth/register", data={"name": "Test", "email": "test@example.test",
+                        "password": "test-password", "collegeId": "1"}).status_code == 503
+
+
+def test_recruiter_propagates_placement_and_shortlist_timing(app_env):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db import query, query_one
+
+    recruiter = query_one("SELECT id FROM users WHERE email = $1", [RECRUITER])
+    application = query_one("SELECT id, college_id, drive_id, student_id FROM drive_applications ORDER BY id LIMIT 1")
+    query("UPDATE drives SET recruiter_id = $1 WHERE id = $2", [recruiter["id"], application["drive_id"]])
+    query("UPDATE drive_applications SET stage = 'Registered', created_at = $1 WHERE id = $2",
+          [(datetime.now(timezone.utc) - timedelta(days=2)).isoformat(), application["id"]])
+    endpoint = f"/api/recruiter/interviews/{application['id']}/feedback"
+    assert app_env.post(endpoint, json={"stage": "Shortlisted"}, headers=headers(RECRUITER)).status_code == 200
+    assert app_env.post(endpoint, json={"stage": "Offered", "offerPackageLpa": 12}, headers=headers(RECRUITER)).status_code == 200
+    student = query_one("SELECT placement_status, placed_package_lpa FROM student_profiles WHERE id = $1",
+                        [application["student_id"]])
+    assert student["placement_status"] == "placed"
+    assert student["placed_package_lpa"] == 12
+    workspace = app_env.get("/api/university/workspace", headers=headers(UNIV)).json()
+    college = next(row for row in workspace["colleges"] if row["college"]["id"] == application["college_id"])
+    assert college["kpis"]["timeToShortlistDays"] == 2.0
+    assert college["kpis"]["recruiterEngagementScore"] > 0
+
+
 def test_demo_seed_requires_an_explicit_password(app_env, monkeypatch):
     from app import seed
 
@@ -501,7 +566,8 @@ def test_kpis_are_measured_not_constants(app_env):
     data = app_env.get("/api/university/workspace", headers=headers(UNIV)).json()
     for c in data["colleges"]:
         k = c["kpis"]
-        assert k["timeToShortlistDays"] is None and k["recruiterEngagementScore"] is None
+        assert k["timeToShortlistDays"] is None
+        assert k["recruiterEngagementScore"] == {"EXAMPLE-A": 33.3, "EXAMPLE-B": None}[c["college"]["code"]]
         assert k["skillGapClosureRate"] != 72.4
 
 

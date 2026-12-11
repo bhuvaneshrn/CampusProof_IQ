@@ -21,6 +21,7 @@ from ..security import EVIDENCE_TYPES, read_validated_upload, store_upload
 from ..services.ai import generate_mock_drive_questions_from_pdf
 from ..services.audit import log_audit
 from ..services.mock_registration import parse_window
+from ..services.placement_outcomes import STAGES, record_placement
 from ..services.reporting import XLSX_MEDIA, build_xlsx
 from ..services.consistency import compute_drive_status
 from .files_routes import UPLOAD_DIR, file_url_for
@@ -689,6 +690,7 @@ def drives_hierarchy(
 
 
 @router.put("/tnp/drives/{drive_id}/applications/{app_id}")
+@transactional
 def update_drive_application(
     drive_id: int,
     app_id: int,
@@ -705,6 +707,21 @@ def update_drive_application(
     round_results = body.get("roundResults")
     rejection_reason = body.get("rejectionReason")
     offer_pkg = body.get("offerPackageLpa")
+    if stage not in STAGES:
+        raise HTTPException(status_code=400, detail="Invalid application stage.")
+    if attendance not in ("registered", "present", "absent"):
+        raise HTTPException(status_code=400, detail="Invalid attendance status.")
+    try:
+        score = float(score) if score is not None else None
+        offer_pkg = float(offer_pkg) if offer_pkg is not None else None
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Assessment score and offer package must be numbers.") from exc
+    if score is not None and not 0 <= score <= 100:
+        raise HTTPException(status_code=400, detail="Assessment score must be between 0 and 100.")
+    if offer_pkg is not None and not 0 <= offer_pkg <= 500:
+        raise HTTPException(status_code=400, detail="Offer package must be between 0 and 500 LPA.")
+    if qualified is not None and not isinstance(qualified, bool):
+        raise HTTPException(status_code=400, detail="Assessment qualified must be a boolean.")
 
     query(
         """UPDATE drive_applications
@@ -719,23 +736,17 @@ def update_drive_application(
         [
             attendance,
             stage,
-            float(score) if score is not None else None,
-            bool(qualified) if qualified is not None else None,
+            score,
+            qualified,
             json.dumps(round_results) if round_results is not None else None,
             rejection_reason,
-            float(offer_pkg) if offer_pkg is not None else None,
+            offer_pkg,
             app_id,
         ],
     )
     from ..services.student_portal import notify_application_change
     notify_application_change(app, stage, f"Reason: {rejection_reason}" if stage == "Rejected" and rejection_reason else "")
-    if stage in ("Offered", "Joined"):
-        drive = query_one("SELECT company_name, package_lpa FROM drives WHERE id = $1", [drive_id]) or {}
-        pkg = float(offer_pkg) if offer_pkg is not None else float(drive.get("package_lpa") or 0)
-        query(
-            "UPDATE student_profiles SET placement_status = 'placed', placed_company = $1, placed_package_lpa = $2 WHERE id = $3",
-            [drive.get("company_name"), pkg, app["student_id"]],
-        )
+    record_placement(app, stage, offer_pkg)
     _audit("DRIVE_APPLICATION_UPDATED", current_user, app["college_id"], "drive_application", app_id, {"stage": stage, "attendance": attendance})
     return {"message": "Application updated."}
 

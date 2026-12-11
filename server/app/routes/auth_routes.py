@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 import os
 import re
 import time
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 from pypdf import PdfReader
 
 from ..auth import APP_ENV, decode_token, get_current_user, invalidate_user, sign_token
-from ..db import get_db_mode, query, query_all, query_one
+from ..db import get_db_mode, query, query_all, query_one, transaction
 from ..redis_store import cache_get, cache_set
 from ..security import RESUME_TYPES, demo_mode, login_throttle, read_validated_upload, store_upload
 from ..services.audit import log_audit
@@ -201,34 +202,36 @@ def register(
     resumeText: str = Form(""),
     resume: Optional[UploadFile] = File(None),
 ):
-    if not name or not email or not password or not collegeId:
+    if get_db_mode() == "sqlite-fallback":
+        raise HTTPException(status_code=503, detail="Registration is temporarily unavailable because the account database could not be reached.")
+    name, email = name.strip(), email.strip().lower()
+    if not name or not email or not password.strip() or not collegeId.strip():
         raise HTTPException(status_code=400, detail="Name, email, password, and college are required.")
+    if len(password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be 72 bytes or fewer.")
 
-    existing = query_one("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", [email.strip()])
+    try:
+        college_id = int(collegeId)
+        cgpa_val = float(cgpa)
+        backlogs_val = int(backlogs)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="College, CGPA, and backlogs must be valid numbers.") from exc
+    if not 0 <= cgpa_val <= 10 or backlogs_val < 0:
+        raise HTTPException(status_code=400, detail="CGPA must be between 0 and 10 and backlogs cannot be negative.")
+
+    existing = query_one("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", [email])
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
-    college = query_one("SELECT * FROM colleges WHERE id = $1", [int(collegeId)])
+    college = query_one("SELECT * FROM colleges WHERE id = $1", [college_id])
     if not college:
         raise HTTPException(status_code=404, detail="Selected college not found.")
 
     validated_resume = None
-    if resume and resume.filename:                      # reject a bad file before any account row is created
-        validated_resume = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
-
-    pw_hash = _hash_password(password)
-    user = query_one(
-        """INSERT INTO users (college_id, university_id, department, role, name, email, password_hash, status, mfa_enabled)
-           VALUES ($1,$2,$3,'student',$4,$5,$6,'active',FALSE) RETURNING *""",
-        [college["id"], college["university_id"], branch, name.strip(), email.strip().lower(), pw_hash],
-    )
-
     file_resume_text = ""
-    file_url = None
-    if validated_resume:
-        raw_bytes, ext = validated_resume
-        file_url = file_url_for(store_upload(raw_bytes, ext, UPLOAD_DIR))
-        file_resume_text = _extract_resume_text(raw_bytes, resume.filename, resume.content_type or "")
+    if resume and resume.filename:
+        validated_resume = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
+        file_resume_text = _extract_resume_text(validated_resume[0], resume.filename, resume.content_type or "")
 
     combined_resume = "\n\n".join(x for x in [resumeText.strip(), file_resume_text.strip()] if x).strip()
 
@@ -236,87 +239,101 @@ def register(
     if githubProjectUrl.strip():
         gh_analysis = from_thread.run(partial(analyze_github_repository, githubProjectUrl.strip(), githubUsername or name))
 
+    pw_hash = _hash_password(password)
+    stored_resume = None
+    file_url = None
     try:
-        cgpa_val = float(cgpa)
-    except Exception:
-        cgpa_val = 7.5
-    try:
-        backlogs_val = int(backlogs)
-    except Exception:
-        backlogs_val = 0
+        if validated_resume:
+            stored_resume = store_upload(*validated_resume, UPLOAD_DIR)
+            file_url = file_url_for(stored_resume)
+        with transaction():
+            user = query_one(
+                """INSERT INTO users (college_id, university_id, department, role, name, email, password_hash, status, mfa_enabled)
+                   VALUES ($1,$2,$3,'student',$4,$5,$6,'active',FALSE) ON CONFLICT(email) DO NOTHING RETURNING *""",
+                [college["id"], college["university_id"], branch, name, email, pw_hash],
+            )
 
-    sp_row = query_one(
-        """INSERT INTO student_profiles
-           (user_id, college_id, roll_no, branch, batch_year, cgpa, backlogs, target_roles_json,
-            github_username, github_project_url, github_connected, resume_text, resume_file_url,
-            placement_status, readiness_score, profile_completeness)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',62,$14) RETURNING id""",
-        [
-            user["id"],
-            college["id"],
-            rollNo or f"{college['code']}{batchYear}{branch}{user['id']}",
-            branch,
-            batchYear,
-            cgpa_val,
-            backlogs_val,
-            json.dumps([targetRole]),
-            githubUsername or (gh_analysis or {}).get("ownerUsername") or "",
-            githubProjectUrl or "",
-            bool(githubProjectUrl.strip() or githubUsername.strip()),
-            combined_resume,
-            file_url,
-            80 if (combined_resume or githubProjectUrl.strip()) else 60,
-        ],
-    )
-    student_id = sp_row["id"]
-
-    if gh_analysis and gh_analysis.get("languages"):
-        for lang in gh_analysis["languages"][:4]:
-            query(
-                """INSERT INTO skills (student_id, college_id, name, taxonomy_code, state, source, confidence, evidence_summary, explanation)
-                   VALUES ($1,$2,$3,'ESCO-ICT-2511','Evidence-linked','GitHub Repo (Pending T&P)',$4,$5,$6)""",
+            if not user:
+                raise HTTPException(status_code=409, detail="An account with this email already exists.")
+            sp_row = query_one(
+                """INSERT INTO student_profiles
+                   (user_id, college_id, roll_no, branch, batch_year, cgpa, backlogs, target_roles_json,
+                    github_username, github_project_url, github_connected, resume_text, resume_file_url,
+                    placement_status, readiness_score, profile_completeness)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',62,$14) RETURNING id""",
                 [
-                    student_id,
+                    user["id"],
                     college["id"],
-                    lang["name"],
-                    min(90, round(55 + lang["percentage"] / 2)),
-                    f"Detected {lang['percentage']}% in {gh_analysis['fullName']}",
-                    f"Imported from {gh_analysis['fullName']} during registration.",
+                    rollNo or f"{college['code']}{batchYear}{branch}{user['id']}",
+                    branch,
+                    batchYear,
+                    cgpa_val,
+                    backlogs_val,
+                    json.dumps([targetRole]),
+                    githubUsername or (gh_analysis or {}).get("ownerUsername") or "",
+                    githubProjectUrl or "",
+                    bool(githubProjectUrl.strip() or githubUsername.strip()),
+                    combined_resume,
+                    file_url,
+                    80 if (combined_resume or githubProjectUrl.strip()) else 60,
                 ],
             )
-        skills_slice = ", ".join((gh_analysis.get("mappedSkills") or [])[:3])
-        query(
-            """INSERT INTO evidence_items (student_id, college_id, type, title, source_url, linked_skills_json, status, ai_suggestion, github_analysis_json)
-               VALUES ($1,$2,'github_repo',$3,$4,$5,'Pending',$6,$7)""",
-            [
-                student_id,
-                college["id"],
-                f"Initial Repo: {gh_analysis['fullName']}",
-                githubProjectUrl,
-                json.dumps(gh_analysis.get("mappedSkills") or []),
-                f"AI recommends verification of {skills_slice}.",
-                json.dumps(gh_analysis),
-            ],
-        )
+            student_id = sp_row["id"]
 
-    if file_url or combined_resume:
-        query(
-            """INSERT INTO evidence_items (student_id, college_id, type, title, file_url, status, ai_suggestion)
-               VALUES ($1,$2,'resume','Uploaded Student Resume',$3,'Pending','Ready for Groq AI Resume Enhancement & Skill Extraction')""",
-            [student_id, college["id"], file_url],
-        )
+            if gh_analysis and gh_analysis.get("languages"):
+                for lang in gh_analysis["languages"][:4]:
+                    query(
+                        """INSERT INTO skills (student_id, college_id, name, taxonomy_code, state, source, confidence, evidence_summary, explanation)
+                           VALUES ($1,$2,$3,'ESCO-ICT-2511','Evidence-linked','GitHub Repo (Pending T&P)',$4,$5,$6)""",
+                        [
+                            student_id,
+                            college["id"],
+                            lang["name"],
+                            min(90, round(55 + lang["percentage"] / 2)),
+                            f"Detected {lang['percentage']}% in {gh_analysis['fullName']}",
+                            f"Imported from {gh_analysis['fullName']} during registration.",
+                        ],
+                    )
+                skills_slice = ", ".join((gh_analysis.get("mappedSkills") or [])[:3])
+                query(
+                    """INSERT INTO evidence_items (student_id, college_id, type, title, source_url, linked_skills_json, status, ai_suggestion, github_analysis_json)
+                       VALUES ($1,$2,'github_repo',$3,$4,$5,'Pending',$6,$7)""",
+                    [
+                        student_id,
+                        college["id"],
+                        f"Initial Repo: {gh_analysis['fullName']}",
+                        githubProjectUrl,
+                        json.dumps(gh_analysis.get("mappedSkills") or []),
+                        f"AI recommends verification of {skills_slice}.",
+                        json.dumps(gh_analysis),
+                    ],
+                )
 
-    log_audit(
-        "STUDENT_SELF_REGISTERED",
-        college_id=college["id"],
-        university_id=college["university_id"],
-        actor_id=user["id"],
-        actor_name=user["name"],
-        actor_role="student",
-        target_type="student",
-        target_id=str(student_id),
-        details={"branch": branch, "githubLinked": bool(githubProjectUrl.strip()), "resumeUploaded": bool(file_url or combined_resume)},
-    )
+            if file_url or combined_resume:
+                query(
+                    """INSERT INTO evidence_items (student_id, college_id, type, title, file_url, status, ai_suggestion)
+                       VALUES ($1,$2,'resume','Uploaded Student Resume',$3,'Pending','Ready for Groq AI Resume Enhancement & Skill Extraction')""",
+                    [student_id, college["id"], file_url],
+                )
+
+            log_audit(
+                "STUDENT_SELF_REGISTERED",
+                college_id=college["id"],
+                university_id=college["university_id"],
+                actor_id=user["id"],
+                actor_name=user["name"],
+                actor_role="student",
+                target_type="student",
+                target_id=str(student_id),
+                details={"branch": branch, "githubLinked": bool(githubProjectUrl.strip()), "resumeUploaded": bool(file_url or combined_resume)},
+            )
+    except Exception:
+        if stored_resume:
+            try:
+                (UPLOAD_DIR / stored_resume).unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).exception("Could not remove the failed registration upload")
+        raise
 
     token = sign_token(user)
     return {

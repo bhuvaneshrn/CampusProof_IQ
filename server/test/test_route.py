@@ -33,8 +33,9 @@ def mods(auth):
     db.query_one, db.query_all, db.query = fake_query_one, fake_query_all, fake_query
     db.safe_json_parse = lambda v, d=None: (v if isinstance(v, (list, dict)) else (json.loads(v) if v else d))
     auth.query_one = fake_query_one
-    svc = types.ModuleType("app.services"); svc.__path__ = []; sys.modules["app.services"] = svc
+    svc = types.ModuleType("app.services"); svc.__path__ = [str(ROOT / "app" / "services")]; sys.modules["app.services"] = svc
     db.get_db_mode = lambda: "test"
+    db.is_postgres = lambda: False
     ai = types.ModuleType("app.services.ai"); sys.modules["app.services.ai"] = ai
     for f in ("evaluate_mock_interview_answers", "generate_mock_interview_from_resume", "generate_resume_with_groq",
               "extract_text_from_resume_bytes", "score_resume_with_ats", "generate_mock_drive_questions_from_pdf", "build_candidate_resume_pdf"): setattr(ai, f, lambda *a, **k: None)
@@ -132,10 +133,10 @@ def test_mentor_evaluate_does_not_complete_or_wipe_notes(mods):
 
 def test_interview_feedback_ownership_and_validation(mods):
     r, _ = mods; rec = U(7, "recruiter", 1)
-    T[("drive_applications", 1)] = {"id": 1, "college_id": 1, "drive_id": 10}
+    T[("drive_applications", 1)] = {"id": 1, "college_id": 1, "drive_id": 10, "student_id": 1}
     T[("drive_applications", 2)] = {"id": 2, "college_id": 1, "drive_id": 11}
     T[("drive_applications", 3)] = {"id": 3, "college_id": 2, "drive_id": 12}
-    T[("drives", 10)] = {"recruiter_id": 7}; T[("drives", 11)] = {"recruiter_id": 8}; T[("drives", 12)] = {"recruiter_id": 7}
+    T[("drives", 10)] = {"recruiter_id": 7, "company_name": "Example"}; T[("drives", 11)] = {"recruiter_id": 8}; T[("drives", 12)] = {"recruiter_id": 7}
     for aid in (2, 3):
         with pytest.raises(HTTPException) as e: run(r.record_interview_feedback(aid, {"stage": "Offered"}, rec))
         assert code(e) == 404
