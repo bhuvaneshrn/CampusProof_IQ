@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WhyBox } from '../../components/WhyBox';
 import { ExternalLink, HeartHandshake, UserPlus, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest } from '../../lib/api';
@@ -162,7 +163,7 @@ const Overview: React.FC<{ data: any }> = ({ data }) => {
             {data.recommendations.map((r: any, i: number) => (
               <li key={i} className="text-[11.5px]">
                 <Pill tone="info">{r.area}</Pill> <b className="text-[#17151B]">{r.action}</b>
-                <div className="text-[10.5px] text-[#7E746A] ml-1">Based on: {r.basis}</div>
+                <div className="text-[10.5px] text-[#7E746A] ml-1">Based on: {r.basis} <WhyBox e={r.explanation} /></div>
               </li>
             ))}
           </ul>

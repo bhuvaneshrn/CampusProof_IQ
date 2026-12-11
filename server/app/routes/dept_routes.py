@@ -17,7 +17,7 @@ from ..auth import get_tenant_row, require_roles, resolve_college_id
 from ..db import query, query_all, query_one, safe_json_parse, transactional
 from ..services import department as dep
 from ..services.access import require_student_access, same_text
-from ..services.audit import log_audit
+from ..services.audit import log_access, log_audit
 from ..services.reporting import XLSX_MEDIA, build_pdf, build_xlsx
 
 router = APIRouter()
@@ -173,6 +173,7 @@ def dept_students(batch: Optional[str] = None, s: Scope = Depends(_scope)):
 @router.get("/dept/students/{student_id}/profile")
 def dept_student_profile(student_id: int, s: Scope = Depends(_scope)):
     _student_in_scope(s, student_id)
+    log_access(s.user, "STUDENT_RECORD_VIEWED", s.cid, "student", student_id, student_id=student_id, details={"via": "department"})
     data = s.data()
     x = data.summaries[student_id]
     st = data.by_id[student_id]

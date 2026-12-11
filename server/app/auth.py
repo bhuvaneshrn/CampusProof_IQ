@@ -166,6 +166,7 @@ def require_roles(*roles: str) -> Callable:
             )
         return user
 
+    dependency.allowed_roles = tuple(roles)       # read by services.authz to build the route/role matrix
     return dependency
 
 

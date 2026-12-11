@@ -148,8 +148,8 @@ def _build_student_overview_payload(student_id: int, current_user: dict) -> dict
     ):
         raise HTTPException(status_code=403, detail="Cross-tenant access denied: student belongs to another college.")
     if current_user["role"] == "recruiter":
-        consent = safe_json_parse(student.get("consent_json"), {"recruiterVisible": True}) or {}
-        if consent.get("recruiterVisible") is False:
+        consent = safe_json_parse(student.get("consent_json"), {}) or {}
+        if consent.get("recruiterVisible") is not True:
             raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
     elif current_user["role"] in ("mentor", "dept_coordinator"):
         from ..services.access import require_student_access

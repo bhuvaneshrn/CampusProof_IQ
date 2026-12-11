@@ -6,6 +6,7 @@ viva observations and per-question notes, intervention observations and internal
 requests) are never selected into these payloads.
 """
 import json
+from . import explain
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -146,6 +147,7 @@ def skills_analysis(student: dict, role_catalog: dict, target_role: Optional[str
             "evidenceConfidence": int(sk.get("confidence") or 0),
             "verifiedBy": sk.get("verified_by") if sk.get("state") == "Verified" else None, "verifiedAt": sk.get("verified_at"),
             "expiresAt": sk.get("expires_at"), "explanation": sk.get("explanation"),
+            "why": explain.skill_confidence_explanation(sk, len(ev_for), sum(1 for e in ev_for if e.get("status") == "Verified")),
             "evidenceCount": len(ev_for), "verifiedEvidenceCount": sum(1 for e in ev_for if e.get("status") == "Verified"),
             "evidenceStatus": "Not submitted" if not ev_for else ("Verified" if any(e.get("status") == "Verified" for e in ev_for) else "Submitted"),
             "openAttestation": sk["name"].lower() in pending_names,
@@ -156,15 +158,20 @@ def skills_analysis(student: dict, role_catalog: dict, target_role: Optional[str
     for item in gaps["items"]:
         if not item["isGap"]:
             continue
+        sk_row = next((s for s in skills if str(s.get("name") or "").lower() == item["skill"].lower()), None)
+        facts = [explain.factor("Target role", gaps["targetRole"], "the skill is required for it"), explain.factor("Your record", item["category"].replace("_", " ")),
+                 explain.factor("Why it counts as a gap", item["reason"])]
         if item["category"] == "missing":
-            recs.append({"skill": item["skill"], "action": f"Learn {item['skill']} and submit project or certificate evidence for it.",
-                         "why": item["reason"], "next": "evidence"})
+            rec = {"skill": item["skill"], "action": f"Learn {item['skill']} and submit project or certificate evidence for it.", "why": item["reason"], "next": "evidence"}
+            conf = 0.9
         elif item["category"] == "expired":
-            recs.append({"skill": item["skill"], "action": f"Submit fresh {item['skill']} evidence and request re-verification.",
-                         "why": item["reason"], "next": "skills"})
+            rec = {"skill": item["skill"], "action": f"Submit fresh {item['skill']} evidence and request re-verification.", "why": item["reason"], "next": "skills"}
+            conf = 0.95
         else:
-            recs.append({"skill": item["skill"], "action": f"Strengthen {item['skill']}: link a project, pass a coding test or request a mentor attestation.",
-                         "why": item["reason"], "next": "attestations"})
+            rec = {"skill": item["skill"], "action": f"Strengthen {item['skill']}: link a project, pass a coding test or request a mentor attestation.", "why": item["reason"], "next": "attestations"}
+            conf = 0.6 + 0.3 * (1 - min(100, int((sk_row or {}).get("confidence") or 0)) / 100)
+        rec["explanation"] = explain.explanation(f"{item['reason']} Closing it moves you toward the {gaps['targetRole']} requirements.", facts, explain.confidence(conf, "data"), "rule", ["skills ledger", "target role requirements"])
+        recs.append(rec)
     history = [{"at": s.get("created_at"), "source": s.get("sourceLabel"), "verified": s.get("verified_skills"), "pending": s.get("pending_skills"),
                 "skills": {n: v.get("state") for n, v in (s.get("skills") or {}).items()}} for s in snapshots(student["id"])]
     counts = {k: sum(1 for i in inventory if i["category"] == k) for k in SKILL_CATEGORY_LABELS}
@@ -331,6 +338,7 @@ def assessments(student: dict) -> dict:
             "proctoring": a.get("proctoring_status") or "CLEAN",
             "codingMethod": sorted({str(c.get("method") or "keyword_heuristic") for c in coding_subs if isinstance(c, dict)}) or None,
             "items": items, "aiSummary": ev.ai_summary(a),
+            "lostMarks": (ev.attempt_answers(a) or {}).get("lostMarks", []), "weakTopicSummary": (ev.attempt_answers(a) or {}).get("weakTopicSummary", []),
             "mentorReviews": [{"version": r.get("version"), "mentor": r.get("mentor_name"), "score": r.get("mentor_score"), "max": r.get("mentor_max"),
                                "pct": r.get("mentor_pct"), "verdict": r.get("verdict"), "finalResult": r.get("final_result"),
                                "strengths": r.get("strengths"), "weaknesses": r.get("weaknesses"), "comments": r.get("comments"),
@@ -436,9 +444,15 @@ def record_decision(student: dict, kind: str, drive_id: int, result: dict, trigg
         return None
     from ..db import query
     query("""INSERT INTO eligibility_decisions (college_id, student_id, drive_kind, drive_id, eligible, rules_json, mock_attempt_id,
-             mock_source_month, mock_pct, trigger, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
+             mock_source_month, mock_pct, trigger, created_at, policy_id, input_snapshot_json) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)""",
           [student["college_id"], student["id"], kind, drive_id, bool(result["eligible"]), rules_json, (mock or {}).get("attemptId"),
-           (mock or {}).get("sourceMonth"), (mock or {}).get("percentage") if (mock or {}).get("available") else None, trigger, now_iso()])
+           (mock or {}).get("sourceMonth"), (mock or {}).get("percentage") if (mock or {}).get("available") else None, trigger, now_iso(),
+           (result.get("inputSnapshot") or {}).get("policyId"), json.dumps(result.get("inputSnapshot"), sort_keys=True) if result.get("inputSnapshot") else None])
+    from .audit import log_audit
+    log_audit("ELIGIBILITY_DECISION_RECORDED", college_id=student["college_id"], actor_name="Eligibility engine", actor_role="system",
+              target_type="drive", target_id=str(drive_id), student_id=student["id"], policy_version=result.get("policyVersion"),
+              details={"driveKind": kind, "eligible": bool(result["eligible"]), "trigger": trigger, "policyVersion": result.get("policyVersion"),
+                       "inputSnapshot": result.get("inputSnapshot"), "rules": rules})
     return last if last and bool(last.get("eligible")) != bool(result["eligible"]) else None
 
 
@@ -765,6 +779,9 @@ def overview(student: dict, user: dict, college: Optional[dict], role_catalog: d
     comp = profile_completion(student, len(skills), len(projects))
     if comp["missing"]:
         next_actions.append({"text": f"Complete your profile ({comp['pct']}%): {', '.join(comp['missing'][:3])}", "page": "profile"})
+    for na in next_actions:
+        na["explanation"] = explain.explanation(f"Suggested because {na['text'][0].lower() + na['text'][1:]}.", [explain.factor("Recorded fact", na["text"]), explain.factor("Where to act", na["page"])],
+                                                explain.confidence(0.95, "data"), "rule", ["your records"])
     return {
         "student": {"name": user.get("name"), "email": user.get("email"), "department": student.get("branch") or user.get("department"),
                     "division": student.get("division"), "batch": student.get("batch_year"), "rollNo": student.get("roll_no"),

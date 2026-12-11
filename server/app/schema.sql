@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   readiness_score INTEGER DEFAULT 0,
   profile_completeness INTEGER DEFAULT 60,
   ai_overview_json TEXT DEFAULT '{}',
-  consent_json TEXT DEFAULT '{"githubReadOnly":true,"recruiterVisible":true,"aiProfiling":true,"dpdpAccepted":true}',
+  consent_json TEXT DEFAULT '{"githubReadOnly":false,"recruiterVisible":false,"aiProfiling":false,"dpdpAccepted":false}',
   gender TEXT DEFAULT 'Other',
   category TEXT DEFAULT 'General',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -1041,4 +1041,265 @@ CREATE TABLE IF NOT EXISTS coding_assessments (
 CREATE INDEX IF NOT EXISTS idx_evidence_versions_evidence ON evidence_versions (evidence_id, version_no);
 CREATE INDEX IF NOT EXISTS idx_eligibility_decisions_student ON eligibility_decisions (student_id, drive_kind, drive_id, id);
 CREATE INDEX IF NOT EXISTS idx_coding_assessments_student ON coding_assessments (student_id, id);
-CREATE INDEX IF NOT EXISTS idx_appeals_evidence ON appeals (evidence_id)
+CREATE INDEX IF NOT EXISTS idx_appeals_evidence ON appeals (evidence_id);
+
+-- 0014_invitation_campaigns
+CREATE TABLE IF NOT EXISTS mail_templates (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        name TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT,
+        UNIQUE (college_id, name));
+CREATE TABLE IF NOT EXISTS mail_contacts (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        company_name TEXT NOT NULL,
+        contact_name TEXT,
+        email TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL,
+        basis TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'manual',
+        user_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'active',
+        status_reason TEXT,
+        status_at TEXT,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        UNIQUE (college_id, dedupe_key));
+CREATE TABLE IF NOT EXISTS mail_campaigns (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        name TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        body TEXT NOT NULL,
+        template_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'draft',
+        sandbox BOOLEAN DEFAULT TRUE,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        sent_at TEXT,
+        cancelled_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_messages (
+        id SERIAL PRIMARY KEY,
+        campaign_id INTEGER REFERENCES mail_campaigns(id) ON DELETE CASCADE,
+        college_id INTEGER REFERENCES colleges(id),
+        contact_id INTEGER REFERENCES mail_contacts(id),
+        email TEXT NOT NULL,
+        company_name TEXT,
+        message_id TEXT NOT NULL UNIQUE,
+        reply_token TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'queued',
+        skip_reason TEXT,
+        error TEXT,
+        attempts INTEGER DEFAULT 0,
+        subject TEXT,
+        body TEXT,
+        sent_at TEXT,
+        delivered_at TEXT,
+        bounced_at TEXT,
+        updated_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_replies (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        campaign_id INTEGER,
+        message_row_id INTEGER,
+        from_email TEXT NOT NULL,
+        subject TEXT,
+        body TEXT,
+        received_at TEXT,
+        match_method TEXT NOT NULL,
+        match_confidence REAL,
+        classification TEXT NOT NULL,
+        reviewed BOOLEAN DEFAULT FALSE,
+        dedupe_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (college_id, dedupe_hash));
+CREATE INDEX IF NOT EXISTS idx_mail_messages_campaign ON mail_messages (campaign_id, status);
+CREATE INDEX IF NOT EXISTS idx_mail_messages_contact ON mail_messages (contact_id, sent_at);
+CREATE INDEX IF NOT EXISTS idx_mail_replies_campaign ON mail_replies (college_id, campaign_id);
+-- 0015_credentials_taxonomy
+CREATE TABLE IF NOT EXISTS credentials (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        skill_id INTEGER,
+        credential_id TEXT NOT NULL UNIQUE,
+        status_index INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'valid',
+        issuer_did TEXT NOT NULL,
+        issued_at TEXT NOT NULL,
+        valid_until TEXT,
+        revoked_at TEXT,
+        revoked_reason TEXT,
+        revoked_by INTEGER,
+        document_json TEXT NOT NULL,
+        UNIQUE (college_id, status_index));
+CREATE TABLE IF NOT EXISTS taxonomy_mappings (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        skill_key TEXT NOT NULL,
+        standard TEXT NOT NULL,
+        code TEXT NOT NULL,
+        label TEXT NOT NULL,
+        relation TEXT NOT NULL,
+        source_note TEXT NOT NULL,
+        created_by INTEGER,
+        created_at TEXT NOT NULL,
+        UNIQUE (college_id, skill_key, standard, code));
+CREATE INDEX IF NOT EXISTS idx_credentials_student ON credentials (college_id, student_id, skill_id);
+-- 0016_job_postings
+CREATE TABLE IF NOT EXISTS job_postings (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        title TEXT NOT NULL,
+        company TEXT,
+        source TEXT NOT NULL,
+        source_url TEXT,
+        content_hash TEXT NOT NULL,
+        body TEXT NOT NULL,
+        must_skills_json TEXT NOT NULL DEFAULT '[]',
+        preferred_skills_json TEXT NOT NULL DEFAULT '[]',
+        posted_at TEXT,
+        ingested_at TEXT NOT NULL,
+        ingested_by INTEGER,
+        UNIQUE (college_id, content_hash));
+CREATE INDEX IF NOT EXISTS idx_job_postings_time ON job_postings (college_id, ingested_at);
+-- 0017_agent_actions
+CREATE TABLE IF NOT EXISTS agent_actions (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        agent TEXT NOT NULL,
+        action TEXT NOT NULL,
+        subject_type TEXT,
+        subject_id TEXT,
+        student_id INTEGER,
+        summary TEXT NOT NULL,
+        inputs_json TEXT NOT NULL DEFAULT '{}',
+        outputs_json TEXT NOT NULL DEFAULT '{}',
+        confidence REAL,
+        impact TEXT NOT NULL DEFAULT 'none',
+        status TEXT NOT NULL DEFAULT 'applied',
+        decided_by INTEGER,
+        decided_by_name TEXT,
+        decided_at TEXT,
+        decision_note TEXT,
+        created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_agent_actions_review ON agent_actions (college_id, status, impact);
+-- 0018_privacy_lifecycle
+CREATE TABLE IF NOT EXISTS consent_events (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL,
+        granted BOOLEAN NOT NULL,
+        notice_version TEXT NOT NULL,
+        via TEXT NOT NULL,
+        created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS privacy_requests (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        request_type TEXT NOT NULL,
+        details TEXT,
+        status TEXT NOT NULL DEFAULT 'requested',
+        executable_after TEXT,
+        due_at TEXT,
+        resolved_by INTEGER,
+        resolved_at TEXT,
+        resolution_note TEXT,
+        created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS breach_incidents (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        detected_at TEXT NOT NULL,
+        data_categories_json TEXT NOT NULL DEFAULT '[]',
+        affected_ids_json TEXT NOT NULL DEFAULT '[]',
+        affected_all BOOLEAN NOT NULL DEFAULT FALSE,
+        containment TEXT,
+        status TEXT NOT NULL DEFAULT 'reported',
+        board_deadline TEXT NOT NULL,
+        contained_at TEXT,
+        board_notified_at TEXT,
+        principals_notified_at TEXT,
+        closed_at TEXT,
+        created_by INTEGER,
+        created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS fairness_reviews (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        dimension TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        group_name TEXT NOT NULL,
+        metrics_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'open',
+        decision TEXT,
+        decision_note TEXT,
+        opened_by INTEGER,
+        decided_by INTEGER,
+        decided_by_name TEXT,
+        decided_at TEXT,
+        created_at TEXT NOT NULL);
+ALTER TABLE viva_evaluations ADD COLUMN live_modification_json TEXT;
+ALTER TABLE viva_evaluations ADD COLUMN coherence_json TEXT;
+ALTER TABLE viva_evaluations ADD COLUMN decision_basis TEXT;
+CREATE TABLE IF NOT EXISTS application_stage_events (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        application_id INTEGER REFERENCES drive_applications(id) ON DELETE CASCADE,
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        drive_id INTEGER REFERENCES drives(id) ON DELETE CASCADE,
+        from_stage TEXT,
+        to_stage TEXT NOT NULL,
+        actor_id INTEGER,
+        actor_role TEXT,
+        at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS higher_studies (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        programme TEXT NOT NULL,
+        institution TEXT NOT NULL,
+        admission_year TEXT,
+        proof_url TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        recorded_by INTEGER,
+        recorded_at TEXT,
+        reviewed_by INTEGER,
+        reviewed_at TEXT,
+        review_note TEXT);
+ALTER TABLE student_profiles ADD COLUMN leetcode_source TEXT;
+ALTER TABLE student_profiles ADD COLUMN leetcode_synced_at TEXT;
+CREATE TABLE IF NOT EXISTS student_target_companies (
+        id SERIAL PRIMARY KEY,
+        college_id INTEGER REFERENCES colleges(id),
+        student_id INTEGER REFERENCES student_profiles(id) ON DELETE CASCADE,
+        company_name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (student_id, company_name));
+ALTER TABLE learning_tasks ADD COLUMN origin_type TEXT;
+ALTER TABLE learning_tasks ADD COLUMN origin_id INTEGER;
+ALTER TABLE learning_tasks ADD COLUMN origin_topic TEXT;
+ALTER TABLE learning_tasks ADD COLUMN skill_state_at_creation TEXT;
+ALTER TABLE learning_tasks ADD COLUMN skill_confidence_at_creation INTEGER;
+ALTER TABLE eligibility_policies ADD COLUMN policy_key INTEGER;
+ALTER TABLE eligibility_policies ADD COLUMN version_no INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE eligibility_policies ADD COLUMN min_readiness INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE eligibility_policies ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE eligibility_policies ADD COLUMN superseded_at TEXT;
+ALTER TABLE eligibility_policies ADD COLUMN change_note TEXT;
+ALTER TABLE eligibility_decisions ADD COLUMN policy_id INTEGER;
+ALTER TABLE eligibility_decisions ADD COLUMN input_snapshot_json TEXT;
+ALTER TABLE student_profiles ADD COLUMN github_verify_code TEXT;
+ALTER TABLE student_profiles ADD COLUMN github_verify_issued_at TEXT;
+ALTER TABLE student_profiles ADD COLUMN github_verified_username TEXT;
+ALTER TABLE student_profiles ADD COLUMN github_verified_at TEXT;
+ALTER TABLE student_profiles ADD COLUMN date_of_birth TEXT;
+ALTER TABLE student_profiles ADD COLUMN guardian_json TEXT DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS idx_consent_events_student ON consent_events (student_id, purpose);
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_open ON privacy_requests (college_id, status)

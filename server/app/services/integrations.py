@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from ..db import get_db_mode, is_postgres, pool_stats, query, query_all, query_one, reset_idle_connections
 
@@ -59,14 +59,18 @@ class CredentialError(ValueError):
 
 
 # ------------------------------------------------------------------------------------------ credentials
-def _cipher() -> Optional[Fernet]:
-    key = (os.getenv("MFA_ENCRYPTION_KEY") or "").strip()
-    if not key:
-        return None
-    try:
-        return Fernet(key.encode("ascii"))
-    except Exception:
-        return None
+def _cipher() -> Optional[MultiFernet]:
+    """Encrypts with INTEGRATION_ENCRYPTION_KEY when set; still decrypts values saved earlier under MFA_ENCRYPTION_KEY, so adding the
+    dedicated key breaks nothing. A value is re-encrypted under the new key the next time it is saved."""
+    fernets = []
+    for name in ("INTEGRATION_ENCRYPTION_KEY", "MFA_ENCRYPTION_KEY"):
+        key = (os.getenv(name) or "").strip()
+        if key:
+            try:
+                fernets.append(Fernet(key.encode("ascii")))
+            except Exception:
+                continue
+    return MultiFernet(fernets) if fernets else None
 
 
 def _stored_row(env_name: str) -> Optional[dict]:
@@ -127,7 +131,7 @@ def set_secret(env_name: str, value: str) -> None:
         raise CredentialError("The credential must be 8-512 characters with no spaces.")
     cipher = _cipher()
     if cipher is None:
-        raise CredentialError("MFA_ENCRYPTION_KEY is not configured, so credentials cannot be stored encrypted.")
+        raise CredentialError("INTEGRATION_ENCRYPTION_KEY (or, for older setups, MFA_ENCRYPTION_KEY) is not configured, so credentials cannot be stored encrypted.")
     token = "fernet:" + cipher.encrypt(value.encode()).decode()
     query(
         """INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP)

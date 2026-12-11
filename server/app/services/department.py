@@ -10,6 +10,7 @@ Sources and rules (all figures come from stored records; nothing here is a fixed
     self-declared skills are labelled as such and never contribute to a verified figure.
   * Eligibility: services.consistency.evaluate_student_eligibility (company drives) and the mock-drive CGPA / 12th rules.
 """
+from . import explain
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -153,7 +154,7 @@ class DeptData:
         self.role_catalog = ROLE_REQUIREMENTS
         students = query_all(
             """SELECT sp.*, u.name, u.email, u.status AS user_status FROM student_profiles sp JOIN users u ON u.id = sp.user_id
-               WHERE sp.college_id = $1 ORDER BY u.name ASC""", [college_id])
+               WHERE sp.college_id = $1 AND u.status <> 'deleted' ORDER BY u.name ASC""", [college_id])
         self.students = [s for s in students if same_text(s.get("branch"), dept)]
         self.ids = [s["id"] for s in self.students]
         self.by_id = {s["id"]: s for s in self.students}
@@ -193,7 +194,7 @@ class DeptData:
         self.batches = [b for b in query_all(
             "SELECT * FROM academic_batches WHERE college_id = $1 ORDER BY graduation_year DESC, id DESC", [college_id])
             if same_text(b.get("department_code"), dept)]
-        self.mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 ORDER BY name", [college_id])
+        self.mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 AND (user_id IS NULL OR user_id NOT IN (SELECT id FROM users WHERE status = 'deleted')) ORDER BY name", [college_id])
         self._group()
         self.summaries = {s["id"]: self._summary(s, persist_readiness) for s in self.students}
 
@@ -387,6 +388,13 @@ def recommendations(s: dict, attempts: List[dict]) -> List[dict]:
                      "basis": f"Eligible for {s['eligibleDrivesCount']} drive(s), registered for none."})
     if not s["mentors"] and s["flags"]:
         recs.append({"area": "Mentorship", "action": "Assign a mentor", "basis": "Flagged for support with no active mentor."})
+    for r in recs:
+        why = f"{r['basis']} So this is suggested: {r['action'][0].lower() + r['action'][1:]}."
+        n_att = len(attempts)
+        conf = 0.9 if r["area"] in ("Academic", "Skill", "Mentorship", "Placement") else (0.85 if n_att >= 2 else 0.65)
+        r["explanation"] = explain.explanation(why, [explain.factor("Recorded fact", r["basis"]), explain.factor("Area", r["area"]),
+                                                     explain.factor("Mock attempts on record", n_att)],
+                                               explain.confidence(conf, "data"), "rule", ["student records"])
     return recs
 
 
@@ -416,6 +424,11 @@ def mentor_recommendations(s: dict, mentors: List[dict], active_counts: Dict[int
         reasons.append(f"{free} of {cap} places free")
         ranked.append({"mentorId": m["id"], "name": m["name"], "type": m.get("mentor_type"), "department": m.get("department"),
                        "skillMatch": overlap, "capacityLeft": free, "score": score, "reason": "; ".join(reasons),
+                       "explanation": explain.explanation(
+                           f"Suggested because this mentor {'; '.join(reasons)}.",
+                           [explain.factor("Gaps covered", f"{len(overlap)} of {len(want)}" if want else "no recorded gaps"), explain.factor("Same department", "yes" if same_dept else "no"),
+                            explain.factor("Places free", f"{free} of {cap}")],
+                           explain.confidence((len(overlap) / len(want)) if want else 0.3, "match"), "match", ["mentor profiles", "student gaps"]),
                        "assignableByMe": can_assign_college and m.get("mentor_type") == "College Mentor" and same_dept})
     ranked.sort(key=lambda x: (-x["score"], x["name"]))
     return ranked[:3]

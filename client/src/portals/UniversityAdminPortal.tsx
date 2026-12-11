@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
 import { BrandScope } from '../components/BrandScope';
+import { RolloutPanel } from '../components/RolloutPanel';
 import { GitHubInspector } from '../components/GitHubInspector';
 
 /** KPIs the backend cannot measure yet come back as null: show a dash, never a made-up number. */
@@ -435,6 +436,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
       )}
 
       {/* U4. ACCREDITATION REPORTS */}
+      {activePage === 'reports' && <RolloutPanel />}
       {activePage === 'reports' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {colleges.map((c: any) => (

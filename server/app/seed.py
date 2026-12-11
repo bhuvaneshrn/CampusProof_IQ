@@ -148,10 +148,11 @@ def seed_if_empty() -> dict:
                    (user_id, college_id, roll_no, branch, batch_year, cgpa, backlogs, target_roles_json,
                     github_username, github_project_url, github_connected, leetcode_username, leetcode_solved,
                     placement_status, placed_company, placed_package_lpa, readiness_score, profile_completeness,
-                    gender, category, resume_text)
-                   VALUES ($1,$2,$3,$4,'2026',$5,$6,$7,$8,$9,TRUE,$10,$11,$12,$13,$14,$15,88,$16,$17,$18)
+                    gender, category, resume_text, consent_json)
+                   VALUES ($1,$2,$3,$4,'2026',$5,$6,$7,$8,$9,TRUE,$10,$11,$12,$13,$14,$15,88,$16,$17,$18,$19)
                    RETURNING id""",
-                [uid, cid, roll, branch, cgpa, backlogs, json.dumps(roles), gh, repo_url, gh, lc, status, company, pkg, readiness, gender, cat, f"{name} — {branch} Undergraduate (CGPA {cgpa}). Target: {', '.join(roles)}. GitHub: {repo_url}. LeetCode Solved: {lc}."],
+                [uid, cid, roll, branch, cgpa, backlogs, json.dumps(roles), gh, repo_url, gh, lc, status, company, pkg, readiness, gender, cat, f"{name} — {branch} Undergraduate (CGPA {cgpa}). Target: {', '.join(roles)}. GitHub: {repo_url}. LeetCode Solved: {lc}.",
+                 json.dumps({"githubReadOnly": True, "recruiterVisible": True, "aiProfiling": True, "dpdpAccepted": True, "noticeVersion": "demo-seed"})],
             )
             sid = sp["id"]
             inserted[email] = {"studentId": sid, "userId": uid}

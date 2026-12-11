@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { WhyBox } from '../../components/WhyBox';
+import { TargetCompaniesPanel } from '../../components/TargetCompaniesPanel';
+import { LearningOutcomesPanel } from '../../components/LearningOutcomesPanel';
 import { Info, Table2, LineChart as LineIcon } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Btn, Card, Empty, PageState, Pill, Segmented, SERIES, StudentPageProps, Table, Td, Th, Tone, fmtDate, pct, show, useStudentApi } from './shared';
@@ -18,6 +21,8 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
 
   return (
     <div className="space-y-5">
+      <TargetCompaniesPanel />
+      <LearningOutcomesPanel />
       <Card
         title="Target role"
         actions={
@@ -85,6 +90,7 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
                 <div>
                   <div className="text-xs font-semibold text-[#17151B]">{r.action}</div>
                   <div className="text-[11px] text-[#6A6158]">Why: {r.why}</div>
+                  <WhyBox e={r.explanation} />
                 </div>
                 {r.next && (
                   <Btn onClick={() => onNavigate(r.next === 'attestations' ? 'skills' : r.next)}>Open</Btn>

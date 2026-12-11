@@ -220,7 +220,11 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
                 type="button"
                 onClick={() => {
                   if (!draftMcqQ.trim()) return;
-                  setMcqList([...mcqList, { q: draftMcqQ.trim(), options: draftMcqOpts.split(',').map((s) => s.trim()), ans: Number(draftMcqAns), topic: 'Custom' }]);
+                  const opts = draftMcqOpts.split(',').map((s) => s.trim());
+                  if (opts.length < 2 || opts.some((o) => !o)) { alert('Enter at least two non-blank comma-separated options.'); return; }
+                  if (new Set(opts.map((o) => o.toLowerCase())).size !== opts.length) { alert('Options must be distinct.'); return; }
+                  if (Number(draftMcqAns) >= opts.length) { alert(`Correct answer ${'ABCD'[Number(draftMcqAns)]} does not exist: only ${opts.length} options entered.`); return; }
+                  setMcqList([...mcqList, { q: draftMcqQ.trim(), options: opts, ans: Number(draftMcqAns), topic: 'Custom' }]);
                   setDraftMcqQ('');
                 }}
                 className="px-2.5 py-1.5 rounded-lg bg-brand text-brand-on text-xs font-semibold cursor-pointer"

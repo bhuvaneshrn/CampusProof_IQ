@@ -354,7 +354,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                       <div key={sk.id} className="p-2.5 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] flex items-center justify-between gap-2">
                         <div>
                           <div className="text-sm font-medium text-[#17151B]">{sk.name}</div>
-                          <div className="text-[11px] text-[#6A6158]">{sk.source} • {sk.taxonomy_code}</div>
+                          <div className="text-[11px] text-[#6A6158]">{sk.source}</div>
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${

@@ -78,6 +78,7 @@ def files(auth, tmp_path, monkeypatch):
     sys.modules["app.db"].query_all = lambda *a, **k: []
     svc = types.ModuleType("app.services"); svc.__path__ = [str(ROOT / "app" / "services")]; sys.modules["app.services"] = svc
     load("app.services.access", "app/services/access.py")
+    audit_stub = types.ModuleType("app.services.audit"); audit_stub.log_access = lambda *a, **k: None; sys.modules["app.services.audit"] = audit_stub
     fr = load("app.routes.files_routes", "app/routes/files_routes.py")
     (tmp_path / "abc123.pdf").write_bytes(b"%PDF-1.4 data"); (tmp_path / "nda.pdf").write_bytes(b"%PDF-1.4 secret")
     monkeypatch.setattr(fr, "UPLOAD_DIR", tmp_path)

@@ -808,7 +808,11 @@ const EvaluateForm: React.FC<{ data: any; onDone: () => void }> = ({ data, onDon
     strengths: '',
     recommendations: '',
     comments: '',
+    basis: '',
   });
+  const [live, setLive] = useState({ task: '', outcome: '', notes: '' });
+  const [coh, setCoh] = useState({ assessment: '', notes: '' });
+  const brief = useApi<any>(() => apiRequest(`/api/mentor/integrity/brief?studentId=${s.student_id}${data.skill ? `&skill=${encodeURIComponent(data.skill.name)}` : ''}`), [s.id]);
   const { busy, error, setError, run } = useSubmit();
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
   const setQ = (i: number, patch: Partial<QA>) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));
@@ -823,7 +827,10 @@ const EvaluateForm: React.FC<{ data: any; onDone: () => void }> = ({ data, onDon
       onSubmit={async (e) => {
         e.preventDefault();
         if (data.rubric.some((c: any) => rubric[c.key] === undefined)) return setError('Score every rubric criterion.');
-        const body = { ...form, proficiencyLevel: form.proficiencyLevel || null, questions, rubric };
+        if (form.outcome === 'not_competent' && !form.basis) return setError('Say what the decision rests on. It cannot rest on an AI or automated signal alone.');
+        const body: any = { ...form, basis: form.basis || undefined, proficiencyLevel: form.proficiencyLevel || null, questions, rubric };
+        if (live.outcome) body.liveModification = live;
+        if (coh.assessment) body.coherence = coh;
         if (await run(() => post(`/api/mentor/vivas/${s.id}/evaluate`, body))) onDone();
       }}
     >
@@ -867,6 +874,47 @@ const EvaluateForm: React.FC<{ data: any; onDone: () => void }> = ({ data, onDon
             </div>
           </div>
         ))}
+      </Block>
+
+      <Block icon={Code2} title="Repository brief (advisory)">
+        {brief.loading && <Muted>Preparing the brief…</Muted>}
+        {brief.data && (
+          <div className="space-y-2">
+            <Muted>{brief.data.coherence.note}</Muted>
+            {!brief.data.githubConsent && <Muted>The student has not allowed their GitHub data to be read, so there is no repository analysis.</Muted>}
+            <ul className="space-y-1">
+              {brief.data.coherence.checks.map((c: any) => (
+                <li key={c.key} className="text-[12px]">
+                  <b className={c.status === 'concern' ? 'text-amber-800' : c.status === 'supports' ? 'text-brand-accent-ink' : 'text-[#6A6158]'}>
+                    {c.status === 'concern' ? 'Ask about' : c.status === 'supports' ? 'Supports' : 'Cannot tell'}
+                  </b>{' '}
+                  · {c.label}: {c.detail}
+                </li>
+              ))}
+            </ul>
+            <div className="text-[12px]"><b>Questions about this repository</b>
+              <ol className="list-decimal ml-5">{brief.data.plan.questions.map((q: string, i: number) => <li key={i}>{q}</li>)}</ol>
+            </div>
+            <div className="text-[12px]"><b>Live modification ({brief.data.plan.liveModification.timeBoxMinutes} min):</b> {brief.data.plan.liveModification.task}
+              <div className="text-[#6A6158]">{brief.data.plan.liveModification.guidance}</div></div>
+          </div>
+        )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <Field label="Live modification result">
+            <select value={live.outcome} onChange={(e) => setLive({ ...live, outcome: e.target.value, task: live.task || brief.data?.plan?.liveModification?.task || '' })} className={inputClass}>
+              <option value="">Not run</option>
+              {['completed', 'partial', 'not_completed', 'not_attempted'].map((o) => <option key={o} value={o}>{o.replace('_', ' ')}</option>)}
+            </select>
+          </Field>
+          <Field label="Does the work cohere with what the student says?">
+            <select value={coh.assessment} onChange={(e) => setCoh({ ...coh, assessment: e.target.value })} className={inputClass}>
+              <option value="">Not assessed</option>
+              {['coherent', 'partly_coherent', 'incoherent'].map((o) => <option key={o} value={o}>{o.replace('_', ' ')}</option>)}
+            </select>
+          </Field>
+        </div>
+        {live.outcome && <textarea rows={2} value={live.notes} onChange={(e) => setLive({ ...live, notes: e.target.value })} className={inputClass} placeholder="What the student did in the live modification" />}
+        {coh.assessment && <textarea rows={2} value={coh.notes} onChange={(e) => setCoh({ ...coh, notes: e.target.value })} className={inputClass} placeholder="What you saw that supports this judgement" />}
       </Block>
 
       <Block icon={Code2} title="Code review">
@@ -913,6 +961,14 @@ const EvaluateForm: React.FC<{ data: any; onDone: () => void }> = ({ data, onDon
             </Field>
           )}
         </div>
+        {form.outcome === 'not_competent' && (
+          <Field label="What is this decision based on?" hint="Never an AI or automated detection alone.">
+            <select required value={form.basis} onChange={(e) => set('basis', e.target.value)} className={inputClass}>
+              <option value="">Choose…</option>
+              {Object.entries(brief.data?.adverseBases || { mentor_review: 'I reviewed the evidence and the work myself', practical_or_walkthrough: 'A practical assessment or walkthrough showed it', student_could_not_explain: 'The student could not explain or modify their own submission', evidence_missing: 'The evidence does not support the claim' }).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="Observations (practical understanding, ability to explain)">
           <textarea required rows={3} value={form.observations} onChange={(e) => set('observations', e.target.value)} className={inputClass} />
         </Field>

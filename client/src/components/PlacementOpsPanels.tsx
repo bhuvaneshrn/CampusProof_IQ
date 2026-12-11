@@ -80,7 +80,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
     void load();
   }, [load]);
 
-  const handleExport = async (scope: 'monthly' | 'annual', format: 'pdf' | 'csv') => {
+  const handleExport = async (scope: 'monthly' | 'annual', format: 'pdf' | 'csv' | 'xlsx') => {
     setExporting(`${scope}-${format}`);
     try {
       const qs = new URLSearchParams({
@@ -150,7 +150,14 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
             disabled={!!exporting}
             className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Monthly Excel/CSV
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Monthly CSV
+          </button>
+          <button
+            onClick={() => handleExport('monthly', 'xlsx')}
+            disabled={!!exporting}
+            className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Monthly Excel
           </button>
           <button
             onClick={() => handleExport('annual', 'pdf')}
@@ -164,7 +171,14 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
             disabled={!!exporting}
             className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" /> Annual Excel/CSV
+            <FileSpreadsheet className="w-3.5 h-3.5" /> Annual CSV
+          </button>
+          <button
+            onClick={() => handleExport('annual', 'xlsx')}
+            disabled={!!exporting}
+            className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" /> Annual Excel
           </button>
         </div>
       </div>
@@ -288,10 +302,16 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                     PDF
                   </button>
                   <button
-                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=csv`, `Drive_${c.driveId}.csv`)}
+                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=xlsx`, `Drive_${c.driveId}.xlsx`)}
                     className="px-2 py-1 rounded-lg glass-option text-[10px] font-semibold cursor-pointer"
                   >
                     Excel
+                  </button>
+                  <button
+                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=csv`, `Drive_${c.driveId}.csv`)}
+                    className="px-2 py-1 rounded-lg glass-option text-[10px] font-semibold cursor-pointer"
+                  >
+                    CSV
                   </button>
                 </td>
               </tr>

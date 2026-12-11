@@ -106,9 +106,9 @@ def _task_resource_visible(user: dict, url: str) -> bool:
 
 def _recruiter_visible(consent_json) -> bool:
     try:
-        return json.loads(consent_json or "{}").get("recruiterVisible") is not False
+        return json.loads(consent_json or "{}").get("recruiterVisible") is True    # missing consent is not consent
     except Exception:
-        return True
+        return False
 
 
 def can_read(user: dict, owner: dict) -> bool:
@@ -177,6 +177,9 @@ def get_file(name: str, request: Request, t: Optional[str] = None, inline: Optio
     path = (UPLOAD_DIR / name).resolve()
     if UPLOAD_DIR.resolve() not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Not found.")
+    if owner.get("user_id") != user["id"]:      # the student opening their own file is not an access by someone else
+        from ..services.audit import log_access
+        log_access(user, "FILE_ACCESSED", owner.get("college_id"), "file", name, student_id=owner.get("student_id"), details={"kind": owner.get("kind")})
     disp = "inline" if inline else "attachment"
     return FileResponse(str(path), media_type=MEDIA.get(path.suffix.lower(), "application/octet-stream"),
                         headers={"Content-Disposition": f'{disp}; filename="{name}"', "X-Content-Type-Options": "nosniff",

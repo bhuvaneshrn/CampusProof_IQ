@@ -526,6 +526,7 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
   const [confidence, setConfidence] = useState<string>('');
   const [months, setMonths] = useState('12');
   const [comments, setComments] = useState('');
+  const [basis, setBasis] = useState('');
   const [observations, setObservations] = useState(r.observations || '');
   const [corrections, setCorrections] = useState('');
   const [due, setDue] = useState('');
@@ -561,8 +562,10 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
     e.preventDefault();
     if (mode === 'approve' && !level) return setError('Choose the proficiency level the student demonstrated.');
     if (mode === 'reject' && !comments.trim()) return setError('Explain why the evidence is insufficient.');
+    if (mode === 'reject' && !basis) return setError('Say what the rejection rests on. It cannot rest on an AI or automated signal alone.');
     if (mode === 'resubmit' && !corrections.trim()) return setError('List the corrections or additional evidence required.');
     const body: any = { decision: mode, comments, observations };
+    if (mode === 'reject') body.basis = basis;
     if (mode === 'approve') Object.assign(body, { proficiencyLevel: level, confidence: confidence ? Number(confidence) : null, validityMonths: Number(months), skillName });
     if (mode === 'resubmit') Object.assign(body, { corrections, resubmissionDue: due || null });
     if (mode !== 'resubmit') {
@@ -642,6 +645,17 @@ const DecisionPanel: React.FC<{ d: any; onDone: () => void }> = ({ d, onDone }) 
               <input type="date" min={todayIso()} value={due} onChange={(e) => setDue(e.target.value)} className={inputClass} />
             </Field>
           </>
+        )}
+        {mode === 'reject' && (
+          <Field label="What is this rejection based on?" hint="Never an AI or automated detection alone.">
+            <select required value={basis} onChange={(e) => setBasis(e.target.value)} className={inputClass}>
+              <option value="">Choose…</option>
+              <option value="mentor_review">I reviewed the evidence and the work myself</option>
+              <option value="practical_or_walkthrough">A practical assessment or walkthrough showed it</option>
+              <option value="student_could_not_explain">The student could not explain or modify their own submission</option>
+              <option value="evidence_missing">The evidence does not support the claim</option>
+            </select>
+          </Field>
         )}
         <Field label={mode === 'reject' ? 'Reason the evidence is insufficient (shared with the student)' : 'Comments to the student'}>
           <textarea rows={3} value={comments} onChange={(e) => setComments(e.target.value)} className={inputClass} />

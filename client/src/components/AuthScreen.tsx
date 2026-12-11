@@ -47,6 +47,7 @@ export const AuthScreen: React.FC<Props> = ({
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regCollegeId, setRegCollegeId] = useState('1');
+  const [regCollegeCode, setRegCollegeCode] = useState('');
   const [regBranch, setRegBranch] = useState('CSE');
   const [regCgpa, setRegCgpa] = useState('8.2');
   const [regBacklogs, setRegBacklogs] = useState('0');
@@ -111,7 +112,8 @@ export const AuthScreen: React.FC<Props> = ({
       fd.append('name', regName);
       fd.append('email', regEmail);
       fd.append('password', regPassword);
-      fd.append('collegeId', regCollegeId);
+      if (colleges.length > 0) fd.append('collegeId', regCollegeId);
+      else fd.append('collegeCode', regCollegeCode.trim());
       fd.append('branch', regBranch);
       fd.append('cgpa', regCgpa);
       fd.append('backlogs', regBacklogs);
@@ -351,17 +353,28 @@ export const AuthScreen: React.FC<Props> = ({
                   onChange={(e) => setRegPassword(e.target.value)}
                   className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
                 />
-                <select
-                  value={regCollegeId}
-                  onChange={(e) => setRegCollegeId(e.target.value)}
-                  className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
-                >
-                  {colleges.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-                </select>
+                {colleges.length > 0 ? (
+                  <select
+                    value={regCollegeId}
+                    onChange={(e) => setRegCollegeId(e.target.value)}
+                    className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+                  >
+                    {colleges.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    placeholder="College code (ask your placement cell)"
+                    value={regCollegeCode}
+                    onChange={(e) => setRegCollegeCode(e.target.value)}
+                    className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+                  />
+                )}
                 <select
                   value={regBranch}
                   onChange={(e) => setRegBranch(e.target.value)}

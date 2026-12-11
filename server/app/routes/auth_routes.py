@@ -77,15 +77,26 @@ class ChangePasswordBody(BaseModel):
     newPassword: str
 
 
+def _directory_public() -> bool:
+    """PUBLIC_COLLEGE_DIRECTORY=false hides the list of colleges from anyone not signed in (multi-university deployments).
+    Students then sign up with their college code, which the college shares with them."""
+    return (os.getenv("PUBLIC_COLLEGE_DIRECTORY") or "true").strip().lower() != "false"
+
+
 @router.get("/colleges")
 def get_colleges():
-    data = cache_get("colleges:v1")
+    data = cache_get("colleges:v2")
     if data is None:
-        data = {
-            "colleges": query_all("SELECT id, name, code, city, tier, status FROM colleges ORDER BY id ASC"),
-            "departments": query_all("SELECT id, college_id, name, code FROM departments ORDER BY id ASC"),
-        }
-        cache_set("colleges:v1", data, 30)
+        if _directory_public():
+            # Only what the sign-up form needs, and only active colleges: no tier or status, nothing about suspended tenants.
+            data = {
+                "colleges": query_all("SELECT id, name, code, city FROM colleges WHERE status = 'active' ORDER BY id ASC"),
+                "departments": query_all("SELECT d.id, d.college_id, d.name, d.code FROM departments d JOIN colleges c ON c.id = d.college_id "
+                                         "WHERE c.status = 'active' ORDER BY d.id ASC"),
+            }
+        else:
+            data = {"colleges": [], "departments": [], "directoryHidden": True}
+        cache_set("colleges:v2", data, 30)
     demo_password = (os.getenv("DEMO_ACCOUNT_PASSWORD") or "").strip()
     demo_accounts = (
         APP_ENV != "production"
@@ -186,7 +197,8 @@ def register(
     name: str = Form(...),
     email: str = Form(...),
     password: str = Form(...),
-    collegeId: str = Form(...),
+    collegeId: str = Form(""),
+    collegeCode: str = Form(""),
     branch: str = Form("CSE"),
     batchYear: str = Form("2026"),
     cgpa: str = Form("7.5"),
@@ -198,14 +210,22 @@ def register(
     resumeText: str = Form(""),
     resume: Optional[UploadFile] = File(None),
 ):
-    if not name or not email or not password or not collegeId:
+    if not name or not email or not password or not (collegeId or collegeCode.strip()):
         raise HTTPException(status_code=400, detail="Name, email, password, and college are required.")
 
     existing = query_one("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", [email.strip()])
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
-    college = query_one("SELECT * FROM colleges WHERE id = $1", [int(collegeId)])
+    if collegeCode.strip():
+        college = query_one("SELECT * FROM colleges WHERE LOWER(code) = LOWER($1) AND status = 'active'", [collegeCode.strip()])
+    elif not _directory_public():
+        raise HTTPException(status_code=400, detail="Enter your college code to sign up.")     # an id alone is guessable
+    else:
+        try:
+            college = query_one("SELECT * FROM colleges WHERE id = $1 AND status = 'active'", [int(collegeId)])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Choose a college.")
     if not college:
         raise HTTPException(status_code=404, detail="Selected college not found.")
 

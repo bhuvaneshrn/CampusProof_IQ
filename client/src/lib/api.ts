@@ -29,7 +29,10 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
 
   if (!resp.ok) {
     const errBody = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-    throw new Error(errBody.error || `Request failed (${resp.status})`);
+    const err: any = new Error(errBody.error || `Request failed (${resp.status})`);
+    err.status = resp.status;
+    err.detail = errBody.detail;      // structured details (warnings, conflicts) when the API provides them
+    throw err;
   }
 
   return resp.json();

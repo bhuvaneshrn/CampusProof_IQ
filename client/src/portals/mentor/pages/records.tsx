@@ -69,11 +69,11 @@ const MentorReport: React.FC<{ onOpen: (id: number) => void }> = ({ onOpen }) =>
   const { data, error, loading, reload } = useApi<any>(() => apiRequest('/api/mentor/reports'), []);
   if (loading && !data) return <Loading label="Building report…" />;
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  const t = data.totals;
+  const t = data.totals || {};
   const exportCsv = () =>
     downloadCsv(
       `mentorship-report-${new Date().toISOString().slice(0, 10)}.csv`,
-      data.students.map((s: any) => ({
+      (data.students || []).map((s: any) => ({
         Student: s.name,
         'Roll No': s.rollNo,
         Branch: s.branch,
@@ -101,7 +101,7 @@ const MentorReport: React.FC<{ onOpen: (id: number) => void }> = ({ onOpen }) =>
         title={`Mentorship report — ${data.mentor.name}`}
         actions={
           <>
-            <Button onClick={exportCsv} disabled={!data.students.length}>
+            <Button onClick={exportCsv} disabled={!(data.students || []).length}>
               <Download className="w-3.5 h-3.5" /> Export CSV
             </Button>
             <Button onClick={() => window.print()}>
@@ -130,7 +130,7 @@ const MentorReport: React.FC<{ onOpen: (id: number) => void }> = ({ onOpen }) =>
         </div>
       </Panel>
       <Panel title="Per-student outcomes">
-        {data.students.length === 0 ? (
+        {(data.students || []).length === 0 ? (
           <Empty>No students to report on.</Empty>
         ) : (
           <Table
@@ -149,7 +149,7 @@ const MentorReport: React.FC<{ onOpen: (id: number) => void }> = ({ onOpen }) =>
               </>
             }
           >
-            {data.students.map((s: any) => (
+            {(data.students || []).map((s: any) => (
               <tr key={s.id}>
                 <Td>
                   <StudentLink id={s.id} name={s.name} />
@@ -175,7 +175,7 @@ const MentorReport: React.FC<{ onOpen: (id: number) => void }> = ({ onOpen }) =>
                   {s.avgEvaluationPct != null && <span className="text-[#6A6158]"> (avg {s.avgEvaluationPct}%)</span>}
                 </Td>
                 <Td>{s.attestationsApproved}</Td>
-                <Td className="max-w-[200px] text-amber-900">{s.supportFlags.join(' • ') || '—'}</Td>
+                <Td className="max-w-[200px] text-amber-900">{(s.supportFlags || []).join(' • ') || '—'}</Td>
                 <Td>
                   <Button onClick={() => onOpen(s.id)}>
                     <FileText className="w-3.5 h-3.5" /> Report
@@ -397,7 +397,7 @@ const StudentReport: React.FC<{ studentId: number }> = ({ studentId }) => {
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   const r = data;
   const st = r.student;
-  const comp = r.competencies;
+  const comp = r.competencies || {};
   return (
     <div className="space-y-4" id="student-report">
       <div className="flex flex-wrap justify-between gap-3 p-4 rounded-2xl bg-[#F3EFE7] border border-[#DFD7C8]">
@@ -412,10 +412,10 @@ const StudentReport: React.FC<{ studentId: number }> = ({ studentId }) => {
           </Muted>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Fact label="Readiness">{pctText(r.readiness.current)}</Fact>
-          <Fact label="Verified skills">{comp.verified.length}</Fact>
-          <Fact label="Task completion">{r.tasks.summary.total ? `${r.tasks.summary.completionPct}%` : '—'}</Fact>
-          <Fact label="Interview readiness">{r.interviewReadiness.latest?.readiness || '—'}</Fact>
+          <Fact label="Readiness">{pctText(r.readiness?.current)}</Fact>
+          <Fact label="Verified skills">{(comp?.verified || []).length}</Fact>
+          <Fact label="Task completion">{r.tasks?.summary?.total ? `${r.tasks.summary.completionPct}%` : '—'}</Fact>
+          <Fact label="Interview readiness">{r.interviewReadiness?.latest?.readiness || '—'}</Fact>
         </div>
       </div>
 
@@ -423,19 +423,19 @@ const StudentReport: React.FC<{ studentId: number }> = ({ studentId }) => {
         <Block icon={BadgeCheck} title="Competency progress">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Sub label="Readiness since mentorship">
-              <Change c={r.readiness.sinceMentorship} empty="No record from before mentorship" />
+              <Change c={r.readiness?.sinceMentorship} empty="No record from before mentorship" />
             </Sub>
             <Sub label="Last readiness change">
-              <Change c={r.readiness.previous} empty="Unchanged since first recorded" />
+              <Change c={r.readiness?.previous} empty="Unchanged since first recorded" />
             </Sub>
           </div>
-          {comp.baselineAt && (
+          {comp?.baselineAt && (
             <Muted>
               Skills compared with the {String(comp.baselineLabel || '').toLowerCase()} record of {fmtDate(comp.baselineAt, false)}: {comp.counts.improved} improved,{' '}
               {comp.counts.declined} declined, {comp.counts.unchanged} unchanged, {comp.counts.new} new.
             </Muted>
           )}
-          {comp.items.length > 0 && (
+          {(comp?.items || []).length > 0 && (
             <Table
               head={
                 <>
@@ -446,7 +446,7 @@ const StudentReport: React.FC<{ studentId: number }> = ({ studentId }) => {
                 </>
               }
             >
-              {comp.items.map((c: any) => (
+              {(comp?.items || []).map((c: any) => (
                 <tr key={c.name}>
                   <Td>{c.name}</Td>
                   <Td className="text-[#6A6158]">{c.before ? [c.before.state, c.before.proficiency].filter(Boolean).join(' • ') : '—'}</Td>

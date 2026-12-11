@@ -122,7 +122,7 @@ async def _analyze_github_repository(repo_input: str, student_github_username: s
         for c in main_commits_raw:
             author_obj = c.get("author") or {}
             commit_author = (c.get("commit") or {}).get("author") or {}
-            login = author_obj.get("login") or commit_author.get("name") or owner
+            login = author_obj.get("login") or commit_author.get("name") or "Unknown author"
             key = login.lower()
             prev = main_commit_map.get(key) or {"name": commit_author.get("name") or login, "username": login,
                                                 "avatarUrl": author_obj.get("avatar_url") or "", "mainBranchCommits": 0}
@@ -230,7 +230,7 @@ async def analyze_github_profile(profile_input: str) -> dict:
                 repos_raw = []
 
             non_fork_repos = [r for r in repos_raw if not r.get("fork")]
-            sample_repos = (non_fork_repos or repos_raw)[:10]
+            sample_repos = non_fork_repos[:10]                      # a fork's code and stars belong to its upstream author, not this student
 
             async def _fetch_langs(r: dict):
                 lang_url = r.get("languages_url")
@@ -250,7 +250,7 @@ async def analyze_github_profile(profile_input: str) -> dict:
                         lang_totals[lang] = lang_totals.get(lang, 0) + int(b)
 
             # Include primary language for any remaining repos not in the top 10
-            for r in repos_raw:
+            for r in non_fork_repos:
                 primary = r.get("language")
                 if primary and primary not in lang_totals:
                     lang_totals[primary] = 1
@@ -276,9 +276,9 @@ async def analyze_github_profile(profile_input: str) -> dict:
                     "forks": r.get("forks_count") or 0,
                     "updatedAt": r.get("updated_at"),
                 }
-                for r in (non_fork_repos or repos_raw)[:12]
+                for r in non_fork_repos[:12]
             ]
-            total_stars = sum((r.get("stargazers_count") or 0) for r in repos_raw)
+            total_stars = sum((r.get("stargazers_count") or 0) for r in non_fork_repos)
 
             record_event("github", "live", True, timer.ms, 200, None, {"profile": username, "repos": len(repos_raw)})
             return {
@@ -299,6 +299,7 @@ async def analyze_github_profile(profile_input: str) -> dict:
                 "createdAt": user_data.get("created_at"),
                 "languages": languages,
                 "allLanguages": [l["name"] for l in languages],
+                "forkedReposExcluded": len(repos_raw) - len(non_fork_repos),
                 "topRepos": top_repos,
                 "fetchedAt": datetime.now(timezone.utc).isoformat(),
             }
@@ -320,3 +321,42 @@ async def analyze_github_profile(profile_input: str) -> dict:
             "topRepos": [],
             "fetchedAt": datetime.now(timezone.utc).isoformat(),
         }
+
+
+# ------------------------------------------------------------------------------------------ token scopes
+READ_ONLY_SCOPES = {"read:user", "user:email", "user:follow", "read:org", "read:packages", "read:discussion", "read:gpg_key", "read:public_key", "read:repo_hook", "read:project"}
+
+
+def classify_token_scopes(header: Optional[str], has_token: bool) -> dict:
+    """What the server's GitHub token can do. Reads only public data, so the safest token has no scopes at all (or is fine-grained,
+    which reports none). Any write-capable scope is flagged: a leaked token could then change repositories, not just read them."""
+    if not has_token:
+        return {"configured": False, "level": "none", "writeCapable": [], "scopes": [],
+                "message": "No GITHUB_TOKEN is set: the public API is used without a token (60 requests an hour, shared). Nothing can be written."}
+    if header is None:
+        return {"configured": True, "level": "fine_grained_or_none", "writeCapable": [], "scopes": [],
+                "message": "The token reports no classic scopes, which is the least-privilege setup (a fine-grained token with read-only public access)."}
+    scopes = sorted({x.strip() for x in header.split(",") if x.strip()})
+    risky = [x for x in scopes if x not in READ_ONLY_SCOPES]
+    return {"configured": True, "level": "read_only" if not risky else "write_capable", "writeCapable": risky, "scopes": scopes,
+            "message": "The token has only read scopes." if not risky else
+            f"The token carries scopes beyond reading ({', '.join(risky)}). CampusProof IQ only reads public data: replace it with a token that has no scopes."}
+
+
+async def token_scope_report(get=None) -> dict:
+    """Asks GitHub which scopes the configured token has. `get` is injectable for tests."""
+    token = get_secret("GITHUB_TOKEN")
+    if not token:
+        return classify_token_scopes(None, False)
+    try:
+        if get is not None:
+            header = await get()
+        else:
+            async with httpx.AsyncClient() as client:
+                r = await client.get("https://api.github.com/rate_limit", headers={"Authorization": f"Bearer {token}", "User-Agent": "CampusProof-IQ-Platform"}, timeout=10.0)
+            if r.status_code == 401:
+                return {"configured": True, "level": "invalid", "writeCapable": [], "scopes": [], "message": "GitHub rejected the configured token. Replace it."}
+            header = r.headers.get("x-oauth-scopes")
+    except Exception:
+        return {"configured": True, "level": "unknown", "writeCapable": [], "scopes": [], "message": "GitHub could not be reached, so the token's scopes could not be checked."}
+    return classify_token_scopes(header, True)

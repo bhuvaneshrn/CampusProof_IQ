@@ -25,82 +25,25 @@ from .files_routes import UPLOAD_DIR, file_available, stored_name
 router = APIRouter()
 
 
+def _tot(row, key, default):
+    v = row.get(key)
+    return default if v is None else v
+
+
+
 def _hash_pw(pw: str) -> str:
     return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt(rounds=8)).decode("utf-8")
 
 
 def _compute_fairness_metrics(college_id: int) -> dict:
-    students = query_all(
-        "SELECT sp.*, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
-        [college_id],
-    )
-    apps = query_all("SELECT * FROM drive_applications WHERE college_id = $1", [college_id])
-    shortlisted_set = {a["student_id"] for a in apps if a.get("stage") in ("Shortlisted", "Interviewing", "Offered", "Joined")}
-
-    def group_stats(field: str):
-        groups: Dict[str, dict] = {}
-        for s in students:
-            key = s.get(field) or "Other"
-            entry = groups.setdefault(key, {"group": key, "total": 0, "placed": 0, "shortlisted": 0})
-            entry["total"] += 1
-            if s.get("placement_status") == "placed":
-                entry["placed"] += 1
-            if s["id"] in shortlisted_set or s.get("placement_status") == "placed":
-                entry["shortlisted"] += 1
-
-        lst = []
-        for g in groups.values():
-            tot = g["total"]
-            suppressed = tot < 2
-            lst.append(
-                {
-                    **g,
-                    "sampleSize": tot,
-                    "selectionRate": round((g["shortlisted"] / tot) * 100, 1) if tot else 0.0,
-                    "placementRate": round((g["placed"] / tot) * 100, 1) if tot else 0.0,
-                    "suppressed": suppressed,
-                    "suppressionReason": "Sample size < 2 students; disparity conclusion suppressed." if suppressed else None,
-                }
-            )
-        valid_groups = [x for x in lst if not x["suppressed"]]
-        ref_entry = max(valid_groups, key=lambda x: x["selectionRate"], default=None)
-        ref_group_name = ref_entry["group"] if ref_entry else "N/A"
-        max_rate = max(ref_entry["selectionRate"], 1.0) if ref_entry else 1.0
-
-        out = []
-        for g in lst:
-            ratio = 1.0 if g["suppressed"] else round(g["selectionRate"] / max_rate, 2)
-            flagged = (not g["suppressed"]) and ratio < 0.8
-            out.append({
-                **g,
-                "referenceGroup": ref_group_name,
-                "referenceRate": ref_entry["selectionRate"] if ref_entry else 0.0,
-                "impactRatio": ratio,
-                "flagged": flagged,
-                "warningText": f"Selection rate ({g['selectionRate']}%) is below 80% of reference group '{ref_group_name}' ({ref_entry['selectionRate'] if ref_entry else 0}%)." if flagged else None,
-            })
-        return out
-
-    by_gender = group_stats("gender")
-    by_category = group_stats("category")
-    by_branch = group_stats("branch")
-    any_flagged = any(x["flagged"] for x in (by_gender + by_category + by_branch))
-    return {
-        "sampleSize": len(students),
-        "measuredOutcome": "Shortlisted / Placed (Selection Rate) & Placed (Placement Rate)",
-        "timePeriod": "Academic Year 2026-27 (YTD)",
-        "formulaExplanation": "Impact Ratio = Group Selection Rate / Highest Non-Suppressed Group Selection Rate (Reference Group). Ratios < 0.80 trigger a potential disparity warning (Four-Fifths Rule). Groups with n < 2 are suppressed.",
-        "disparityWarning": any_flagged,
-        "byGender": by_gender,
-        "byCategory": by_category,
-        "byBranch": by_branch,
-    }
+    from .fairness_routes import report_for
+    return report_for(college_id)
 
 
 def _compute_college_kpis(college_id: int) -> dict:
     college = query_one("SELECT * FROM colleges WHERE id = $1", [college_id])
     students = query_all(
-        "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
+        "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
         [college_id],
     )
     skills = query_all("SELECT * FROM skills WHERE college_id = $1", [college_id])
@@ -109,36 +52,19 @@ def _compute_college_kpis(college_id: int) -> dict:
     evidence = query_all("SELECT * FROM evidence_items WHERE college_id = $1", [college_id])
     mock_attempts = query_all("SELECT * FROM mock_attempts WHERE college_id = $1", [college_id])
 
+    from ..services import kpis as K
     placed = sum(1 for s in students if s.get("placement_status") == "placed")
     interviewing = sum(1 for s in students if s.get("placement_status") == "interviewing")
     unplaced = len(students) - placed
-
-    branch_map: Dict[str, dict] = {}
-    for s in students:
-        b = s.get("branch") or "CSE"
-        cur = branch_map.setdefault(b, {"branch": b, "total": 0, "placed": 0, "unplaced": 0, "avgReadiness": 0})
-        cur["total"] += 1
-        if s.get("placement_status") == "placed":
-            cur["placed"] += 1
-        else:
-            cur["unplaced"] += 1
-        cur["avgReadiness"] += s.get("readiness_score") or 0
-
-    branch_breakdown = [
-        {**b, "avgReadiness": round(b["avgReadiness"] / b["total"]) if b["total"] else 0}
-        for b in branch_map.values()
-    ]
-
-    verified_skills = sum(1 for s in skills if s.get("state") == "Verified")
-    packages = [float(s["placed_package_lpa"]) for s in students
-                if s.get("placement_status") == "placed" and s.get("placed_package_lpa")]
-    avg_pkg = round(sum(packages) / len(packages), 1) if packages else None
     tasks = query_one(
         "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS done FROM learning_tasks WHERE college_id = $1",
         [college_id]) or {}
-    task_total, task_done = int(tasks.get("total") or 0), int(tasks.get("done") or 0)
-    shortlisted = sum(1 for a in apps if a.get("stage") in ("Shortlisted", "Interviewing", "Offered", "Joined"))
-    offered = sum(1 for a in apps if a.get("stage") in ("Offered", "Joined"))
+    task_counts = {"total": int(tasks.get("total") or 0), "done": int(tasks.get("done") or 0)}
+    events = query_all("SELECT * FROM application_stage_events WHERE college_id = $1", [college_id])
+    named = K.named(students, skills, apps, task_counts, events)
+    by_key = {n["key"]: n["value"] for n in named}
+    packages = [p for p in (K.offer_package(s, apps) for s in students if s.get("placement_status") == "placed") if p]
+    avg_pkg = round(sum(packages) / len(packages), 1) if packages else None
 
     return {
         "college": college,
@@ -147,20 +73,21 @@ def _compute_college_kpis(college_id: int) -> dict:
             "placedCount": placed,
             "unplacedCount": unplaced,
             "interviewingCount": interviewing,
-            "placementRate": round((placed / len(students)) * 100, 1) if students else 0,
-            "verifiedSkillCoverage": round((verified_skills / len(skills)) * 100, 1) if skills else 0,
-            # Measured from learning tasks / application stages; None = not enough data (shown as "—").
-            "skillGapClosureRate": round(task_done * 100 / task_total, 1) if task_total else None,
-            "shortlistToOfferRatio": round(offered * 100 / shortlisted, 1) if shortlisted else None,
-            "timeToShortlistDays": None,          # stage-change timestamps are not recorded, so this cannot be measured yet
-            "recruiterEngagementScore": None,
+            "placementRate": by_key["placementRate"] if students else 0,
+            "verifiedSkillCoverage": by_key["verifiedSkillCoverage"] if skills else 0,
+            # None = not enough data; the dashboard shows "—" and the reason from `named`.
+            "skillGapClosureRate": by_key["skillGapClosureRate"],
+            "shortlistToOfferRatio": by_key["shortlistToOfferRatio"],
+            "timeToShortlistDays": by_key["timeToShortlistDays"],
+            "recruiterEngagementScore": by_key["recruiterEngagementScore"],
             "avgPackageLpa": avg_pkg,
             "activeDrivesCount": len(drives),
             "verifiedDocsCount": sum(1 for e in evidence if e.get("status") == "Verified"),
             "pendingDocsCount": sum(1 for e in evidence if e.get("status") == "Pending"),
             "mockAttemptsCount": len(mock_attempts),
         },
-        "branchBreakdown": branch_breakdown,
+        "namedKpis": named,
+        "branchBreakdown": K.by_branch(students, apps),
     }
 
 
@@ -171,7 +98,7 @@ def tnp_workspace(
 ):
     college_id = resolve_college_id(current_user, collegeId)
     students = query_all(
-        "SELECT sp.*, u.name, u.email, u.status AS user_status FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 ORDER BY sp.id ASC",
+        "SELECT sp.*, u.name, u.email, u.status AS user_status FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted' ORDER BY sp.id ASC",
         [college_id],
     )
     evidence = query_all(
@@ -182,7 +109,8 @@ def tnp_workspace(
         "SELECT a.*, u.name AS student_name FROM ai_approvals a JOIN student_profiles sp ON sp.id = a.student_id JOIN users u ON u.id = sp.user_id WHERE a.college_id = $1 ORDER BY a.id DESC",
         [college_id],
     )
-    policies = query_all("SELECT * FROM eligibility_policies WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    from ..services import policies as _pol
+    policies = _pol.list_for(college_id)
     drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY drive_date ASC", [college_id])
     appeals = query_all(
         "SELECT ap.*, u.name AS student_name, sp.branch, d.company_name FROM appeals ap JOIN student_profiles sp ON sp.id = ap.student_id JOIN users u ON u.id = sp.user_id LEFT JOIN drives d ON d.id = ap.drive_id WHERE ap.college_id = $1 ORDER BY ap.id DESC",
@@ -192,9 +120,14 @@ def tnp_workspace(
     bulk_mails = query_all("SELECT * FROM bulk_mails WHERE college_id = $1 ORDER BY id DESC", [college_id])
     recruiters = query_all("SELECT id, name, email, status, created_at FROM users WHERE college_id = $1 AND role = 'recruiter'", [college_id])
     applications = query_all(
-        "SELECT da.*, u.name AS student_name, sp.branch, sp.cgpa, d.company_name, d.role_title, d.drive_date FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 ORDER BY da.id DESC",
+        "SELECT da.*, u.name AS student_name, sp.branch, sp.cgpa, d.company_name, d.role_title, d.drive_date, d.package_lpa AS drive_package_lpa FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 ORDER BY da.id DESC",
         [college_id],
     )
+    from ..services.stage import allowed_next
+    for _a in applications:
+        _n = allowed_next(_a.get("stage"))
+        _a["allowedNextStages"] = _n["forward"]
+        _a["correctionStages"] = _n["correction"]
     audit_logs = query_all("SELECT * FROM audit_logs WHERE college_id = $1 ORDER BY id DESC LIMIT 60", [college_id])
     fairness = _compute_fairness_metrics(college_id)
     kpi_data = _compute_college_kpis(college_id)
@@ -231,18 +164,11 @@ def tnp_workspace(
             }
         )
 
-    tracked = ["Python", "SQL", "Node.js", "React", "TypeScript", "Docker", "Java", "Machine Learning"]
-    demand = {"Python": 78, "SQL": 82, "Node.js": 55, "React": 60, "TypeScript": 52, "Docker": 45, "Java": 48, "Machine Learning": 38}
-    cohort_heatmap = []
-    for sk_name in tracked:
-        verified = sum(
-            1
-            for st in students
-            if any(sk["student_id"] == st["id"] and sk["name"].lower() == sk_name.lower() and sk.get("state") == "Verified" for sk in skills)
-        )
-        cohort_pct = round((verified / len(students)) * 100) if students else 0
-        req_pct = demand.get(sk_name, 50)
-        cohort_heatmap.append({"skill": sk_name, "cohortVerifiedPct": cohort_pct, "industryDemandPct": req_pct, "gapPct": max(0, req_pct - cohort_pct)})
+    # Measured from ingested job descriptions and the college's own drives; no built-in demand figures.
+    from ..services.jd_profile import build_profile
+    _profile = build_profile(college_id)
+    cohort_heatmap = [{"skill": r["skill"], "cohortVerifiedPct": r["cohortVerifiedPct"], "industryDemandPct": r["demandPct"], "gapPct": r["gapPts"], "trend": r["trend"]}
+                      for r in _profile["skills"][:12]]
 
     support_signals = []
     for s in student_list:
@@ -352,6 +278,7 @@ def tnp_workspace(
 
     return {
         "kpis": kpi_data["kpis"],
+        "namedKpis": kpi_data["namedKpis"],
         "branchBreakdown": kpi_data["branchBreakdown"],
         "students": student_list,
         "evidence": [
@@ -426,6 +353,10 @@ def decide_evidence(
     decided = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     query("UPDATE evidence_items SET status = $1, verifier_note = $2, verified_by = $3, decided_at = $4, updated_at = $4 WHERE id = $5",
           [decision, note, current_user["name"], decided, ev["id"]])
+    if "awaiting" in str(ev.get("ai_suggestion") or "").lower() and decision != "Pending":
+        # the submission-time "awaiting verification" advisory is obsolete once a reviewer has decided
+        query("UPDATE evidence_items SET ai_suggestion = $1 WHERE id = $2",
+              [f"Reviewed by {current_user['name']} on {decided[:10]}: {decision}.", ev["id"]])
 
     st = query_one("SELECT user_id FROM student_profiles WHERE id = $1", [ev["student_id"]])
     if st:
@@ -435,21 +366,8 @@ def decide_evidence(
             [st["user_id"], ev["college_id"], f"Document {decision}: {ev['title']}", f"{current_user['name']} marked \"{ev['title']}\" as {decision}.{note_suffix}", "success" if decision == "Verified" else "warning"],
         )
 
-    skill_changes = []
-    if decision == "Verified":
-        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        for sk in safe_json_parse(ev.get("linked_skills_json"), []) or []:
-            prior = query_one("SELECT state FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
-            if (prior or {}).get("state") != "Verified":
-                skill_changes.append({"skill": sk, "from": (prior or {}).get("state"), "to": "Verified"})
-            existing = query_one("SELECT id FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)", [ev["student_id"], sk])
-            if existing:
-                query("UPDATE skills SET state = 'Verified', confidence = 90, verified_by = $1, verified_at = $2, expires_at = '2027-12-01' WHERE id = $3", [current_user["name"], today_str, existing["id"]])
-            else:
-                query(
-                    "INSERT INTO skills (student_id, college_id, name, state, source, confidence, evidence_summary, verified_by, verified_at, expires_at) VALUES ($1,$2,$3,'Verified',$4,90,$5,$6,$7,'2027-12-01')",
-                    [ev["student_id"], ev["college_id"], sk, ev["type"], ev["title"], current_user["name"], today_str],
-                )
+    from ..services import skill_lifecycle
+    skill_changes = skill_lifecycle.apply_evidence_decision(ev, decision, current_user["name"])
 
     log_audit(
         f"EVIDENCE_{str(decision).upper()}",
@@ -529,39 +447,29 @@ def decide_ai_approval(approval_id: int, body: Dict[str, Any],
 
 @router.post("/tnp/policies", status_code=201)
 def create_policy(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = resolve_college_id(current_user)
-    row = query_one(
-        """INSERT INTO eligibility_policies (college_id, name, version, min_cgpa, max_backlogs, allowed_branches_json, min_verified_skills, min_mock_score, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
-        [
-            college_id,
-            body.get("name") or "Custom Eligibility Policy",
-            body.get("version") or f"v{str(int(time.time()))[-3:]}",
-            float(body.get("minCgpa") or 7.0),
-            int(body.get("maxBacklogs") or 0),
-            json.dumps(body.get("allowedBranches") or ["CSE", "IT"]),
-            int(body.get("minVerifiedSkills") or 2),
-            int(body.get("minMockScore") or 35),
-            current_user["id"],
-        ],
-    )
-    log_audit(
-        "ELIGIBILITY_POLICY_CREATED",
-        college_id=college_id,
-        actor_id=current_user["id"],
-        actor_name=current_user["name"],
-        actor_role=current_user["role"],
-        target_type="eligibility_policy",
-        target_id=str(row["id"]),
-        policy_version=row["version"],
-    )
-    return row
+    from ..services import policies as pol
+    return pol.create(resolve_college_id(current_user), current_user, body)
 
 
-@router.post("/tnp/drives", status_code=201)
-def create_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
-    college_id = resolve_college_id(current_user)
+def insert_drive(college_id: int, current_user: dict, body: Dict[str, Any]) -> dict:
+    """The single way a campus drive is created (manual form and approved email proposals): one drive per room per day."""
     room = body.get("room") or "Auditorium A"
+    policy_id = None
+    if body.get("policyId"):
+        from ..services import policies as _pol
+        try:
+            chosen = _pol.get(int(body["policyId"]), college_id)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="policyId must be a policy id.")
+        policy_id = _pol.current_of(chosen)["id"]                  # a drive always starts on the current version of the policy chosen
+    package_lpa = None
+    if body.get("packageLpa") not in (None, ""):
+        try:
+            package_lpa = float(body["packageLpa"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Package must be a number of LPA.")
+        if not (0 < package_lpa <= 500):
+            raise HTTPException(status_code=400, detail="Package must be more than 0 and at most 500 LPA.")
     drive_date = body.get("driveDate")
     conflict = query_one("SELECT company_name, role_title FROM drives WHERE college_id = $1 AND drive_date = $2 AND room = $3", [college_id, drive_date, room])
     if conflict:
@@ -576,27 +484,52 @@ def create_drive(body: Dict[str, Any], current_user: dict = Depends(require_role
             body.get("roleTitle"),
             drive_date,
             room,
-            float(body.get("packageLpa") or 10),
-            body.get("location") or "Mumbai",
+            package_lpa,
+            body.get("location") or None,
             json.dumps(body.get("mustHaveSkills") or []),
             json.dumps(body.get("preferredSkills") or []),
-            int(body["policyId"]) if body.get("policyId") else None,
+            policy_id,
         ],
     )
     _audit("DRIVE_CREATED", current_user, college_id, "drive", row["id"],
-           {"company": row.get("company_name"), "role": row.get("role_title"), "date": drive_date, "room": room})
+           {"company": row.get("company_name"), "role": row.get("role_title"), "date": drive_date, "room": room,
+            **({"source": body["source"]} if body.get("source") else {})})
     return row
+
+
+@router.post("/tnp/drives", status_code=201)
+def create_drive(body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    return insert_drive(resolve_college_id(current_user), current_user, body)
 
 
 @router.post("/tnp/drives/{drive_id}/approve")
 def approve_drive(drive_id: int, current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    from ..services import attestations as att
     drive = get_tenant_row(current_user, "drives", drive_id)
     if drive.get("status") != "pending_tnp":
         raise HTTPException(status_code=409, detail=f"Drive is '{drive.get('status')}'; only pending_tnp drives can be approved.")
     query("UPDATE drives SET status = 'approved' WHERE id = $1 AND college_id = $2", [drive_id, drive["college_id"]])
     _audit("DRIVE_APPROVED", current_user, drive["college_id"], "drive", drive_id,
            {"company": drive.get("company_name"), "role": drive.get("role_title")})
+    att.notify_user(drive.get("recruiter_id"), drive["college_id"], f"Requirement approved: {drive.get('company_name')}",
+                    f"Your requirement for {drive.get('role_title')} was approved and is now visible to eligible students.", "success")
     return {"message": "Drive requirement approved and visible to eligible students."}
+
+
+@router.post("/tnp/drives/{drive_id}/reject")
+def reject_drive(drive_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("tnp_officer", "college_admin"))):
+    from ..services import attestations as att
+    """Decline a recruiter's requirement. The recruiter is told why; nothing is hidden or deleted."""
+    drive = get_tenant_row(current_user, "drives", drive_id)
+    if drive.get("status") != "pending_tnp":
+        raise HTTPException(status_code=409, detail=f"Drive is '{drive.get('status')}'; only pending_tnp drives can be declined.")
+    reason = str(body.get("reason") or "").strip()
+    if len(reason) < 10 or len(reason) > 500:
+        raise HTTPException(status_code=400, detail="Give the recruiter a reason of 10-500 characters.")
+    query("UPDATE drives SET status = 'rejected' WHERE id = $1 AND college_id = $2", [drive_id, drive["college_id"]])
+    _audit("DRIVE_REJECTED", current_user, drive["college_id"], "drive", drive_id, {"company": drive.get("company_name"), "role": drive.get("role_title"), "reason": reason})
+    att.notify_user(drive.get("recruiter_id"), drive["college_id"], f"Requirement declined: {drive.get('company_name')}", f"Reason: {reason}", "warning")
+    return {"message": "Requirement declined and the recruiter notified."}
 
 
 @router.post("/tnp/appeals/{appeal_id}/decide")
@@ -612,18 +545,36 @@ def decide_appeal(appeal_id: int, body: Dict[str, Any],
     if appeal.get("status") != "open":
         raise HTTPException(status_code=409, detail=f"Appeal is already {appeal.get('status')}.")
     decided = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    from ..services import appeal_flow
     query("UPDATE appeals SET status = $1, officer_reason = $2, reviewed_by = $3, decided_at = $4, updated_at = CURRENT_TIMESTAMP "
-          "WHERE id = $5 AND college_id = $6", [status, reason, current_user["id"], decided, appeal_id, appeal["college_id"]])
+          "WHERE id = $5 AND college_id = $6 AND status = 'open'", [status, reason, current_user["id"], decided, appeal_id, appeal["college_id"]])
+    if (query_one("SELECT status FROM appeals WHERE id = $1", [appeal_id]) or {}).get("status") != status:
+        raise HTTPException(status_code=409, detail="This appeal was decided by someone else a moment ago.")
     if status == "accepted" and appeal.get("evidence_id"):
         # an upheld evidence appeal re-opens the evidence for a fresh review; it does not verify anything by itself
         query("""UPDATE evidence_items SET status = 'Pending', ai_suggestion = $1, updated_at = $2
                  WHERE id = $3 AND student_id = $4 AND status IN ('Rejected', 'Needs Info')""",
               [f"Appeal accepted by {current_user['name']}: {reason[:300]}. Awaiting a fresh review.", decided, appeal["evidence_id"], appeal["student_id"]])
+    registration = None
+    if status == "accepted" and appeal.get("drive_id") and (appeal.get("appeal_type") or "eligibility") == "eligibility":
+        registration = appeal_flow.register_after_accept(appeal, current_user, reason)
+        appeal_flow.close_pending_review(appeal["student_id"], appeal["drive_id"], current_user, f"Settled by accepted appeal #{appeal_id}: {reason}"[:500])
     from ..services.student_portal import notify_student_id
-    notify_student_id(appeal.get("student_id"), f"Appeal {status}: {appeal.get('decision_ref') or 'your appeal'}", f"Decision: {reason}",
+    tail = f" {registration['note']}" if registration else ""
+    notify_student_id(appeal.get("student_id"), f"Appeal {status}: {appeal.get('decision_ref') or 'your appeal'}", f"Decision: {reason}.{tail}",
                       "success" if status == "accepted" else "warning")
-    _audit(f"APPEAL_{status.upper()}", current_user, appeal["college_id"], "appeal", appeal_id, {"officerReason": reason})
-    return {"message": f"Appeal {status}."}
+    drive = query_one("SELECT id, company_name, role_title, eligibility_policy_id, jd_version FROM drives WHERE id = $1", [appeal["drive_id"]]) if appeal.get("drive_id") else None
+    ctx = appeal_flow.decision_context(appeal["student_id"], appeal.get("drive_id"))
+    _audit(f"APPEAL_{status.upper()}", current_user, appeal["college_id"], "appeal", appeal_id, {
+        "appealId": appeal_id, "studentId": appeal.get("student_id"), "decisionRef": appeal.get("decision_ref"),
+        "evidenceId": appeal.get("evidence_id"), "driveId": appeal.get("drive_id"),
+        "driveLabel": f"{drive['company_name']} - {drive['role_title']}" if drive else None,
+        "previousStatus": appeal.get("status"), "newStatus": status, "officerReason": reason,
+        "decision": ctx,
+        "ruleSnapshot": {"policyId": ctx["policyId"], "policyName": ctx["policyName"], "policyVersion": ctx["policyVersion"], "jdVersion": ctx["jdVersion"]} if ctx and ctx.get("policyId") else None,
+        "registration": registration,
+    })
+    return {"message": f"Appeal {status}.", "registration": registration}
 
 
 @router.post("/tnp/bulk-mail", status_code=201)
@@ -837,42 +788,17 @@ def naac_pdf(
     collegeId: Optional[int] = Query(None),
     current_user: dict = Depends(require_roles("tnp_officer", "college_admin", "university_admin", "main_admin")),
 ):
-    target_college_id = resolve_college_id(current_user, collegeId)
-    data = _compute_college_kpis(target_college_id)
-    college = data["college"] or {}
-    k = data["kpis"]
-
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=45, rightMargin=45, topMargin=45, bottomMargin=45)
-    styles = getSampleStyleSheet()
-    title_st = ParagraphStyle("NaacTitle", parent=styles["Heading1"], fontSize=18, textColor=colors.HexColor("#17151B"), spaceAfter=4)
-    sub_st = ParagraphStyle("NaacSub", parent=styles["Heading2"], fontSize=12, textColor=colors.HexColor("#BF3B0B"), spaceAfter=4)
-    meta_st = ParagraphStyle("NaacMeta", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#6A6158"), spaceAfter=10)
-    sec_st = ParagraphStyle("NaacSec", parent=styles["Heading3"], fontSize=11, textColor=colors.HexColor("#1F7A4D"), spaceBefore=8, spaceAfter=4)
-    body_st = ParagraphStyle("NaacBody", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#17151B"), leading=14)
-
-    story = [
-        Paragraph("CampusProof IQ — NAAC / NIRF Accreditation Report", title_st),
-        Paragraph(f"{college.get('name') or 'College'} ({college.get('code') or ''})", sub_st),
-        Paragraph(f"Generated: {datetime.now(timezone.utc).isoformat()} | Tenant Isolated Verified Report (Python FastAPI)", meta_st),
-        Paragraph("KEY PLACEMENT & SKILL KPIS", sec_st),
-        Paragraph(f"Total Students: {k['totalStudents']} | Placed: {k['placedCount']} | Unplaced: {k['unplacedCount']}", body_st),
-        Paragraph(f"Placement Rate: {k['placementRate']}% | Average Package: {k['avgPackageLpa']} LPA", body_st),
-        Paragraph(f"Verified Skill Coverage: {k['verifiedSkillCoverage']}% | Skill-Gap Closure Rate: {_pct(k['skillGapClosureRate'])}", body_st),
-        Paragraph(f"Shortlist-to-Offer Ratio: {_pct(k['shortlistToOfferRatio'])} | Avg Time-to-Shortlist: not tracked", body_st),
-        Spacer(1, 8),
-        Paragraph("BRANCH-WISE PLACEMENT OUTCOMES", sec_st),
-    ]
-    for b in data["branchBreakdown"]:
-        story.append(Paragraph(f"{b['branch']}: Total {b['total']}, Placed {b['placed']}, Unplaced {b['unplaced']}, Avg Readiness {b['avgReadiness']}%", body_st))
-
-    doc.build(story)
-    code = college.get("code") or "CampusProof"
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="NAAC_NIRF_Report_{code}.pdf"'},
-    )
+    from ..routes import report_routes, accreditation_routes
+    from ..services import accreditation
+    from ..services.reporting import build_pdf
+    cid = resolve_college_id(current_user, collegeId)
+    r = accreditation.build(cid, 3)
+    c = report_routes.cohort(cid)
+    secs = [report_routes.sections(c)[0]] + accreditation.sections(r)
+    head = accreditation_routes.render(r)
+    code = (r["college"] or {}).get("code") or "CampusProof"
+    return Response(content=build_pdf(head["title"], head["subtitle"], secs), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="NAAC_NIRF_Report_{code}.pdf"'})
 
 
 @router.get("/dept/workspace")
@@ -895,7 +821,7 @@ def dept_workspace(current_user: dict = Depends(require_roles("dept_coordinator"
     else:
         dept = current_user.get("department") or "T&P Cell"
     students = query_all(
-        "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND ($2 = 'T&P Cell' OR sp.branch = $2) ORDER BY sp.id ASC",
+        "SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted' AND ($2 = 'T&P Cell' OR sp.branch = $2) ORDER BY sp.id ASC",
         [college_id, dept],
     )
     skills = query_all("SELECT * FROM skills WHERE college_id = $1", [college_id])
@@ -932,7 +858,7 @@ def college_admin_workspace(
     kpi_data = _compute_college_kpis(college_id)
     users = query_all("SELECT id, name, email, role, department, status, mfa_enabled, created_at FROM users WHERE college_id = $1 AND status <> 'deleted' ORDER BY id DESC", [college_id])
     departments = query_all("SELECT * FROM departments WHERE college_id = $1 ORDER BY id ASC", [college_id])
-    students = query_all("SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 ORDER BY sp.id ASC", [college_id])
+    students = query_all("SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted' ORDER BY sp.id ASC", [college_id])
     interviewing_students = query_all(
         "SELECT da.*, u.name AS student_name, sp.id AS student_profile_id, sp.branch, sp.cgpa, d.company_name, d.role_title, d.drive_date FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 AND da.stage IN ('Interviewing','Shortlisted','Offered','Joined') ORDER BY da.id DESC",
         [college_id],
@@ -973,7 +899,7 @@ def college_admin_workspace(
     }
 
     # Mentorship & interventions summary
-    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1", [college_id])
+    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 AND (user_id IS NULL OR user_id NOT IN (SELECT id FROM users WHERE status = 'deleted'))", [college_id])
     interventions = query_all("SELECT * FROM student_interventions WHERE college_id = $1", [college_id])
     support_flagged = [s for s in students if (s.get("readiness_score") or 0) < 70 or (s.get("backlogs") or 0) > 0]
     mentorship_summary = {
@@ -1044,7 +970,8 @@ def college_admin_workspace(
         })
 
     # Policies
-    policies = query_all("SELECT * FROM eligibility_policies WHERE college_id = $1 ORDER BY id DESC", [college_id])
+    from ..services import policies as _pol
+    policies = _pol.list_for(college_id)
 
     # Sanitized integration health summary (never exposes API keys)
     from ..services.integrations import get_secret
@@ -1259,6 +1186,11 @@ def delete_admin_user(target_id: int, current_user: dict = Depends(require_roles
         [f"Deleted user #{target_id}", f"deleted-{target_id}@deleted.invalid", target_id],
     )
     invalidate_user(target_id)
+    if target["role"] == "mentor":
+        # Keep the mentor record and its history, but take the mentor out of service and end live allocations.
+        query("UPDATE mentors SET status = 'inactive' WHERE user_id = $1", [target_id])
+        query("""UPDATE mentor_allocations SET status = 'reassigned', ended_at = CURRENT_TIMESTAMP, end_reason = 'Mentor account deactivated'
+                 WHERE status = 'active' AND mentor_id IN (SELECT id FROM mentors WHERE user_id = $1)""", [target_id])
     log_audit(
         "ADMIN_DELETED_USER",
         college_id=target.get("college_id"),
@@ -1389,61 +1321,65 @@ def update_admin_user(target_id: int, body: Dict[str, Any], current_user: dict =
     target = query_one("SELECT * FROM users WHERE id = $1 AND status <> 'deleted'", [target_id])
     if not target:
         raise HTTPException(status_code=404, detail="User not found.")
-    college_allowed = ("tnp_officer", "dept_coordinator", "mentor", "recruiter", "student")
+    # Roles that can be changed between each other. Student, mentor and recruiter accounts own profile records that a role change
+    # would orphan, so they are never converted; deactivate them instead.
+    switchable = ("tnp_officer", "dept_coordinator", "college_admin")
     if current_user["role"] in ("college_admin", "tnp_officer"):
-        if int(target.get("college_id") or -1) != int(current_user.get("collegeId") or -2) or target["role"] in ("college_admin", "university_admin", "main_admin"):
+        if int(target.get("college_id") or -1) != int(current_user.get("collegeId") or -2) or target["role"] in ("university_admin", "main_admin"):
             raise HTTPException(status_code=403, detail="Cannot modify admin accounts or users from another college.")
+        if target["role"] == "college_admin" and current_user["role"] != "college_admin":
+            raise HTTPException(status_code=403, detail="Only a College Admin can modify a College Admin account.")
+    elif current_user["role"] == "university_admin":
+        uni = (query_one("SELECT university_id FROM colleges WHERE id = $1", [target["college_id"]]) or {}).get("university_id") if target.get("college_id") else target.get("university_id")
+        if target["role"] in ("main_admin", "university_admin") or uni != current_user.get("universityId"):
+            raise HTTPException(status_code=404, detail="User not found.")
+    elif target["role"] == "main_admin" and target_id != int(current_user["id"]):
+        raise HTTPException(status_code=403, detail="Cannot modify another Main Admin.")
     new_name = str(body.get("name") or target["name"]).strip()
     new_role = str(body.get("role") or target["role"]).strip()
     new_dept = str(body.get("department") if body.get("department") is not None else (target.get("department") or "")).strip()
     new_status = str(body.get("status") or target["status"]).strip().lower()
     if new_status not in ("active", "inactive"):
         raise HTTPException(status_code=400, detail="Status must be 'active' or 'inactive'.")
-    if current_user["role"] in ("college_admin", "tnp_officer") and new_role not in college_allowed:
-        raise HTTPException(status_code=403, detail=f"Cannot assign role '{new_role}'.")
+    if len(new_name) < 2 or len(new_name) > 120:
+        raise HTTPException(status_code=400, detail="Name must be 2-120 characters.")
+    if new_role != target["role"]:
+        if target["role"] not in switchable or new_role not in switchable:
+            raise HTTPException(status_code=403, detail=f"Cannot change a {target['role']} account to '{new_role}'. Deactivate it and create a new account instead.")
+        if current_user["role"] == "tnp_officer" and "college_admin" in (new_role, target["role"]):
+            raise HTTPException(status_code=403, detail="Only a College Admin can grant or remove the College Admin role.")
+    if target_id == int(current_user["id"]) and (new_role != target["role"] or new_status != target["status"]):
+        raise HTTPException(status_code=400, detail="You cannot change your own role or deactivate your own account.")
+    if target["role"] == "college_admin" and (new_role != "college_admin" or new_status != "active") and target.get("status") == "active":
+        others = query_one("SELECT COUNT(*) AS n FROM users WHERE college_id = $1 AND role = 'college_admin' AND status = 'active' AND id <> $2", [target["college_id"], target_id])
+        if not others or int(others["n"]) == 0:
+            raise HTTPException(status_code=409, detail="This is the college's last active College Admin. Make another account a College Admin first.")
 
     updated = query_one(
         "UPDATE users SET name = $1, role = $2, department = $3, status = $4, session_version = session_version + 1 WHERE id = $5 RETURNING id, name, email, role, college_id, department, status",
         [new_name, new_role, new_dept, new_status, target_id],
     )
     invalidate_user(target_id)
-    _audit("ADMIN_UPDATED_USER", current_user, target.get("college_id"), "user", target_id, {"role": new_role, "department": new_dept, "status": new_status})
+    if target["role"] == "mentor" and new_status != target["status"]:
+        if new_status == "inactive":                       # same as deleting: out of service and live allocations end
+            query("UPDATE mentors SET status = 'inactive' WHERE user_id = $1", [target_id])
+            query("""UPDATE mentor_allocations SET status = 'reassigned', ended_at = CURRENT_TIMESTAMP, end_reason = 'Mentor account deactivated'
+                     WHERE status = 'active' AND mentor_id IN (SELECT id FROM mentors WHERE user_id = $1)""", [target_id])
+        else:                                              # reactivated: back in service; allocations are not restored, an officer reassigns students
+            query("UPDATE mentors SET status = 'active' WHERE user_id = $1", [target_id])
+    _audit("ADMIN_UPDATED_USER", current_user, target.get("college_id"), "user", target_id,
+           {"role": new_role, "previousRole": target["role"], "department": new_dept, "status": new_status, "previousStatus": target["status"]})
     return {"user": updated}
 
 
 @router.post("/college-admin/policies", status_code=201)
 def upsert_college_policy(body: Dict[str, Any], current_user: dict = Depends(require_roles("college_admin", "tnp_officer", "university_admin", "main_admin"))):
+    """A new policy, or (with an id) a new version of an existing one. The old version is kept; see services/policies.py."""
+    from ..services import policies as pol
     college_id = resolve_college_id(current_user, body.get("collegeId"))
-    policy_id = body.get("id")
-    company_name = str(body.get("companyName") or body.get("policyName") or "").strip()
-    min_cgpa = float(body.get("minCgpa") or 6.5)
-    max_backlogs = int(body.get("maxBacklogs") or 0)
-    min_readiness = int(body.get("minReadiness") or 65)
-    effective_date = str(body.get("effectiveDate") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
-    if not company_name:
-        raise HTTPException(status_code=400, detail="Policy / standard name is required.")
-
-    if policy_id:
-        existing = get_tenant_row(current_user, "eligibility_policies", int(policy_id))
-        if existing.get("is_university_policy") and current_user["role"] not in ("university_admin", "main_admin"):
-            raise HTTPException(status_code=403, detail="University-level policies are read-only for College Admins.")
-        updated = query_one(
-            """UPDATE eligibility_policies
-               SET company_name = $1, min_cgpa = $2, max_backlogs = $3, min_readiness = $4,
-                   version = COALESCE(version, 1) + 1, effective_date = $5, updated_by = $6, updated_at = NOW()
-               WHERE id = $7 RETURNING *""",
-            [company_name, min_cgpa, max_backlogs, min_readiness, effective_date, current_user["name"], int(policy_id)],
-        )
-        _audit("POLICY_UPDATED", current_user, college_id, "policy", policy_id, {"name": company_name, "version": updated.get("version")})
-        return updated
-
-    created = query_one(
-        """INSERT INTO eligibility_policies (college_id, company_name, min_cgpa, max_backlogs, min_readiness, allowed_branches_json, version, effective_date, updated_by, is_university_policy, acknowledged)
-           VALUES ($1,$2,$3,$4,$5,'["CSE","IT","ECE","MECH"]',1,$6,$7,FALSE,TRUE) RETURNING *""",
-        [college_id, company_name, min_cgpa, max_backlogs, min_readiness, effective_date, current_user["name"]],
-    )
-    _audit("POLICY_CREATED", current_user, college_id, "policy", created["id"], {"name": company_name})
-    return created
+    if body.get("id"):
+        return pol.revise(int(body["id"]), college_id, current_user, body)
+    return pol.create(college_id, current_user, body)
 
 
 @router.post("/college-admin/policies/{policy_id}/acknowledge")
@@ -1596,7 +1532,7 @@ def _mentor_workspace_rows(college_id: int) -> dict:
         "SELECT mr.*, u.name AS student_name, sp.branch, sp.cgpa, sp.github_project_url FROM mentor_requests mr JOIN student_profiles sp ON sp.id = mr.student_id JOIN users u ON u.id = sp.user_id WHERE mr.college_id = $1 ORDER BY mr.id DESC",
         [college_id],
     )
-    students = query_all("SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1", [college_id])
+    students = query_all("SELECT sp.*, u.name, u.email FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'", [college_id])
     mock_attempts = query_all(
         "SELECT ma.*, u.name AS student_name, sp.branch FROM mock_attempts ma JOIN student_profiles sp ON sp.id = ma.student_id JOIN users u ON u.id = sp.user_id WHERE ma.college_id = $1 ORDER BY ma.id DESC LIMIT 20",
         [college_id],
@@ -1683,7 +1619,7 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
     college_id = resolve_college_id(current_user)
     drives = query_all("SELECT * FROM drives WHERE college_id = $1 ORDER BY drive_date DESC, id DESC", [college_id])
     students = query_all(
-        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.placed_company, sp.placed_package_lpa, sp.resume_file_url, sp.resume_text, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1",
+        "SELECT sp.id, sp.college_id, sp.roll_no, sp.branch, sp.division, sp.batch_year, sp.cgpa, sp.twelfth_pct, sp.backlogs, sp.readiness_score, sp.github_username, sp.github_project_url, sp.placement_status, sp.placed_company, sp.placed_package_lpa, sp.resume_file_url, sp.resume_text, sp.consent_json, sp.target_roles_json, u.name, u.email, u.phone FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
         [college_id],
     )
     all_skills = query_all("SELECT * FROM skills WHERE college_id = $1 ORDER BY confidence DESC", [college_id])
@@ -1703,10 +1639,16 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
         "SELECT da.id, da.student_id, da.drive_id, da.stage, da.interview_slot, da.interview_feedback, da.offer_package_lpa, da.offer_status, u.name AS student_name, sp.branch, sp.batch_year, d.company_name, d.role_title, d.drive_date FROM drive_applications da JOIN student_profiles sp ON sp.id = da.student_id JOIN users u ON u.id = sp.user_id JOIN drives d ON d.id = da.drive_id WHERE da.college_id = $1 ORDER BY da.id DESC",
         [college_id],
     )
+    consented_ids = {s["id"] for s in students if (safe_json_parse(s.get("consent_json"), {}) or {}).get("recruiterVisible") is True}
+    if current_user["role"] == "recruiter":
+        # A recruiter sees only consenting students, only their own shortlist and only applications to their own drives.
+        drives = [d for d in drives if d.get("recruiter_id") == current_user["id"]]            # never another recruiter's requirements
+        own_drives = {d["id"] for d in drives}
+        shortlist = [r for r in shortlist if r.get("recruiter_id") == current_user["id"] and r["student_id"] in consented_ids]
+        interviews = [iv for iv in interviews if iv["student_id"] in consented_ids and iv["drive_id"] in own_drives]
     consented = []
     for s in students:
-        consent = safe_json_parse(s.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
-        if consent.get("recruiterVisible") is False:
+        if s["id"] not in consented_ids:
             continue
         st_skills = [sk for sk in all_skills if sk["student_id"] == s["id"]]
         verified = [sk for sk in st_skills if sk.get("state") == "Verified"]
@@ -1750,7 +1692,7 @@ def recruiter_workspace(current_user: dict = Depends(require_roles("recruiter", 
                 "interview": f"{latest_mock.get('interview_score', 0)}/{latest_mock.get('interview_total', 20)}",
                 "totalPct": round(
                     ((latest_mock.get("aptitude_score", 0) + latest_mock.get("machine_score", 0) + latest_mock.get("interview_score", 0))
-                     / max(1, (latest_mock.get("aptitude_total", 30) + latest_mock.get("machine_total", 20) + latest_mock.get("interview_total", 20)))) * 100
+                     / max(1, (_tot(latest_mock, "aptitude_total", 30) + _tot(latest_mock, "machine_total", 20) + _tot(latest_mock, "interview_total", 20)))) * 100
                 ),
             }
             if latest_mock
@@ -1819,8 +1761,8 @@ def download_recruiter_candidate_resume_pdf(
 
     student = get_tenant_row(current_user, "student_profiles", student_id)
     if current_user["role"] == "recruiter":
-        consent = safe_json_parse(student.get("consent_json"), {"recruiterVisible": True}) or {"recruiterVisible": True}
-        if consent.get("recruiterVisible") is False:
+        consent = safe_json_parse(student.get("consent_json"), {}) or {}
+        if consent.get("recruiterVisible") is not True:
             raise HTTPException(status_code=403, detail="Student has not consented to recruiter visibility.")
 
     user = query_one("SELECT id, name, email FROM users WHERE id = $1", [student["user_id"]]) or {"name": "Candidate", "email": ""}
@@ -1849,24 +1791,36 @@ def download_recruiter_candidate_resume_pdf(
 
 @router.post("/recruiter/requirements", status_code=201)
 def create_recruiter_req(body: Dict[str, Any], current_user: dict = Depends(require_roles("recruiter", "tnp_officer", "college_admin"))):
+    from ..services import attestations as att
     college_id = resolve_college_id(current_user)
+    company = str(body.get("companyName") or "").strip()
+    role_title = str(body.get("roleTitle") or "").strip()
+    if not (2 <= len(company) <= 120) or not (2 <= len(role_title) <= 120):
+        raise HTTPException(status_code=400, detail="Company name and role title are required (2-120 characters).")
+    try:
+        package = float(body.get("packageLpa")) if body.get("packageLpa") not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="packageLpa must be a number.")
+    if package is not None and not 0 <= package <= 500:
+        raise HTTPException(status_code=400, detail="packageLpa out of range.")
+    drive_date = str(body.get("driveDate") or "").strip()[:10]
+    try:
+        datetime.strptime(drive_date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="driveDate is required, as a date like 2026-12-24.")
+    for key in ("mustHaveSkills", "preferredSkills"):
+        if body.get(key) is not None and not isinstance(body.get(key), list):
+            raise HTTPException(status_code=400, detail=f"{key} must be a list.")
     row = query_one(
         """INSERT INTO drives (college_id, recruiter_id, company_name, role_title, drive_date, package_lpa, location, status, must_have_skills_json, preferred_skills_json)
            VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_tnp',$8,$9) RETURNING *""",
-        [
-            college_id,
-            current_user["id"],
-            body.get("companyName") or "TechCorp Global",
-            body.get("roleTitle"),
-            body.get("driveDate") or "2026-12-24",
-            float(body.get("packageLpa") or 12),
-            body.get("location") or "Mumbai",
-            json.dumps(body.get("mustHaveSkills") or []),
-            json.dumps(body.get("preferredSkills") or []),
-        ],
+        [college_id, current_user["id"], company, role_title, drive_date, package, str(body.get("location") or "").strip()[:120] or None,
+         json.dumps([str(x)[:60] for x in (body.get("mustHaveSkills") or [])][:40]), json.dumps([str(x)[:60] for x in (body.get("preferredSkills") or [])][:40])],
     )
     _audit("DRIVE_REQUIREMENT_SUBMITTED", current_user, college_id, "drive", row["id"],
            {"company": row.get("company_name"), "role": row.get("role_title")})
+    for o in query_all("SELECT id FROM users WHERE college_id = $1 AND role = 'tnp_officer' AND status = 'active'", [college_id]):
+        att.notify_user(o["id"], college_id, f"New requirement to approve: {company}", f"{current_user['name']} submitted {role_title}.", "info")
     return {"drive": row, "message": "Submitted to T&P Officer for approval."}
 
 
@@ -1906,7 +1860,7 @@ def record_interview_feedback(app_id: int, body: Dict[str, Any],
         if not drive or drive.get("recruiter_id") != current_user["id"]:
             raise HTTPException(status_code=404, detail="Not found.")
     stage = body.get("stage") or None
-    if stage is not None and stage not in STAGES:          # if your UI sends other stage names, add them here
+    if stage is not None and stage not in STAGES:
         raise HTTPException(status_code=400, detail=f"stage must be one of: {', '.join(STAGES)}.")
     offer_status = body.get("offerStatus") or None
     if offer_status is not None and len(str(offer_status)) > 30:
@@ -1919,14 +1873,29 @@ def record_interview_feedback(app_id: int, body: Dict[str, Any],
             raise HTTPException(status_code=400, detail="offerPackageLpa must be a number.")
         if not 0 <= pkg <= 500:
             raise HTTPException(status_code=400, detail="offerPackageLpa out of range.")
-    from ..services.student_portal import notify_application_change
-    notify_application_change(app, stage)
+    if current_user["role"] == "recruiter":
+        sp = query_one("SELECT consent_json FROM student_profiles WHERE id = $1", [app["student_id"]]) or {}
+        if (safe_json_parse(sp.get("consent_json"), {}) or {}).get("recruiterVisible") is not True:
+            raise HTTPException(status_code=403, detail="This student has withdrawn recruiter visibility, so their application can no longer be updated by a recruiter.")
+    feedback_text = str(body.get("feedback") or "").strip() or None
+    if feedback_text and len(feedback_text) > 2000:
+        raise HTTPException(status_code=400, detail="feedback must be at most 2000 characters.")
+    change_reason = None
+    if stage is not None:
+        from ..services.stage import check_transition
+        drive_pkg = (query_one("SELECT package_lpa FROM drives WHERE id = $1", [app["drive_id"]]) or {}).get("package_lpa")
+        change_reason = check_transition(app.get("stage"), stage, current_user["role"], body.get("reason"), feedback_text, bool(pkg or app.get("offer_package_lpa") or drive_pkg))
     query("""UPDATE drive_applications SET stage = COALESCE($1, stage), interview_feedback = COALESCE($2, interview_feedback),
              offer_package_lpa = COALESCE($3, offer_package_lpa), offer_status = COALESCE($4, offer_status)
              WHERE id = $5 AND college_id = $6""",
-          [stage, body.get("feedback") or None, pkg, offer_status, app_id, app["college_id"]])
+          [stage, feedback_text, pkg, offer_status, app_id, app["college_id"]])
+    from ..services.stage import apply_stage
+    from ..services.student_portal import notify_application_change
+    apply_stage(app, stage, current_user, pkg)
+    notify_application_change(app, stage, f"Offer: {pkg} LPA." if pkg and stage in ("Offered", "Joined") else "")
     _audit("INTERVIEW_OUTCOME_RECORDED", current_user, app["college_id"], "drive_application", app_id,
-           {"stage": stage, "offerStatus": offer_status, "offerPackageLpa": pkg})
+           {"stage": stage, "previousStage": app.get("stage"), "offerStatus": offer_status, "offerPackageLpa": pkg, "driveId": app.get("drive_id"), "studentId": app.get("student_id"),
+            **({"correctionReason": change_reason} if change_reason else {})})
     return {"message": "Interview feedback / offer outcome recorded."}
 
 
@@ -1965,6 +1934,10 @@ def create_college(body: Dict[str, Any], current_user: dict = Depends(require_ro
         if not uni:
             raise HTTPException(status_code=400, detail="University not found.")
         university_id = uni["id"]
+    from ..services import tenancy
+    blocked = tenancy.outside_silo(university_id)
+    if blocked:
+        raise HTTPException(status_code=409, detail=blocked)
     col = query_one(
         "INSERT INTO colleges (university_id, name, code, city, tier, status) VALUES ($1,$2,$3,$4,$5,'active') RETURNING *",
         [university_id, name, code, body.get("city") or "Mumbai", body.get("tier") or "Tier-1"],
@@ -1985,4 +1958,4 @@ def _audit(action, user, college_id, target_type, target_id, details=None):
               student_id=sid if isinstance(sid, int) else None)
 
 
-STAGES = ("Registered", "Shortlisted", "Interviewing", "Offered", "Joined", "Rejected", "Withdrawn")
+from ..services.stage import STAGES  # noqa: E402  (one list of stages for every route)
