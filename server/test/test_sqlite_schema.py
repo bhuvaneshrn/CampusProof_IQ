@@ -15,7 +15,7 @@ SCHEMA_BASE = "0004"
 def _migration_statements():
     statements = []
     fake = types.ModuleType("alembic")  # the migrations only call op.execute; no need for Alembic itself here
-    fake.op = types.SimpleNamespace(execute=statements.append)
+    fake.op = types.SimpleNamespace(execute=lambda sql: statements.append(str(getattr(sql, 'text', sql))))
     fake.context = types.SimpleNamespace()
     saved = sys.modules.get("alembic")
     sys.modules["alembic"] = fake

@@ -91,7 +91,7 @@ def test_leaderboard_offer_points_reconcile_with_displayed_offers(app_env):
 
 
 def test_missing_consent_is_not_recruiter_consent(app_env):
-    from app.routes.files_routes import _recruiter_visible
+    from app.services.access import recruiter_visible as _recruiter_visible
     assert _recruiter_visible('{"recruiterVisible": true}') is True
     assert not _recruiter_visible("{}") and not _recruiter_visible(None) and not _recruiter_visible("garbage")
     assert not _recruiter_visible('{"recruiterVisible": false}')

@@ -567,7 +567,9 @@ def test_kpis_are_measured_not_constants(app_env):
     for c in data["colleges"]:
         k = c["kpis"]
         assert k["timeToShortlistDays"] is None
-        assert k["recruiterEngagementScore"] == {"EXAMPLE-A": 33.3, "EXAMPLE-B": None}[c["college"]["code"]]
+        # Defined as the share of shortlisted/interviewing candidates a recruiter answered within RECRUITER_RESPONSE_DAYS (see services/kpis.py,
+        # covered in test_kpis.py). The seed has no recorded shortlist events, so it is "not enough data", never 0.
+        assert k["recruiterEngagementScore"] is None
         assert k["skillGapClosureRate"] != 72.4
 
 
