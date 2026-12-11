@@ -7,6 +7,7 @@ import { BrowserChecksPage } from '../components/admin/BrowserChecksPage';
 import { ConnectorsPage } from '../components/admin/ConnectorsPage';
 import { HealthPage } from '../components/admin/HealthPage';
 import { SecurityPage } from '../components/admin/SecurityPage';
+import { RolloutPanel } from '../components/RolloutPanel';
 import { Button, ErrorNote, Loading, Panel, formatTime, inputClass, LiveIndicator, useApi } from '../components/admin/ui';
 import { BrandingEditor } from '../components/BrandingEditor';
 import { GitHubInspector } from '../components/GitHubInspector';
@@ -41,7 +42,7 @@ export const MainAdminPortal: React.FC<{ activePage: string; onNavigate?: (page:
     case 'tickets':
       return <TicketList admin />;
     case 'security':
-      return <SecurityPage />;
+      return <div className="space-y-4"><SecurityPage /><RolloutPanel platform /></div>;
     case 'audit':
       return <AuditPage colleges={colleges} />;
     case 'branding':

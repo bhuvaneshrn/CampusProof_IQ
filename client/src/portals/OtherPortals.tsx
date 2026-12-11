@@ -14,6 +14,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { apiRequest, downloadFile } from '../lib/api';
+import { RecruiterSearchPanel } from '../components/RecruiterSearchPanel';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
@@ -210,6 +211,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
         <StudentOverviewModal studentId={selectedStudentId} onClose={() => setSelectedStudentId(null)} />
       )}
 
+      {activePage === 'search' && <RecruiterSearchPanel />}
       {(activePage === 'search' || activePage === 'dashboard') && (
         <div className="space-y-4">
           <div className="glass-card p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
@@ -457,10 +459,10 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
               await apiRequest('/api/recruiter/requirements', {
                 method: 'POST',
                 body: JSON.stringify({
-                  companyName: companyName || 'TechCorp Global',
+                  companyName,
                   roleTitle,
                   driveDate,
-                  packageLpa: Number(packageLpa) || 12,
+                  packageLpa: packageLpa === '' ? undefined : Number(packageLpa),
                   mustHaveSkills: reqSkills.split(',').map((s) => s.trim()).filter(Boolean),
                 }),
               });
@@ -475,9 +477,9 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
         >
           <h3 className="text-sm font-bold text-[#17151B]">Post Job Requirement (Goes to T&amp;P Officer for Review)</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input placeholder="Company Name (e.g. TechCorp Global)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
+            <input required placeholder="Company Name (e.g. TechCorp Global)" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
             <input required placeholder="Role Title (e.g. Cloud Backend Engineer)" value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
-            <input type="date" value={driveDate} onChange={(e) => setDriveDate(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
+            <input required type="date" value={driveDate} onChange={(e) => setDriveDate(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
             <input type="number" step="0.5" placeholder="Package (LPA)" value={packageLpa} onChange={(e) => setPackageLpa(e.target.value)} className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
           </div>
           <input placeholder="Must-Have Verified Skills (comma-separated)" value={reqSkills} onChange={(e) => setReqSkills(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs" />
@@ -527,40 +529,32 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={async () => {
-                    try {
-                      await apiRequest(`/api/recruiter/interviews/${iv.id}/feedback`, {
-                        method: 'POST',
-                        body: JSON.stringify({ stage: 'Offered', offerPackageLpa: 12.5, offerStatus: 'extended', feedback: 'Strong verified engineering skills; offer extended.' }),
-                      });
-                      showToast('Offer recorded!');
-                      load();
-                    } catch (err: any) {
-                      showToast(err.message);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on cursor-pointer"
-                >
-                  Record Offer
-                </button>
-                <button
-                  onClick={async () => {
-                    try {
-                      await apiRequest(`/api/recruiter/interviews/${iv.id}/feedback`, {
-                        method: 'POST',
-                        body: JSON.stringify({ stage: 'Rejected', offerStatus: 'rejected', feedback: 'Not selected in this recruitment round.' }),
-                      });
-                      showToast('Outcome recorded as Rejected.');
-                      load();
-                    } catch (err: any) {
-                      showToast(err.message);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-rose-600 text-white cursor-pointer"
-                >
-                  Reject
-                </button>
+                {(({ Registered: ['Shortlisted', 'Rejected'], Shortlisted: ['Interviewing', 'Offered', 'Rejected'], Interviewing: ['Offered', 'Rejected'], Offered: ['Rejected'] } as Record<string, string[]>)[iv.stage || 'Registered'] || []).map((to) => (
+                  <button
+                    key={to}
+                    onClick={async () => {
+                      const payload: any = { stage: to };
+                      const note = (window.prompt(to === 'Offered' ? 'Feedback for the record (optional):' : to === 'Rejected' ? 'Why is the student not continuing? (required)' : 'Feedback for the record (optional):') || '').trim();
+                      if (to === 'Rejected' && note.length < 5) return;
+                      if (note) payload.feedback = note;
+                      if (to === 'Offered') {
+                        const pkg = Number(window.prompt('Offer package in LPA:'));
+                        if (!(pkg > 0)) return;
+                        payload.offerPackageLpa = pkg;
+                      }
+                      try {
+                        await apiRequest(`/api/recruiter/interviews/${iv.id}/feedback`, { method: 'POST', body: JSON.stringify(payload) });
+                        showToast(`Recorded: ${to}.`);
+                        load();
+                      } catch (err: any) {
+                        showToast(err.message);
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-lg cursor-pointer ${to === 'Rejected' ? 'bg-rose-600 text-white' : 'bg-brand-accent text-brand-accent-on'}`}
+                  >
+                    {to === 'Offered' ? 'Record Offer' : to === 'Rejected' ? 'Reject' : to === 'Shortlisted' ? 'Shortlist' : 'Move to interview'}
+                  </button>
+                ))}
               </div>
             </div>
           ))}

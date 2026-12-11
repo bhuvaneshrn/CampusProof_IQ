@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WhyBox } from '../../components/WhyBox';
 import {
   Activity,
   ArrowRight,
@@ -115,6 +116,7 @@ export const StudentOverview: React.FC<StudentPageProps> = ({ onNavigate }) => {
                     <span>{a.text}</span>
                     <ArrowRight className="w-4 h-4 text-brand-ink shrink-0" />
                   </button>
+                  <WhyBox e={a.explanation} className="block px-3 pb-1" />
                 </li>
               ))}
             </ul>

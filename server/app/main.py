@@ -54,6 +54,20 @@ from .routes import (
     ai_routes,
     allocation_routes,
     dept_routes,
+    risk_routes,
+    mail_proposal_routes,
+    invitation_routes,
+    credential_routes,
+    jd_routes,
+    question_bank_routes,
+    recruiter_search_routes,
+    agent_routes,
+    fairness_routes,
+    report_routes,
+    accreditation_routes,
+    policy_routes,
+    training_routes,
+    privacy_routes,
     audit_routes,
     auth_routes,
     branding_routes,
@@ -89,6 +103,10 @@ def check_database():
             )
     else:
         query_one("SELECT 1")
+    from .services import tenancy
+    bad = tenancy.silo_violations()
+    if bad:
+        raise RuntimeError("TENANCY_SILO is set but this database holds other tenants' data: " + "; ".join(bad[:5]))
 
 
 # --------------------------------------------------
@@ -179,6 +197,30 @@ ORIGINS = [
 
 app.middleware("http")(observe_request)
 
+
+async def rate_limit(request: Request, call_next):
+    from .services import ratelimit, skill_lifecycle
+    if request.url.path.startswith("/api/") and skill_lifecycle.due():       # lapsed verifications become Expired without anyone opening a page first
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(skill_lifecycle.maybe_sweep)
+    if not ratelimit.enabled() or request.method == "OPTIONS" or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    from .auth import JWT_SECRET
+    kind, key = ratelimit.identify(request.headers, request.client.host if request.client else None, JWT_SECRET)
+    bucket = ratelimit.bucket_for(request.url.path, kind)
+    limit = ratelimit.limits()[bucket]
+    allowed, used, reset = ratelimit.hit(bucket, key, limit)
+    if not allowed:
+        return JSONResponse(status_code=429, content={"error": "Too many requests. Please wait and try again.", "retryAfterSeconds": reset},
+                            headers={"Retry-After": str(reset), "X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": "0"})
+    response = await call_next(request)
+    response.headers["X-RateLimit-Limit"] = str(limit)
+    response.headers["X-RateLimit-Remaining"] = str(max(0, limit - used))
+    return response
+
+
+app.middleware("http")(rate_limit)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS,
@@ -225,13 +267,11 @@ async def http_exception_handler(
     exc: HTTPException
 ):
 
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={
-            "error": str(exc.detail)
-        },
-        headers=exc.headers,
-    )
+    if isinstance(exc.detail, dict):       # structured detail (e.g. conflicts + alternatives): keep it, and keep `error` a plain string
+        content = {"error": str(exc.detail.get("message") or exc.detail), "detail": exc.detail}
+    else:
+        content = {"error": str(exc.detail)}
+    return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
 
 
 # --------------------------------------------------
@@ -287,6 +327,8 @@ app.include_router(
 )
 
 app.include_router(student_portal_routes.router, prefix="/api/student")
+app.include_router(privacy_routes.student_router, prefix="/api/student")
+app.include_router(privacy_routes.router, prefix="/api")
 
 app.include_router(
     ai_routes.router,
@@ -317,3 +359,16 @@ app.include_router(mentor_routes.router, prefix="/api")
 app.include_router(mentor_records_routes.router, prefix="/api")
 app.include_router(allocation_routes.router, prefix="/api")
 app.include_router(dept_routes.router, prefix="/api")
+app.include_router(risk_routes.router, prefix="/api")
+app.include_router(mail_proposal_routes.router, prefix="/api")
+app.include_router(invitation_routes.router, prefix="/api")
+app.include_router(credential_routes.router, prefix="/api")
+app.include_router(jd_routes.router, prefix="/api")
+app.include_router(question_bank_routes.router, prefix="/api")
+app.include_router(recruiter_search_routes.router, prefix="/api")
+app.include_router(agent_routes.router, prefix="/api")
+app.include_router(fairness_routes.router, prefix="/api")
+app.include_router(report_routes.router, prefix="/api")
+app.include_router(accreditation_routes.router, prefix="/api")
+app.include_router(policy_routes.router, prefix="/api")
+app.include_router(training_routes.router, prefix="/api")

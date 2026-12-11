@@ -4,6 +4,7 @@ Every portal (Student, T&P Officer, Dept Coordinator, College Admin, Recruiter) 
 functions so KPIs, readiness scores, eligibility rules, and drive statuses never diverge.
 """
 
+from . import explain
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -264,10 +265,19 @@ def readiness_breakdown(student: dict, skills: List[dict], evidence: List[dict],
         "evidence": f"{verified_ev} verified evidence item(s); GitHub {'linked' if gh['connected'] else 'not linked'}",
     }
     scores = {"skills": skill_score, "academic": academic_score, "mock": mock_score, "evidence": ev_score}
+    components = [{**f, "points": round(scores[f["key"]], 1), "input": inputs[f["key"]]} for f in READINESS_FORMULA]
+    exact = sum(scores.values())
     return {
         "score": total,
-        "components": [{**f, "points": round(scores[f["key"]], 1), "input": inputs[f["key"]]} for f in READINESS_FORMULA],
+        "components": components,
         "mock": mock_eff,
+        "reconciliation": {"sumOfComponents": round(sum(c["points"] for c in components), 1), "exactSum": round(exact, 2), "score": total,
+                           "reconciles": abs(exact - total) <= 0.5,
+                           "note": "The score is the sum of the four component points, rounded to a whole number."},
+        "explanation": explain.explanation(
+            f"Your readiness is {total}/100: " + ", ".join(f"{c['label'].split(' &')[0].lower()} {c['points']}/{c['weight']}" for c in components) + ".",
+            [explain.factor(c["label"], f"{c['points']} of {c['weight']} points", c["input"]) for c in components],
+            explain.confidence(0.9 if mock_eff["available"] else 0.7, "data"), "rule", ["skills ledger", "CGPA and backlogs", "mock drives", "evidence"]),
     }
 
 
@@ -302,11 +312,14 @@ def evaluate_student_eligibility(
     policy: Optional[dict],
     skills: List[dict],
     mock_attempts: Optional[List[dict]] = None,
+    mock_override: Optional[dict] = None,
 ) -> Dict[str, Any]:
-    """Consistent eligibility evaluation including current/previous month Mock Drive rule."""
-    verified_skills = [s["name"].lower() for s in skills if s.get("state") == "Verified"]
+    """Consistent eligibility evaluation including current/previous month Mock Drive rule.
+    mock_override replays a stored decision: it supplies the mock result that was used then instead of reading today's attempts."""
+    _today = datetime.now(timezone.utc).date().isoformat()
+    verified_skills = [s["name"].lower() for s in skills if s.get("state") == "Verified" and (not s.get("expires_at") or str(s["expires_at"])[:10] >= _today)]
     must_have = safe_json_parse(drive.get("must_have_skills_json"), []) or []
-    mock_eff = get_effective_mock_result(student["id"], mock_attempts)
+    mock_eff = mock_override if mock_override is not None else get_effective_mock_result(student["id"], mock_attempts)
 
     rule_results = []
     if policy:
@@ -331,6 +344,14 @@ def evaluate_student_eligibility(
             "actual": str(len(verified_skills)),
             "passed": len(verified_skills) >= int(policy["min_verified_skills"]),
         })
+        min_ready = float(policy.get("min_readiness") or 0)
+        if min_ready > 0:
+            ready = float(student.get("readiness_score") or 0)
+            rule_results.append({
+                "rule": f"Readiness Score >= {min_ready:g}",
+                "actual": f"{ready:g}",
+                "passed": ready >= min_ready,
+            })
         min_mock = float(policy.get("min_mock_score") or 0)
         if min_mock > 0:
             rule_results.append({
@@ -353,4 +374,12 @@ def evaluate_student_eligibility(
         "ruleResults": rule_results,
         "policyVersion": (policy or {}).get("version") or "v1.0",
         "mockEligibility": mock_eff,
+        # exact inputs the rules were evaluated against, so the decision can be reproduced and audited later
+        "inputSnapshot": {
+            "cgpa": student.get("cgpa"), "backlogs": student.get("backlogs"), "branch": student.get("branch"),
+            "readinessScore": student.get("readiness_score"), "verifiedSkills": sorted(verified_skills),
+            "mockPct": mock_eff.get("percentage") if mock_eff.get("available") else None, "mockSource": mock_eff.get("sourceMonth"),
+            "policyId": (policy or {}).get("id"), "policyVersion": (policy or {}).get("version") or "v1.0",
+            "driveId": drive.get("id"), "jdVersion": drive.get("jd_version"), "mustHave": must_have,
+        },
     }

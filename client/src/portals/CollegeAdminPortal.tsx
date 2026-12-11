@@ -31,6 +31,9 @@ import { apiRequest, downloadFile } from '../lib/api';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { BrandingEditor } from '../components/BrandingEditor';
 import { GitHubInspector } from '../components/GitHubInspector';
+import { FairnessPanel } from '../components/FairnessPanel';
+import { AuditTrailPanel } from '../components/AuditTrailPanel';
+import { PrivacyAdminPanel } from '../components/PrivacyPanels';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
 import {
   DriveHierarchyPanel,
@@ -51,6 +54,7 @@ export const COLLEGE_ADMIN_NAV = [
   { id: 'fairness', label: 'Fairness Overview', icon: Scale },
   { id: 'git_verify', label: 'Git Verification', icon: GitBranch },
   { id: 'audit', label: 'Audit Logs', icon: History },
+  { id: 'privacy_admin', label: 'Privacy & Breaches', icon: History },
   { id: 'settings', label: 'Settings & Integrations', icon: Settings },
 ];
 
@@ -1059,27 +1063,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
       )}
 
       {/* C6. FAIRNESS OVERVIEW */}
-      {activePage === 'fairness' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            ['Gender Diagnostics', fairness.byGender],
-            ['Category Diagnostics', fairness.byCategory],
-            ['Branch Diagnostics', fairness.byBranch],
-          ].map(([title, rows]: any) => (
-            <div key={title} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2 text-xs">
-              <div className="text-sm font-bold text-[#17151B]">{title}</div>
-              {rows.map((r: any) => (
-                <div key={r.group} className="p-2.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8] flex justify-between">
-                  <span>{r.group}</span>
-                  <span className={r.flagged ? 'text-rose-700' : 'text-brand-accent-ink'}>
-                    {r.selectionRate}% (Ratio {r.impactRatio})
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {activePage === 'fairness' && <FairnessPanel onMessage={showToast} canDecide />}
 
       {/* C6B. GIT VERIFICATION (REPO + PROFILE) */}
       {activePage === 'git_verify' && (
@@ -1087,82 +1071,17 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
       )}
 
       {/* C7. AUDIT LOGS */}
+      {activePage === 'privacy_admin' && <PrivacyAdminPanel onMessage={showToast} canReportBreach />}
       {activePage === 'audit' && (
-        <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-                placeholder="Filter by action or actor..."
-                className="px-3 py-1.5 rounded-xl border text-xs w-56"
-              />
-              <select
-                value={auditRoleFilter}
-                onChange={(e) => setAuditRoleFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border text-xs"
-              >
-                <option value="">All Roles</option>
-                <option value="college_admin">College Admin</option>
-                <option value="tnp_officer">T&amp;P Officer</option>
-                <option value="dept_coordinator">Dept Coordinator</option>
-                <option value="mentor">Mentor</option>
-                <option value="student">Student</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await apiRequest<any>('/api/audit/verify');
-                    setChainVerify(res);
-                    showToast(res.valid ? 'Audit hash chain verified!' : 'Audit chain tamper detected!');
-                  } catch (err: any) {
-                    showToast(err.message);
-                  }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" /> Verify Hash Chain
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  downloadFile(
-                    `/api/college-admin/audit/export?actorRole=${encodeURIComponent(auditRoleFilter)}&search=${encodeURIComponent(auditSearch)}`,
-                    'college_audit_logs.csv'
-                  )
-                }
-                className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" /> Export CSV
-              </button>
-            </div>
-          </div>
-
-          {chainVerify && (
-            <div className={`p-3 rounded-xl border text-xs font-semibold ${chainVerify.valid ? 'bg-emerald-600/10 border-emerald-600/30 text-emerald-700' : 'bg-rose-600/10 border-rose-600/30 text-rose-700'}`}>
-              Hash Chain Integrity: {chainVerify.valid ? 'VERIFIED (No tampering detected)' : 'TAMPER DETECTED'} • Entries Checked: {chainVerify.checked ?? chainVerify.count ?? auditLogs.length}
-            </div>
-          )}
-
-          <div className="rounded-2xl border border-[#DFD7C8] bg-[#FFFAF4] divide-y divide-[#DFD7C8]">
-            {auditLogs
-              .filter((l: any) => !auditRoleFilter || l.actor_role === auditRoleFilter)
-              .filter((l: any) => !auditSearch.trim() || `${l.action} ${l.actor_name} ${l.target_type}`.toLowerCase().includes(auditSearch.toLowerCase()))
-              .map((l: any) => (
-                <div key={l.id} className="p-3.5 text-xs flex flex-wrap justify-between gap-2">
-                  <span>
-                    <strong className="text-brand-ink">{l.action}</strong> — {l.actor_name} ({l.actor_role})
-                    {l.target_type ? ` • ${l.target_type} #${l.target_id}` : ''}
-                  </span>
-                  <span className="font-mono text-[#7E746A]">{l.ts || l.created_at || ''} • #{l.entry_hash}</span>
-                </div>
-              ))}
-          </div>
-        </div>
+        <AuditTrailPanel
+          logs={auditLogs}
+          onMessage={showToast}
+          exportButton={
+            <button type="button" onClick={() => downloadFile('/api/college-admin/audit/export', 'college_audit_logs.csv')} className="px-3 py-1.5 rounded-xl bg-brand text-brand-on font-semibold flex items-center gap-1.5 cursor-pointer">
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          }
+        />
       )}
 
       {/* C8. SETTINGS & INTEGRATIONS */}

@@ -5,7 +5,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from .. import observability
 from ..auth import PRIVILEGED_ROLES, require_roles
@@ -241,6 +241,51 @@ def _check_anchor(chain_key: int, result: dict) -> dict:
                  ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP""",
               [ANCHOR_PREFIX + str(chain_key), value])
     return status
+
+
+@router.get("/main-admin/tenancy/check")
+def tenancy_check(current_user: dict = Depends(MAIN_ADMIN)):
+    """Rows that point across colleges, and whether this database respects its silo setting. Ids and counts only."""
+    from ..services import tenancy
+    return tenancy.report()
+
+
+@router.get("/main-admin/authz-matrix")
+def authz_matrix(request: Request, current_user: dict = Depends(MAIN_ADMIN)):
+    """Which roles can call which routes, read from the running application (not from a document that can go stale)."""
+    from ..services import authz
+    return {**authz.matrix(request.app), "routes": authz.route_access(request.app)}
+
+
+@router.get("/main-admin/security/keys")
+def key_separation(current_user: dict = Depends(MAIN_ADMIN)):
+    """Which secrets are set, whether any two share a value, and the rate-limit configuration. Names and verdicts only, never a key."""
+    from ..services import keysep, ratelimit
+    return {**keysep.report(), "rateLimits": {"enabled": ratelimit.enabled(), "perMinute": ratelimit.limits(), "store": ratelimit.store()}}
+
+
+@router.get("/main-admin/security/github-token")
+def github_token_scopes(current_user: dict = Depends(MAIN_ADMIN)):
+    """Whether the GitHub token the server uses could write to repositories. It should be read-only: the platform only reads public data."""
+    from anyio import from_thread
+    from ..services import github
+    return from_thread.run(github.token_scope_report)
+
+
+@router.get("/main-admin/rollout")
+def rollout_status(current_user: dict = Depends(MAIN_ADMIN)):
+    from ..services import rollout
+    return rollout.university_rollout()
+
+
+@router.get("/university/rollout")
+def university_rollout_status(current_user: dict = Depends(require_roles("university_admin", "main_admin"))):
+    """Go-live readiness of each college in the caller's university (a Main Admin sees every university)."""
+    from ..services import rollout
+    out = rollout.university_rollout(None if current_user["role"] == "main_admin" else current_user.get("universityId"))
+    if current_user["role"] != "main_admin":
+        out.pop("keys", None)                          # platform secrets are not a university's business
+    return out
 
 
 @router.get("/main-admin/audit/integrity")

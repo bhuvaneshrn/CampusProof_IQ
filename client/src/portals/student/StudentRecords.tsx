@@ -89,6 +89,22 @@ export const AssessmentHistoryPage: React.FC<StudentPageProps> = ({ onNavigate }
                   {(m.aiSummary.improvements || []).length > 0 && <div>Improve: {m.aiSummary.improvements.join('; ')}</div>}
                 </div>
               )}
+              {(m.lostMarks || []).length > 0 && (
+                <div className="p-2.5 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] text-xs space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[#4A433C]">Where you lost marks</div>
+                  {(m.weakTopicSummary || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1">{m.weakTopicSummary.map((t: any) => <Pill key={t.topic} tone="warn">{t.topic}: −{t.marksLost}</Pill>)}</div>
+                  )}
+                  {m.lostMarks.map((l: any, i: number) => (
+                    <div key={i} className="border-t border-[#EAE3D5] pt-1">
+                      <b>{l.round} · {l.item}</b> <span className="text-rose-700">−{l.marksLost}</span> <span className="text-[#7E746A]">[{l.topic}]</span>
+                      {l.question && <div>{l.question}</div>}
+                      <div className="text-[#6A6158]">Your answer: {l.yourAnswer}{l.correctAnswer ? ` · Correct: ${l.correctAnswer}` : ''}</div>
+                      {l.explanation && <div className="text-[#6A6158]">{l.explanation}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
               {(m.mentorReviews || []).map((r: any, i: number) => (
                 <div key={i} className="p-2.5 rounded-lg bg-brand-accent/10 border border-brand-accent/30 text-xs">
                   Mentor review by {show(r.mentor)}{r.pct != null ? ` — ${pct(r.pct)}` : ''}{r.verdict ? ` • ${r.verdict}` : ''}: {show(r.comments || r.recommendations)}

@@ -24,10 +24,11 @@ from ..db import query, query_all, query_one, safe_json_parse, transactional
 from ..security import EVIDENCE_TYPES, read_validated_upload, store_upload
 from ..services import attestations as att
 from ..services import evaluations as ev
+from ..services import integrity as ig
 from ..services import learning_tasks as lt
 from ..services import progress as pg
 from ..services.access import capabilities, changes as _changes, require_capability
-from ..services.audit import log_audit
+from ..services.audit import log_access, log_audit
 from .files_routes import UPLOAD_DIR, file_available, file_url_for
 
 router = APIRouter()
@@ -576,6 +577,7 @@ def student_detail(student_id: int, s: Scope = Depends(_scope)):
     """Everything about one allocated student, grouped by the sections of the mentor's student profile."""
     st = s.student(student_id, active=False)
     sid = st["id"]
+    log_access(s.user, "STUDENT_RECORD_VIEWED", s.cid, "student", sid, student_id=sid, details={"via": "mentor"})
     user = query_one("SELECT name, email, phone FROM users WHERE id = $1", [st["user_id"]]) or {}
     summary = (_summaries(s, [sid]) or [{}])[0]
     skills = query_all("SELECT * FROM skills WHERE student_id = $1 ORDER BY name", [sid])
@@ -1633,6 +1635,12 @@ def _decide_attestation(s: Scope, req: dict, body: Dict[str, Any]) -> dict:
     proficiency = _choice(body.get("proficiencyLevel"), att.PROFICIENCY_LEVELS, "proficiencyLevel")
     if decision == "reject" and not comments:
         raise HTTPException(status_code=400, detail="A reason is required to reject: explain why the evidence is insufficient.")
+    basis = None
+    if decision == "reject":
+        try:
+            basis = ig.check_basis(body.get("basis"))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     if decision == "resubmit" and not corrections:
         raise HTTPException(status_code=400, detail="List the corrections or additional evidence the student must provide.")
     if decision == "approve" and not proficiency:
@@ -1648,6 +1656,12 @@ def _decide_attestation(s: Scope, req: dict, body: Dict[str, Any]) -> dict:
     skill_name = _clean(body.get("skillName"), 120) or (skill or {}).get("name") or req.get("skill_name")
     if decision == "approve" and not skill and not skill_name:
         raise HTTPException(status_code=400, detail="Name the competency being confirmed (skillName).")
+    if decision == "approve":
+        # A skill is never verified from a claim alone: there must be evidence behind it, or the mentor's own assessment on this request.
+        all_ev = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [req["student_id"]])
+        has_proof = bool(att.evidence_for(req, skill_name, all_ev)) or bool(observations) or evaluation is not None or score is not None or bool(att.evidence_ids(req))
+        if not has_proof:
+            raise HTTPException(status_code=422, detail="There is no proof for this skill yet. Ask the student to attach evidence, or record what you observed (observations, a rubric or a score) before approving.")
     if decision == "approve" and not skill:
         skill = att.find_or_create_skill(req["student_id"], s.cid, skill_name)
 
@@ -1671,7 +1685,7 @@ def _decide_attestation(s: Scope, req: dict, body: Dict[str, Any]) -> dict:
 
     event = {"approve": "approved", "reject": "rejected", "resubmit": "resubmission_requested"}[decision]
     att.record_event(req, s.user, event, old, new_status, comments, observations, corrections if decision == "resubmit" else None,
-                     proficiency, score, (evaluation or {}).get("scores"), att.snapshot(req))
+                     proficiency, score, (evaluation or {}).get("scores"), {**att.snapshot(req), **({"decisionBasis": basis} if basis else {})})
     title = {"approve": f"Competency confirmed: {skill_name or req['title']}", "reject": f"Attestation declined: {skill_name or req['title']}",
              "resubmit": f"More evidence needed: {skill_name or req['title']}"}[decision]
     message = {"approve": f"{s.user['name']} confirmed your {skill_name} competency at {proficiency} level." + (f" {comments}" if comments else ""),
@@ -1680,7 +1694,8 @@ def _decide_attestation(s: Scope, req: dict, body: Dict[str, Any]) -> dict:
     _audit(s.user, {"approve": "MENTOR_ATTESTATION_APPROVED", "reject": "MENTOR_ATTESTATION_REJECTED",
                     "resubmit": "MENTOR_ATTESTATION_RESUBMISSION_REQUESTED"}[decision], s.cid, "mentor_request", req["id"],
            {"studentId": req["student_id"], "skill": skill_name, "proficiency": proficiency, "score": score,
-            "status": {"from": old, "to": new_status}, "comments": comments, "corrections": corrections if decision == "resubmit" else None})
+            "status": {"from": old, "to": new_status}, "comments": comments, "corrections": corrections if decision == "resubmit" else None,
+            "decisionBasis": basis})
     return {"message": {"approve": f"Approved: {skill_name} is now Verified on the student's profile.",
                         "reject": "Rejected; the student has been told why.",
                         "resubmit": "Returned to the student with your corrections."}[decision],
@@ -1774,6 +1789,7 @@ def _viva_event(s: Scope, req: dict, event: str, to_status: Optional[str], note:
 
 def _viva_attempt_out(r: dict) -> dict:
     return {**r, "questions": safe_json_parse(r.get("questions_json"), []) or [], "rubric": safe_json_parse(r.get("rubric_json"), {}) or {},
+            "liveModification": safe_json_parse(r.get("live_modification_json"), None), "coherence": safe_json_parse(r.get("coherence_json"), None),
             "outcomeLabel": ev.VIVA_OUTCOMES.get(r.get("outcome"), r.get("outcome")),
             "trendLabel": ev.TREND_LABELS.get(r.get("trend"), r.get("trend")),
             "delta": ev.delta(r.get("score_pct"), r.get("previous_score_pct"))}
@@ -1846,6 +1862,31 @@ def viva_sources(student_id: int, s: Scope = Depends(_scope)):
                     "detail": f"Attempt #{a['id']} • {_day(a.get('created_at')) or ''} • {ev.machine_overall(a)['pct']}%", "url": None})
     skills = query_all("SELECT id, name, state FROM skills WHERE student_id = $1 ORDER BY name", [sid])
     return {"sources": out, "skills": skills}
+
+
+@router.get("/mentor/integrity/brief")
+def integrity_brief(studentId: int, skill: Optional[str] = None, evidenceId: Optional[int] = None, s: Scope = Depends(_scope)):
+    """Repository-specific preparation for a walkthrough: what the repo analysis supports or does not, questions about this
+    repository and a live-modification task. Advisory only: it changes nothing and cannot decide anything."""
+    s.need("evaluation")
+    st = s.student(studentId, active=False)
+    rows = query_all("SELECT * FROM evidence_items WHERE student_id = $1 ORDER BY id DESC", [st["id"]])
+    if evidenceId is not None:
+        row = next((e for e in rows if e["id"] == evidenceId), None)
+        if not row:
+            raise HTTPException(status_code=404, detail="That evidence was not found for this student.")
+    else:
+        row = next((e for e in rows if _is_github(e) and safe_json_parse(e.get("github_analysis_json"), {})), None)
+    analysis = safe_json_parse(row.get("github_analysis_json"), {}) if row else None
+    consented = (safe_json_parse(st.get("consent_json"), {}) or {}).get("githubReadOnly") is True
+    if not consented:
+        analysis = None      # the student has not (or no longer) allowed their GitHub data to be read
+    url = (row or {}).get("source_url") or st.get("github_project_url")
+    out = {"githubConsent": consented, "repoUrl": url, "evidenceId": (row or {}).get("id"), "coherence": ig.coherence(analysis, st, skill),
+           "plan": ig.walkthrough_plan(analysis, skill, url), "liveModificationOutcomes": ig.MODIFICATION_OUTCOMES,
+           "coherenceAssessments": ig.COHERENCE_ASSESSMENTS, "adverseBases": ig.HUMAN_BASES}
+    _audit(s.user, "MENTOR_INTEGRITY_BRIEF_VIEWED", s.cid, "student", st["id"], {"studentId": st["id"], "evidenceId": out["evidenceId"]})
+    return out
 
 
 def _resolve_viva_source(st_id: int, source_type: Optional[str], source_id: Any) -> Optional[dict]:
@@ -2077,6 +2118,11 @@ def evaluate_viva(req_id: int, body: Dict[str, Any], s: Scope = Depends(_scope))
     code_notes = _clean(body.get("codeNotes"), 4000)
     proficiency = _choice(body.get("proficiencyLevel"), att.PROFICIENCY_LEVELS, "proficiencyLevel")
     _rubric_total("viva", body.get("rubric"))  # validate before anything is written
+    try:
+        integrity = ig.check_integrity_input(body.get("liveModification"), body.get("coherence"))
+        basis = ig.check_basis(body.get("basis")) if outcome == "not_competent" else None
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not _choice(body.get("verdict"), VERDICTS, "verdict"):
         raise HTTPException(status_code=400, detail="Choose an overall verdict.")
     evaluation = _save_evaluation(s, "viva", req["id"], req["student_id"], body.get("rubric"), body.get("verdict"), observations)
@@ -2091,13 +2137,15 @@ def evaluate_viva(req_id: int, body: Dict[str, Any], s: Scope = Depends(_scope))
     row = query_one(
         """INSERT INTO viva_evaluations (college_id, request_id, student_id, mentor_id, evaluator_id, evaluator_name, subject_key, subject_label,
                attempt_no, questions_json, rubric_json, understanding, explanation, total_score, max_score, score_pct, previous_score_pct,
-               trend, verdict, outcome, code_reviewed, code_notes, observations, comments, strengths, recommendations, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *""",
+               trend, verdict, outcome, code_reviewed, code_notes, observations, comments, strengths, recommendations, created_at,
+               live_modification_json, coherence_json, decision_basis)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30) RETURNING *""",
         [s.cid, req["id"], req["student_id"], s.mid, s.user["id"], s.user["name"], subject, req.get("source_label") or req["title"],
          attempt_no, json.dumps(questions), json.dumps(evaluation["scores"]), evaluation["scores"].get("understanding"),
          evaluation["scores"].get("walkthrough"), evaluation["total"], evaluation["max"], score_pct, previous_pct, trend,
          evaluation["verdict"], outcome, bool(code_notes) or bool(body.get("codeReviewed")), code_notes, observations, comments,
-         strengths, recommendations, now])
+         strengths, recommendations, now, json.dumps(integrity.get("liveModification")) if integrity.get("liveModification") else None,
+         json.dumps(integrity.get("coherence")) if integrity.get("coherence") else None, basis])
     status = {"passed": "completed", "follow_up": "follow_up", "not_competent": "rejected"}[outcome]
     summary = f"{ev.VIVA_OUTCOMES[outcome]}: {evaluation['total']}/{evaluation['max']} ({score_pct}%)"
     query("""UPDATE mentor_requests SET status = $1, score = $2, rubric_notes = $3, outcome_notes = $4, decided_by = $5, decided_at = $6,
@@ -2127,7 +2175,9 @@ def evaluate_viva(req_id: int, body: Dict[str, Any], s: Scope = Depends(_scope))
             "success" if outcome == "passed" else "warning")
     _audit(s.user, "MENTOR_VIVA_EVALUATED", s.cid, "mentor_request", req["id"],
            {"studentId": req["student_id"], "attempt": attempt_no, "scorePct": score_pct, "previousPct": previous_pct, "trend": trend,
-            "outcome": outcome, "skillId": req.get("skill_id")})
+            "outcome": outcome, "skillId": req.get("skill_id"), "decisionBasis": basis,
+            "liveModification": (integrity.get("liveModification") or {}).get("outcome"),
+            "coherence": (integrity.get("coherence") or {}).get("assessment")})
     return {"message": f"Attempt {attempt_no} recorded. {summary}." + (f" {skill_note}" if skill_note else ""),
             "attempt": _viva_attempt_out(row), "status": status}
 
@@ -2959,9 +3009,20 @@ def update_profile(body: Dict[str, Any], s: Scope = Depends(_scope)):
         if not isinstance(skills, list):
             raise HTTPException(status_code=400, detail="skills must be a list.")
         skills = [str(x).strip()[:60] for x in skills if str(x).strip()][:30]
-    query("""UPDATE mentors SET bio = COALESCE($1, bio), office_hours = COALESCE($2, office_hours), phone = COALESCE($3, phone),
-             skills_json = COALESCE($4, skills_json), department = COALESCE($5, department) WHERE id = $6""",
-          [_clean(body.get("bio"), 2000), _clean(body.get("officeHours"), 300), _clean(body.get("phone"), 40),
-           json.dumps(skills) if skills is not None else None, _clean(body.get("department"), 80), s.mid])
-    _audit(s.user, "MENTOR_PROFILE_UPDATED", s.cid, "mentor", s.mid, {"fields": sorted(k for k in body if body.get(k) is not None)})
+    # Text fields: key absent -> keep; key present (even blank) -> set, so a mentor can clear a value.
+    sets, params = [], []
+    for key, col, limit in (("bio", "bio", 2000), ("officeHours", "office_hours", 300), ("phone", "phone", 40)):
+        if key in body:
+            params.append(_clean(body.get(key), limit))
+            sets.append(f"{col} = ${len(params)}")
+    if skills is not None:
+        params.append(json.dumps(skills))
+        sets.append(f"skills_json = ${len(params)}")
+    if body.get("department") is not None:
+        params.append(_clean(body.get("department"), 80))
+        sets.append(f"department = ${len(params)}")
+    if sets:
+        params.append(s.mid)
+        query(f"UPDATE mentors SET {', '.join(sets)} WHERE id = ${len(params)}", params)
+    _audit(s.user, "MENTOR_PROFILE_UPDATED", s.cid, "mentor", s.mid, {"fields": sorted(k for k in body)})
     return {"message": "Profile saved."}

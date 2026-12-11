@@ -160,6 +160,9 @@ def attempt_items(attempt: dict, drive: Optional[dict]) -> List[dict]:
 
     if "aptitude" in rounds:
         questions = _list(drive.get("aptitude_questions_json"))
+        served = ans.get("servedAptitude")            # per-student set (ED-09); older attempts saw the whole bank
+        if isinstance(served, list):
+            questions = [questions[j] for j in served if isinstance(j, int) and 0 <= j < len(questions)]
         chosen_map = _dict(ans.get("aptitudeAnswers"))
         if questions and chosen_map:
             per = rounds["aptitude"]["total"] / len(questions)

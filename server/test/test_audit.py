@@ -205,3 +205,27 @@ def test_backdated_entry_with_recomputed_hash_is_detected(env):
     env.db.query("INSERT INTO audit_logs (college_id, university_id, actor_id, actor_name, actor_role, action, target_type, target_id, details_json, prev_hash, entry_hash, chain_key, seq, ts, hash_version) VALUES (1,1,9,'Forger','tnp_officer','BACKDATED','system','','{}',$1,$2,1,2,$3,1)", [head["entry_hash"], h2, old_ts])
     result = env.audit.verify_chain(1)
     assert not result["ok"] and result["reason"] == "timestamp_out_of_order" and result["firstBadSeq"] == 2
+
+
+def test_result_is_stated_in_words_and_legacy_rows_are_not_called_tampering(env):
+    for i in range(3): log(env, 1, f"A{i}")
+    env.db.query("INSERT INTO audit_logs (college_id, action) VALUES (1, 'OLD_PRE_HASH_ROW')")      # written before hashing existed: no seq
+    r = env.audit.verify_chain(1)
+    assert r["ok"] and r["status"] == "intact" and "3 protected entries" in r["message"] and r["verifiedAt"]
+    assert r["legacyUnverifiedRows"] == 1 and "not a sign of tampering" in r["legacyNote"]
+    attacker(env)
+    env.db.query("UPDATE audit_logs SET action = 'FORGED' WHERE seq = 2")
+    bad = env.audit.verify_chain(1)
+    assert bad["status"] == "tamper_detected" and "entry 2" in bad["message"] and "hash" in bad["message"]
+
+
+def test_access_log_records_a_read_once_per_window_per_person_and_target(env):
+    me, other = {"id": 7, "name": "Mentor", "role": "mentor"}, {"id": 8, "name": "Officer", "role": "tnp_officer"}
+    for _ in range(3): env.audit.log_access(me, "STUDENT_RECORD_VIEWED", 1, "student", 10, student_id=10)
+    env.audit.log_access(me, "STUDENT_RECORD_VIEWED", 1, "student", 11, student_id=11)
+    env.audit.log_access(other, "STUDENT_RECORD_VIEWED", 1, "student", 10, student_id=10)
+    rows = env.db.query_all("SELECT actor_id, target_id FROM audit_logs WHERE action = 'STUDENT_RECORD_VIEWED' ORDER BY seq")
+    assert [(r["actor_id"], r["target_id"]) for r in rows] == [(7, "10"), (7, "11"), (8, "10")]
+    assert env.audit.verify_chain(1)["ok"]
+    env.audit.log_access(me, "STUDENT_RECORD_VIEWED", 1, "student", 10, student_id=10, dedupe_minutes=0)
+    assert env.db.query_one("SELECT COUNT(*) AS n FROM audit_logs WHERE actor_id = 7 AND target_id = '10'")["n"] == 2

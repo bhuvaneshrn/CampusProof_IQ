@@ -1,5 +1,7 @@
 import { RegistrationWindowText } from '../components/MockRegistration';
 import React, { useEffect, useRef, useState } from 'react';
+import { StudentCredentialsPanel } from '../components/CredentialsPanel';
+import { StudentPrivacyPanel } from '../components/PrivacyPanels';
 import {
   LayoutDashboard,
   User,
@@ -39,6 +41,8 @@ import {
   Bell,
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+import { LeetCodeSync } from '../components/LeetCodeSync';
+import { GitHubOwnership } from '../components/GitHubOwnership';
 import { apiRequest, downloadFile } from '../lib/api';
 import { AtsResumeScorer } from '../components/AtsResumeScorer';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
@@ -934,6 +938,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             </div>
           </div>
 
+          <GitHubOwnership username={profile.github_username} verifiedUsername={profile.github_verified_username} onMessage={showToast} onDone={loadDashboard} />
+          <LeetCodeSync initialUsername={profile.leetcode_username || ''} solved={profile.leetcode_solved} source={profile.leetcode_source} syncedAt={profile.leetcode_synced_at} onMessage={showToast} onDone={loadDashboard} />
+
           {/* Academic & Interested Role Profile Settings (Synced with Recruiter Search & Drive Eligibility) */}
           <form
             onSubmit={async (e) => {
@@ -950,7 +957,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     cgpa: profCgpa !== '' ? Number(profCgpa) : undefined,
                     twelfthPct: prof12th !== '' ? Number(prof12th) : undefined,
                     backlogs: profBacklogs !== '' ? Number(profBacklogs) : undefined,
-                    targetRoles: rolesArr.length ? rolesArr : ['Backend Developer'],
+                    targetRoles: rolesArr.length ? rolesArr : undefined,
                     address: profAddress,
                     phone: profPhone,
                     email: profEmail,
@@ -1379,7 +1386,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   )}
                   <div className="text-xs text-[#4A433C]">{s.explanation}</div>
                   <div className="text-[11px] text-[#7E746A] flex justify-between pt-1">
-                    <span>Taxonomy: {s.taxonomy_code}</span>
+                    <span>Standards mapping: see Portable credentials below</span>
                     <span>Expires: {s.expires_at || 'N/A'}</span>
                   </div>
                   {s.state === 'Expired' && (
@@ -1401,6 +1408,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )}
 
       {/* S5. TARGET ROLE & SKILL GAP (server-computed; same definition as every other view) */}
+      {activePage === 'skills' && <div className="px-1"><StudentCredentialsPanel onMessage={showToast} /></div>}
       {activePage === 'gap' && <SkillsGapPage onToast={showToast} onNavigate={onNavigate} onGenerateTasks={handleGenerateTasks} />}
 
       {/* S6. LEARNING TASKS (mentor-assigned + learning path) */}
@@ -2094,51 +2102,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )}
 
       {/* S12. PRIVACY & CONSENT CENTRE */}
-      {activePage === 'privacy' && (
-        <div className="space-y-5">
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
-            <h3 className="text-base font-bold text-[#17151B]">India DPDP Act 2023 — Consent & Data Principal Controls</h3>
-            <p className="text-xs text-[#6A6158]">
-              You control read-only GitHub ingestion, AI skill profiling, and recruiter visibility. Withdrawing consent immediately stops external sharing.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {[
-                ['githubReadOnly', 'GitHub Read-Only Ingestion'],
-                ['recruiterVisible', 'Visible to Approved Recruiters'],
-                ['aiProfiling', 'AI Gap-Bridging & Resume Assistance'],
-              ].map(([key, label]) => {
-                const active = profile.consent?.[key] !== false;
-                return (
-                  <div key={key} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#17151B]">{label}</span>
-                    <button
-                      onClick={async () => {
-                        await apiRequest('/api/student/privacy', {
-                          method: 'PUT',
-                          body: JSON.stringify({ [key]: !active }),
-                        });
-                        showToast('Consent preferences updated & logged to audit trail.');
-                        loadDashboard();
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                        active ? 'bg-brand-accent text-brand-accent-on' : 'bg-rose-600/12 text-rose-700'
-                      }`}
-                    >
-                      {active ? 'Active' : 'Withdrawn'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <button
-              onClick={() => downloadFile('/api/student/privacy/export', 'My_CampusProof_DPDP_Data.json')}
-              className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
-            >
-              <Download className="w-4 h-4" /> Download My Complete Data (DPDP Export)
-            </button>
-          </div>
-        </div>
-      )}
+      {activePage === 'privacy' && <StudentPrivacyPanel onMessage={showToast} />}
 
       {/* S13. ED CHAT (CONVERSATIONAL MENTOR) */}
       {activePage === 'chatbot' && (

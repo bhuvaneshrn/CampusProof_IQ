@@ -204,8 +204,8 @@ def competency_comparison(before: Optional[Dict[str, dict]], now: Dict[str, dict
 def series_comparison(values: List[Optional[float]]) -> dict:
     """First vs latest, and the earlier attempts' average vs the recent attempts' average."""
     vals = [v for v in values if v is not None]
-    if not vals:
-        return {"count": 0}
+    if not vals:                                           # same keys as a real comparison, so a page never reads a field off nothing
+        return {"count": 0, "firstVsLatest": None, "earlierVsRecent": None, "best": None, "worst": None}
     recent_n = 2 if len(vals) >= 4 else 1
     earlier, recent = vals[:-recent_n], vals[-recent_n:]
     return {

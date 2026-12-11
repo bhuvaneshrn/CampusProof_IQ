@@ -266,9 +266,54 @@ def verify_chain(chain_key: int, batch: int = 1000) -> dict:
     return _with_legacy(result, chain_key)
 
 
+REASONS = {
+    "seq_gap": "an entry is missing from the sequence",
+    "prev_hash_mismatch": "an entry no longer links to the one before it",
+    "hash_mismatch": "an entry's content does not match its stored hash",
+    "timestamp_invalid": "an entry has an unreadable timestamp",
+    "timestamp_in_future": "an entry is dated in the future",
+    "timestamp_out_of_order": "an entry is dated earlier than the one before it",
+}
+
+
+def _verdict(result: dict) -> dict:
+    """Plain-language result so every screen presents the same thing. Only a failed hash check is 'tamper_detected';
+    entries written before hashing existed are reported separately and are not treated as tampering."""
+    legacy = int(result.get("legacyUnverifiedRows") or 0)
+    if not result["ok"]:
+        result["status"] = "tamper_detected"
+        result["message"] = f"Check failed at entry {result['firstBadSeq']}: {REASONS.get(result['reason'], result['reason'])}."
+    else:
+        result["status"] = "intact"
+        result["message"] = f"All {result['entriesChecked']} protected entries verified: the sequence is unbroken and every hash matches."
+    if legacy:
+        result["legacyNote"] = (f"{legacy} older entr{'y' if legacy == 1 else 'ies'} pre-date hash protection and cannot be verified. "
+                                "This is a limit of the old records, not a sign of tampering.")
+    result["verifiedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return result
+
+
+def log_access(user: dict, action: str, college_id: Optional[int], target_type: str, target_id: Any, student_id: Optional[int] = None,
+               details: Optional[dict] = None, dedupe_minutes: int = 10) -> None:
+    """Record that someone READ personal data. The same person reading the same thing again within `dedupe_minutes` is one
+    entry, so an open page that refreshes does not flood the chain. Never raises into the request: a read must not fail
+    because its access note could not be written (writes that change data still use log_audit, which is strict)."""
+    try:
+        ensure_audit_schema()
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=dedupe_minutes)).isoformat(timespec="microseconds")
+        seen = dedupe_minutes > 0 and query_one("SELECT 1 AS x FROM audit_logs WHERE actor_id = $1 AND action = $2 AND target_type = $3 AND target_id = $4 AND ts >= $5 LIMIT 1",
+                                                [user["id"], action, target_type, str(target_id), cutoff])
+        if seen:
+            return
+        log_audit(action, college_id=college_id, actor_id=user["id"], actor_name=user.get("name") or "", actor_role=user.get("role") or "",
+                  target_type=target_type, target_id=target_id, details=details or {}, student_id=student_id)
+    except Exception as err:                                    # pragma: no cover
+        _record_failure(action, err)
+
+
 def _with_legacy(result: dict, chain_key: int) -> dict:
     sql = ("SELECT COUNT(*) AS cnt FROM audit_logs WHERE seq IS NULL AND college_id IS NULL" if chain_key == PLATFORM_CHAIN
            else "SELECT COUNT(*) AS cnt FROM audit_logs WHERE seq IS NULL AND college_id = $1")
     row = query_one(sql, [] if chain_key == PLATFORM_CHAIN else [chain_key])
     result["legacyUnverifiedRows"] = int((row or {}).get("cnt") or 0)      # pre-patch rows: cannot be verified
-    return result
+    return _verdict(result)

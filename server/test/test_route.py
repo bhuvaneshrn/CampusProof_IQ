@@ -16,7 +16,9 @@ def fake_query_one(sql, params=None):
     if "FROM recruiter_shortlists WHERE recruiter_id" in s: return T.get("dup")
     if s.startswith("INSERT INTO recruiter_shortlists"): INSERTS.append(params); return {"id": 99, "student_id": params[1]}
     if "FROM student_profiles WHERE user_id" in s: return T.get("profile")
+    if s.startswith("SELECT consent_json FROM student_profiles WHERE id"): return T.get(("student_profiles", params[0]))
     if "FROM skills WHERE id = $1 AND student_id" in s: return T.get(("skill", params[0]))
+    if s.startswith("SELECT status FROM appeals WHERE id"): return {"status": "accepted"}   # the conditional UPDATE took effect
     if "FROM appeals WHERE id = $1 AND student_id" in s: return T.get(("appeal", params[0]))
     if "FROM evidence_items WHERE id = $1 AND student_id" in s: return T.get(("ev", params[0]))
     return None
@@ -55,12 +57,26 @@ def mods(auth):
     svc.progress = pgm
     spec = importlib.util.spec_from_file_location("app.services.access", ROOT / "app" / "services" / "access.py")
     acc = importlib.util.module_from_spec(spec); sys.modules["app.services.access"] = acc; spec.loader.exec_module(acc)
+    spec = importlib.util.spec_from_file_location("app.services.explain", ROOT / "app" / "services" / "explain.py")
+    exm = importlib.util.module_from_spec(spec); sys.modules["app.services.explain"] = exm; spec.loader.exec_module(exm)  # pure module
+    svc.explain = exm
+    spec = importlib.util.spec_from_file_location("app.services.agents", ROOT / "app" / "services" / "agents.py")
+    agm = importlib.util.module_from_spec(spec); sys.modules["app.services.agents"] = agm; spec.loader.exec_module(agm)  # real module, fake db
+    spec = importlib.util.spec_from_file_location("app.services.question_bank", ROOT / "app" / "services" / "question_bank.py")
+    qbm = importlib.util.module_from_spec(spec); sys.modules["app.services.question_bank"] = qbm; spec.loader.exec_module(qbm)  # pure module
     spec = importlib.util.spec_from_file_location("app.services.consistency", ROOT / "app" / "services" / "consistency.py")
     con = importlib.util.module_from_spec(spec); sys.modules["app.services.consistency"] = con; spec.loader.exec_module(con)  # real module, fake db
     svc.access = acc
+    spec = importlib.util.spec_from_file_location("app.services.kpis", ROOT / "app" / "services" / "kpis.py")
+    kpm = importlib.util.module_from_spec(spec); sys.modules["app.services.kpis"] = kpm; spec.loader.exec_module(kpm)  # pure module
+    spec = importlib.util.spec_from_file_location("app.services.stage", ROOT / "app" / "services" / "stage.py")
+    stg = importlib.util.module_from_spec(spec); sys.modules["app.services.stage"] = stg; spec.loader.exec_module(stg)  # real module, fake db
     spec = importlib.util.spec_from_file_location("app.services.student_portal", ROOT / "app" / "services" / "student_portal.py")
     spm = importlib.util.module_from_spec(spec); sys.modules["app.services.student_portal"] = spm; spec.loader.exec_module(spm)  # real module, fake db
     svc.student_portal = spm
+    spec = importlib.util.spec_from_file_location("app.services.appeal_flow", ROOT / "app" / "services" / "appeal_flow.py")
+    apf = importlib.util.module_from_spec(spec); sys.modules["app.services.appeal_flow"] = apf; spec.loader.exec_module(apf)  # real module, fake db
+    svc.appeal_flow = apf
     routes = types.ModuleType("app.routes"); routes.__path__ = [str(ROOT / "app" / "routes")]; sys.modules["app.routes"] = routes
     out = []
     for n in ("roles_routes", "student_routes"):
@@ -112,7 +128,7 @@ def test_ai_approval_rules(mods):
 
 def test_appeal_needs_reason_status_and_open_state(mods):
     r, _ = mods; tnp = U(1, "tnp_officer", 1)
-    T[("appeals", 1)] = {"id": 1, "college_id": 1, "status": "open"}; T[("appeals", 2)] = {"id": 2, "college_id": 1, "status": "accepted"}
+    T[("appeals", 1)] = {"id": 1, "college_id": 1, "status": "open", "student_id": 9}; T[("appeals", 2)] = {"id": 2, "college_id": 1, "status": "accepted"}
     for aid, body, c in [(1, {"status": "accepted"}, 400), (1, {"status": "maybe", "officerReason": "x"}, 400), (2, {"status": "rejected", "officerReason": "x"}, 409)]:
         with pytest.raises(HTTPException) as e: run(r.decide_appeal(aid, body, tnp))
         assert code(e) == c
@@ -133,9 +149,10 @@ def test_mentor_evaluate_does_not_complete_or_wipe_notes(mods):
 
 def test_interview_feedback_ownership_and_validation(mods):
     r, _ = mods; rec = U(7, "recruiter", 1)
-    T[("drive_applications", 1)] = {"id": 1, "college_id": 1, "drive_id": 10, "student_id": 1}
+    T[("drive_applications", 1)] = {"id": 1, "college_id": 1, "drive_id": 10, "student_id": 5}
     T[("drive_applications", 2)] = {"id": 2, "college_id": 1, "drive_id": 11}
     T[("drive_applications", 3)] = {"id": 3, "college_id": 2, "drive_id": 12}
+    T[("student_profiles", 5)] = {"id": 5, "college_id": 1, "consent_json": '{"recruiterVisible": true}'}
     T[("drives", 10)] = {"recruiter_id": 7, "company_name": "Example"}; T[("drives", 11)] = {"recruiter_id": 8}; T[("drives", 12)] = {"recruiter_id": 7}
     for aid in (2, 3):
         with pytest.raises(HTTPException) as e: run(r.record_interview_feedback(aid, {"stage": "Offered"}, rec))
@@ -164,14 +181,7 @@ def test_shortlist_requires_same_college_consent_and_own_drive(mods):
 
 
 # ---------------- student_routes fixes
-def test_privacy_export_never_selects_password_or_foreign_audit_rows(mods):
-    _, s = mods; stu = U(100, "student", 1)
-    T["profile"] = {"id": 1, "college_id": 1}; T[("userfull", 100)] = {"id": 100, "name": "A", "email": "a@x"}
-    out = run(s.export_privacy(stu))
-    assert "password_hash" not in json.dumps(out)
-    assert not any("password_hash" in q or re.search(r"SELECT \* FROM users", q) for q in SQLS)
-    audit_sql = next(q for q in SQLS if "FROM audit_logs" in q)
-    assert "target_type = 'student'" in audit_sql and "actor_role = 'student'" in audit_sql
+# test_privacy_export_never_selects_password_or_foreign_audit_rows moved to test_privacy_lifecycle.py (the export now lives in services/privacy.py and runs against a real database)
 
 def test_mock_drive_answer_key_stripped(mods):
     _, s = mods

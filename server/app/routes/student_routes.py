@@ -33,6 +33,8 @@ from functools import partial
 from anyio import from_thread
 from .files_routes import file_available, file_url_for
 
+from ..services import agents, explain, question_bank as qb
+
 router = APIRouter()
 
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
@@ -56,6 +58,14 @@ ROLE_REQUIREMENTS = {
         "preferred": ["Kubernetes", "TypeScript"],
     },
 }
+
+
+def _need(student: dict, purpose: str, what: str) -> None:
+    from ..services import privacy as pv
+    try:
+        pv.require_purpose(student, purpose, what)
+    except pv.ConsentError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
 
 
 def _get_student_context(user_id: int):
@@ -166,6 +176,8 @@ def update_profile(body: Dict[str, Any], current_user: dict = Depends(require_ro
                github_connected = CASE WHEN COALESCE($8, github_username, '') <> '' OR COALESCE($9, github_project_url, '') <> '' THEN TRUE ELSE github_connected END,
                leetcode_username = COALESCE($10, leetcode_username),
                leetcode_solved = COALESCE($11, leetcode_solved),
+               leetcode_source = CASE WHEN $11 IS NOT NULL THEN 'self_reported' ELSE leetcode_source END,
+               leetcode_synced_at = CASE WHEN $11 IS NOT NULL THEN NULL ELSE leetcode_synced_at END,
                address = COALESCE($12, address),
                phone = COALESCE($13, phone),
                parent_phone = COALESCE($14, parent_phone),
@@ -297,7 +309,9 @@ def ground_resume(resume: dict, student: dict, user: dict, college: Optional[dic
     achievements = [f"{e['title']} (verified {str(e.get('type') or '').replace('_', ' ')})" for e in evidence
                     if e.get("status") == "Verified" and e.get("type") in ("certificate", "competition", "achievement", "lab_work")]
     if student.get("leetcode_solved"):
-        achievements.append(f"Solved {student['leetcode_solved']} problems on LeetCode (self-reported)")
+        how = (f"fetched from their public LeetCode profile on {str(student['leetcode_synced_at'])[:10]}, ownership of the account not verified"
+               if student.get("leetcode_source") == "fetched" and student.get("leetcode_synced_at") else "self-reported")
+        achievements.append(f"Solved {student['leetcode_solved']} problems on LeetCode ({how})")
     resume["achievements"] = achievements
     resume["education"] = {k: v for k, v in {
         "degree": f"B.E. / B.Tech in {_clean(student.get('branch'))}" if _clean(student.get("branch")) else None,
@@ -319,6 +333,7 @@ def generate_resume(body: Dict[str, Any], current_user: dict = Depends(require_r
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
 
+    _need(student, "aiProfiling", "Generating an AI resume")
     result = from_thread.run(partial(generate_resume_with_groq, student={**student, "collegeName": (college or {}).get("name")}, user=user, skills=skills, evidence=evidence, draft_resume_text=body.get("draftResumeText") or student.get("resume_text"), target_role=body.get("targetRole")))
     result["resume"] = ground_resume(result["resume"], student, user, college, skills, evidence)
 
@@ -343,6 +358,7 @@ def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
     resume = safe_json_parse(student.get("generated_resume_json"), None)
     if not resume or not resume.get("summary"):
+        _need(student, "aiProfiling", "Generating an AI resume")
         gen = from_thread.run(partial(generate_resume_with_groq, student={**student, "collegeName": (college or {}).get("name")}, user=user, skills=skills, evidence=evidence, draft_resume_text=student.get("resume_text")))
         resume = gen["resume"]
     resume = ground_resume(resume, student, user, college, skills, evidence)   # always reflects the current records
@@ -440,15 +456,25 @@ def submit_evidence(request: Request, current_user: dict = Depends(require_roles
             query("UPDATE student_profiles SET resume_file_url = $1, resume_text = $2 WHERE id = $3", [file_url, extracted, student["id"]])
 
     if ev_type == "github_repo" and source_url:
+        _need(student, "githubReadOnly", "Reading a GitHub repository")
         try:
-            github_analysis = from_thread.run(partial(analyze_github_repository, source_url, student.get("github_username") or current_user["name"]))
+            github_analysis = from_thread.run(partial(analyze_github_repository, source_url, student.get("github_username") or None))
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err))
         if not final_skills and github_analysis.get("mappedSkills"):
             final_skills = github_analysis["mappedSkills"]
             inferred_from_repo = True
         top_user = (github_analysis.get("topMainBranchCommitter") or {}).get("username")
-        ai_suggestion = f"AI Profiler: {github_analysis['totalMembers']} contributor(s), top main committer @{top_user}. Recommended action: Verify linked languages."
+        owned = github_owner_verified(student)
+        github_analysis["identityProof"] = "ownership-verified" if owned else "self-declared"
+        if github_analysis.get("contributionVerified"):
+            who = f"declared user @{student.get('github_username')} IS a listed contributor" + (" (account ownership confirmed)" if owned else ", but account ownership is NOT confirmed (self-declared)")
+        elif student.get("github_username"):
+            who = f"declared user @{student.get('github_username')} was NOT found among the contributors"
+        else:
+            who = "no GitHub username is set on the profile, so authorship cannot be confirmed"
+        ai_suggestion = (f"AI Profiler: {github_analysis['totalMembers']} contributor(s); top main-branch committer @{top_user}; {who}. "
+                         "Recommended action: confirm authorship before verifying linked languages.")
         query(
             "UPDATE student_profiles SET github_connected = TRUE, github_project_url = COALESCE(github_project_url, $1) WHERE id = $2",
             [source_url, student["id"]],
@@ -548,7 +574,7 @@ def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("st
         raise HTTPException(status_code=409, detail=f"Skill is '{skill.get('state')}'; re-verification applies to Claimed or Expired skills.")
     name = skill["name"].lower()
     has_evidence = any(name in [str(s).lower() for s in (safe_json_parse(e.get("linked_skills_json"), []) or [])]
-                       for e in query_all("SELECT linked_skills_json FROM evidence_items WHERE student_id = $1", [student["id"]]))
+                       for e in query_all("SELECT linked_skills_json FROM evidence_items WHERE student_id = $1 AND status <> 'Rejected'", [student["id"]]))
     if not has_evidence:
         raise HTTPException(status_code=400, detail="Attach evidence linked to this skill before requesting re-verification.")
     query("UPDATE skills SET state = 'Evidence-linked', explanation = 'Re-verification requested by student.' WHERE id = $1 AND student_id = $2",
@@ -575,33 +601,40 @@ def reverify_skill(skill_id: int, current_user: dict = Depends(require_roles("st
 
 @router.post("/learning-path/generate")
 def generate_learning_path(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    from ..services import learning_path as lp
     _, student, _ = _get_student_context(current_user["id"])
-    target_role = body.get("targetRole") or "Backend Developer"
-    reqs = ROLE_REQUIREMENTS.get(target_role) or ROLE_REQUIREMENTS["Backend Developer"]
+    mine = safe_json_parse(student.get("target_roles_json"), []) or []
+    target_role = (body.get("targetRole") or (mine[0] if mine else "")).strip()
+    if not target_role:
+        raise HTTPException(status_code=400, detail="Choose a target role first (in your profile), so the path is built for the right requirements.")
+    reqs = ROLE_REQUIREMENTS.get(target_role)
+    if not reqs:
+        raise HTTPException(status_code=400, detail=f"No requirements are defined for \"{target_role}\". Choose one of: {', '.join(ROLE_REQUIREMENTS)}.")
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
-    verified_names = {s["name"].lower() for s in skills if s.get("state") == "Verified"}
+    verified_names = {s["name"].lower() for s in skills if lp._live_verified(s)}
 
     gaps = [s for s in (reqs["mustHave"] + reqs["preferred"]) if s.lower() not in verified_names]
     created = []
     for gap_skill in gaps[:3]:
-        exists = query_one(
-            "SELECT id FROM learning_tasks WHERE student_id = $1 AND LOWER(skill_name) = LOWER($2) AND status = 'pending'",
-            [student["id"], gap_skill],
-        )
-        if not exists:
-            ins = query_one(
-                """INSERT INTO learning_tasks (student_id, college_id, skill_name, title, description, task_type, due_date, status)
-                   VALUES ($1,$2,$3,$4,$5,'mini_project','2026-12-29','pending') RETURNING *""",
-                [
-                    student["id"],
-                    student["college_id"],
-                    gap_skill,
-                    f"Build & Push Verified {gap_skill} Proof Module",
-                    f"Create a focused project or assessment artifact demonstrating {gap_skill} for {target_role} and submit the repo/link.",
-                ],
-            )
+        ins = lp.create_task(student, gap_skill, f"Build & Push Verified {gap_skill} Proof Module",
+                             f"Create a focused project or assessment artifact demonstrating {gap_skill} for {target_role} and submit the repo/link.", "gap", None, None)
+        if ins:
+            ins["explanation"] = explain.explanation(
+                f"You do not yet have a verified {gap_skill}, and it is required for {target_role}. This task produces the evidence a reviewer needs to verify it.",
+                [explain.factor("Target role", target_role), explain.factor("Required skill", gap_skill, "not verified on your profile"), explain.factor("Task type", "mini project")],
+                explain.confidence(0.9, "data"), "rule", ["skills ledger", "target role requirements"])
             created.append(ins)
+    agents.record("gap", "generate_learning_tasks", student["college_id"], f"Compared the student with the {target_role} requirements and created {len(created)} task(s).",
+                  subject_type="student", subject_id=student["id"], student_id=student["id"], inputs={"targetRole": target_role, "gaps": gaps[:3]}, outputs={"created": len(created)})
     return {"message": f"Generated {len(created)} evidence-producing task(s) for {target_role}.", "created": created}
+
+
+@router.get("/learning-path/outcomes")
+def learning_path_outcomes(current_user: dict = Depends(require_roles("student"))):
+    """For each path task: did the skill reach Verified afterwards, and how did the next mock attempt compare?"""
+    from ..services import learning_path as lp
+    _, student, _ = _get_student_context(current_user["id"])
+    return lp.outcomes(student)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -878,7 +911,7 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
 
     student = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [current_user["id"]])
     drives = query_all(
-        "SELECT * FROM mock_drives WHERE college_id = $1 AND COALESCE(approval_status, 'approved') = 'approved' AND COALESCE(status, 'published') <> 'rejected' ORDER BY id DESC",
+        "SELECT * FROM mock_drives WHERE college_id = $1 AND COALESCE(approval_status, 'approved') = 'approved' AND COALESCE(status, 'published') NOT IN ('rejected', 'draft') ORDER BY id DESC",
         [student["college_id"]],
     )
     regs = query_all("SELECT * FROM mock_registrations WHERE college_id = $1", [student["college_id"]])
@@ -921,11 +954,17 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
                                         "registeredAt": str(my_reg.get("registered_at") or "") or None, "qualified": bool(my_reg.get("qualified"))},
             "myAttempts": [{"id": a["id"], "date": str(a.get("created_at") or ""), **{k: v for k, v in machine_overall(a).items()}} for a in my_attempts],
             "registeredCount": sum(1 for r in regs if r["mock_drive_id"] == d["id"]),
-            "machineQuestions": safe_json_parse(d.get("machine_questions_json"), []),
-            "codingQuestions": [{k: v for k, v in q.items() if k not in ("testCases", "expectedKeywords")} for q in (safe_json_parse(d.get("coding_questions_json"), []) or []) if isinstance(q, dict)],
+            "machineQuestions": [qb.public_question("machine", q) if isinstance(q, dict) else q for q in (safe_json_parse(d.get("machine_questions_json"), []) or [])],
+            "codingQuestions": [qb.public_question("coding", q) for q in (safe_json_parse(d.get("coding_questions_json"), []) or []) if isinstance(q, dict)],
             "paragraphQuestions": safe_json_parse(d.get("paragraph_questions_json"), []),
-            "interviewQuestions": safe_json_parse(d.get("interview_questions_json"), []),
+            "interviewQuestions": [qb.public_question("interview", q) if isinstance(q, dict) else q for q in (safe_json_parse(d.get("interview_questions_json"), []) or [])],
         }))
+        pool = safe_json_parse(d.get("aptitude_questions_json"), []) or []
+        mine = served_aptitude(pool, d["id"], student["id"], len(my_attempts))
+        out_drives[-1]["aptitudeQuestions"] = [{**qb.public_question("aptitude", q), "qid": i} for i, q in mine]
+        out_drives[-1]["aptitudePool"] = len(pool)
+        out_drives[-1]["aptitudeServed"] = len(mine)
+        out_drives[-1]["aptitudeShort"] = len(pool) < APTITUDE_PER_ATTEMPT
     return {
         "mockDrives": out_drives,
         "attempts": [
@@ -935,6 +974,8 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
                 "reasonCodes": safe_json_parse(a.get("reason_codes_json"), []),
                 "roundScores": safe_json_parse(a.get("round_scores_json"), {}),
                 "codingSubmissions": safe_json_parse(a.get("coding_submissions_json"), []),
+                "lostMarks": (safe_json_parse(a.get("answers_json"), {}) or {}).get("lostMarks", []),
+                "weakTopicSummary": (safe_json_parse(a.get("answers_json"), {}) or {}).get("weakTopicSummary", []),
             }
             for a in attempts
         ],
@@ -993,7 +1034,8 @@ def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(require
 def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     user, student, _ = _get_student_context(current_user["id"])
     # FIX: a student could previously submit to ANOTHER college's mock drive (lookup was by id only)
-    mock_drive = query_one("SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2", [mock_drive_id, student["college_id"]])
+    mock_drive = query_one("""SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2 AND COALESCE(approval_status, 'approved') = 'approved'
+                              AND COALESCE(status, 'published') NOT IN ('rejected', 'draft')""", [mock_drive_id, student["college_id"]])
     if not mock_drive:
         raise HTTPException(status_code=404, detail="Mock drive not found.")
 
@@ -1020,7 +1062,12 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     correct = 0
     weak_topics = []
     reason_codes = []
-    for idx, q in enumerate(apt_questions):
+    lost_marks = []
+    attempt_no = query_one("SELECT COUNT(*) AS n FROM mock_attempts WHERE mock_drive_id = $1 AND student_id = $2", [mock_drive["id"], student["id"]])["n"]
+    served = served_aptitude(apt_questions, mock_drive["id"], student["id"], int(attempt_no))
+    apt_total = 30 if served else 0
+    wrong = []
+    for idx, (bank_i, q) in enumerate(served):
         ans_val = apt_answers.get(str(idx)) if str(idx) in apt_answers else apt_answers.get(idx)
         try:
             chosen = int(ans_val) if ans_val is not None else -1
@@ -1033,33 +1080,52 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             if topic not in weak_topics:
                 weak_topics.append(topic)
             reason_codes.append(f"APT-Q{idx + 1}: Incorrect on {q.get('topic') or 'Concept'}")
+            opts = q.get("options") or []
+            wrong.append({"round": "Aptitude", "item": f"Q{idx + 1}", "topic": topic, "question": q.get("q"),
+                          "yourAnswer": opts[chosen] if 0 <= chosen < len(opts) else "Not answered",
+                          "correctAnswer": opts[int(q.get("ans", -1))] if 0 <= int(q.get("ans", -1)) < len(opts) else None,
+                          "explanation": q.get("explanation")})
+    apt_score = round((correct / len(served)) * apt_total) if served else 0
+    for w in wrong:
+        w["marksLost"] = round((apt_total - apt_score) / len(wrong), 2)
+    lost_marks.extend(wrong)
 
-    apt_total = 30
-    apt_score = round((correct / len(apt_questions)) * apt_total) if apt_questions else 20
-
-    machine_total = 20
+    machine_qs = safe_json_parse(mock_drive.get("machine_questions_json"), []) or []
+    machine_total = 20 if (machine_qs or machine_code.strip()) else 0
     machine_len = len(machine_code.strip())
     has_logic = any(kw in machine_code.lower() for kw in ("def ", "function ", "select ", "return ", "for ", "while ", "if "))
-    if machine_len > 60 and has_logic:
+    if not machine_total or not machine_len:
+        machine_score = 0                      # nothing submitted earns nothing
+    elif machine_len > 60 and has_logic:
         machine_score = 16
     elif machine_len > 25:
         machine_score = 12
     else:
         machine_score = 6
-    if machine_score < 14:
+    if machine_total and machine_score < 14:
         if "Coding / SQL Optimization" not in weak_topics:
             weak_topics.append("Coding / SQL Optimization")
-        reason_codes.append("MT-01: Solution lacked edge-case handling or full query logic")
+        reason_codes.append("MT-01: Solution lacked edge-case handling or full query logic" if machine_len else "MT-01: No machine-test solution was submitted")
+    if machine_total and machine_score < machine_total:
+        lost_marks.append({"round": "Machine Test", "item": "Machine test", "topic": "Coding / SQL Optimization", "marksLost": machine_total - machine_score,
+                           "yourAnswer": f"{machine_len} characters submitted" if machine_len else "Nothing submitted",
+                           "explanation": "Scored by length and presence of logic keywords (not executed). A fuller solution with logic and edge cases earns more."})
 
     # Coding assessment evaluation (if coding questions exist or coding submissions provided)
-    coding_total = 30 if (coding_questions or coding_submissions) else 0
+    def _marks(cq) -> int:
+        try:
+            return max(1, int(cq.get("marks") or 10)) if isinstance(cq, dict) else 10
+        except (TypeError, ValueError):
+            return 10
+    coding_items = coding_questions or (coding_submissions if isinstance(coding_submissions, list) else [])
+    coding_total = sum(_marks(cq) for cq in coding_items)
     coding_score = 0
     evaluated_coding = []
     from ..services import code_runner
     if coding_total > 0:
         subs = coding_submissions if isinstance(coding_submissions, list) else []
-        per_q_max = round(coding_total / max(1, len(coding_questions) or len(subs)))
-        for idx, cq in enumerate(coding_questions or subs):
+        for idx, cq in enumerate(coding_items):
+            per_q_max = _marks(cq)
             sub_item = subs[idx] if idx < len(subs) else {}
             code_txt = str((sub_item.get("code") if isinstance(sub_item, dict) else sub_item) or "")
             lang = (sub_item.get("language") if isinstance(sub_item, dict) else "python") or "python"
@@ -1078,6 +1144,11 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
                 ratio = min(1.0, (0.4 if len(code_txt.strip()) > 35 else 0.15) + 0.6 * (matched_kw / max(1, len(keywords))))
             q_score = round(per_q_max * ratio) if code_txt.strip() else 0
             coding_score += q_score
+            if q_score < per_q_max:
+                lost_marks.append({"round": "Coding", "item": f"Task {idx + 1}", "topic": "Data Structures & Coding", "marksLost": per_q_max - q_score,
+                                   "question": cq.get("title") if isinstance(cq, dict) else None,
+                                   "yourAnswer": "No code submitted" if not code_txt.strip() else (f"{tests_passed}/{len(tests)} tests passed" if method == "test_cases" and tests_passed is not None else "Scored by keyword heuristic (code runner not used)"),
+                                   "explanation": "Tests run on hidden inputs." if method == "test_cases" else "No code runner was available, so the score reflects code length and expected keywords only."})
             evaluated_coding.append({
                 "questionId": cq.get("id", idx + 1) if isinstance(cq, dict) else idx + 1,
                 "title": cq.get("title", f"Coding Problem {idx + 1}") if isinstance(cq, dict) else f"Coding Problem {idx + 1}",
@@ -1123,7 +1194,7 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             for i in range(len(ans_list))
         ]
 
-    interview_total = 20
+    interview_total = 20 if formatted_iq else 0
     interview_eval = None
     if formatted_iq:
         interview_eval = from_thread.run(partial(
@@ -1131,7 +1202,7 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             student=student,
             user=user,
             target_role=mock_drive.get("target_role") or "Software Engineer",
-            resume_text=student.get("resume_text") or "",
+            resume_text=(student.get("resume_text") or "") if (safe_json_parse(student.get("consent_json"), {}) or {}).get("aiProfiling") is True else "",   # data minimisation
             questions=formatted_iq,
             answers=ans_list,
         ))
@@ -1139,7 +1210,11 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     else:
         interview_score = 0
 
-    if interview_score < 15:
+    if interview_total and interview_score < interview_total:
+        lost_marks.append({"round": "Interview", "item": "Role interview", "topic": "Technical Articulation", "marksLost": interview_total - interview_score,
+                           "yourAnswer": f"{len([a for a in ans_list if a.strip()])}/{len(formatted_iq)} questions answered",
+                           "explanation": "; ".join(((interview_eval or {}).get("improvements") or [])[:2]) or "Answers needed more technical depth and concrete examples."})
+    if interview_total and interview_score < 15:
         if "Technical Articulation" not in weak_topics:
             weak_topics.append("Technical Articulation")
         eval_imp = (interview_eval or {}).get("improvements") or []
@@ -1164,12 +1239,16 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             mark = 0
         paragraph_score += mark
         paragraph_marks.append({"score": mark, "maxScore": mx, "words": words})
+        if mark < mx:
+            lost_marks.append({"round": "Descriptive", "item": f"Question {idx + 1}", "topic": "Written Communication", "marksLost": mx - mark,
+                               "question": pq.get("title"), "yourAnswer": f"{words} words",
+                               "explanation": "Full marks need at least 35 words; 18 earns 75%, 6 earns 45%."})
 
-    apt_pct = round((apt_score / apt_total) * 100, 1)
-    mac_pct = round((machine_score / machine_total) * 100, 1)
+    apt_pct = round((apt_score / apt_total) * 100, 1) if apt_total else None
+    mac_pct = round((machine_score / machine_total) * 100, 1) if machine_total else None
     cod_pct = round((coding_score / coding_total) * 100, 1) if coding_total > 0 else None
     par_pct = round((paragraph_score / paragraph_total) * 100, 1) if paragraph_total > 0 else None
-    itv_pct = round((interview_score / interview_total) * 100, 1)
+    itv_pct = round((interview_score / interview_total) * 100, 1) if interview_total else None
     total_scored = apt_score + machine_score + coding_score + paragraph_score + interview_score
     total_possible = apt_total + machine_total + coding_total + paragraph_total + interview_total
     overall_pct = round((total_scored / total_possible) * 100, 1) if total_possible > 0 else 0.0
@@ -1186,14 +1265,19 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     if paragraph_total > 0:
         round_scores["paragraph"] = {"score": paragraph_score, "total": paragraph_total, "pct": par_pct}
 
+    topic_loss: Dict[str, float] = {}
+    for lm in lost_marks:
+        topic_loss[lm["topic"]] = round(topic_loss.get(lm["topic"], 0) + lm["marksLost"], 2)
+    weak_topic_summary = [{"topic": t, "marksLost": v, "items": sum(1 for lm in lost_marks if lm["topic"] == t)} for t, v in sorted(topic_loss.items(), key=lambda kv: -kv[1])]
+    weak_topics = [w["topic"] for w in weak_topic_summary] or weak_topics
     month_label = mock_drive.get("month_label") or str(mock_drive.get("scheduled_date") or "")[:7] or "2026-12"
     academic_year = mock_drive.get("academic_year") or "2026-27"
     ai_feedback_note = f" AI Interview Verdict: {interview_eval.get('readinessVerdict')} — {interview_eval.get('overallFeedback')}" if interview_eval and interview_eval.get("overallFeedback") else ""
     summary_line = (
         f"Mock Drive completed ({overall_pct}% — {'RED FLAGGED (2 ESC Exits)' if proctoring_flagged else ('Qualified' if qualified else 'Needs Improvement')}): "
-        f"Aptitude {apt_score}/{apt_total} ({apt_pct}%), Machine {machine_score}/{machine_total} ({mac_pct}%)"
+        f"Aptitude {apt_score}/{apt_total} ({apt_pct if apt_pct is not None else 'n/a'}%), Machine {machine_score}/{machine_total} ({mac_pct if mac_pct is not None else 'n/a'}%)"
         + (f", Coding {coding_score}/{coding_total} ({cod_pct}%)" if coding_total > 0 else "")
-        + f", Interview {interview_score}/{interview_total} ({itv_pct}%).{ai_feedback_note}"
+        + f", Interview {interview_score}/{interview_total} ({itv_pct if itv_pct is not None else 'n/a'}%).{ai_feedback_note}"
     )
 
     attempt_row = query_one(
@@ -1211,7 +1295,7 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
             interview_score, interview_total, json.dumps(round_scores), qualified, month_label, academic_year,
             proctoring_status, esc_count,
             json.dumps(weak_topics), json.dumps(reason_codes),
-            json.dumps({"aptitudeAnswers": apt_answers, "machineCode": machine_code, "codingSubmissions": evaluated_coding, "paragraphAnswers": par_ans_list, "paragraphMarks": paragraph_marks, "interviewAnswers": interview_answers, "interviewEvaluation": interview_eval, "proctoringFlagged": proctoring_flagged, "proctoringStatus": proctoring_status, "escCount": esc_count}),
+            json.dumps({"aptitudeAnswers": apt_answers, "machineCode": machine_code, "codingSubmissions": evaluated_coding, "paragraphAnswers": par_ans_list, "paragraphMarks": paragraph_marks, "interviewAnswers": interview_answers, "interviewEvaluation": interview_eval, "proctoringFlagged": proctoring_flagged, "proctoringStatus": proctoring_status, "escCount": esc_count, "lostMarks": lost_marks, "weakTopicSummary": weak_topic_summary, "servedAptitude": [i for i, _ in served]}),
             summary_line,
         ],
     )
@@ -1246,8 +1330,13 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
     all_attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
     compute_canonical_readiness(student, skills, evidence, all_attempts, persist=True)
+    from ..services import learning_path as lp
+    path_tasks = lp.from_attempt(student, attempt_row) if attempt_row else []
+    if path_tasks:
+        agents.record("gap", "learning_path_from_mock", student["college_id"], f"Created {len(path_tasks)} task(s) from the weak topics of mock attempt #{attempt_row['id']}.",
+                      subject_type="student", subject_id=student["id"], student_id=student["id"], inputs={"attemptId": attempt_row["id"], "weakTopics": weak_topics[:3]}, outputs={"created": len(path_tasks)})
 
-    return {"attempt": attempt_row, "roundScores": round_scores, "weakTopics": weak_topics, "reasonCodes": reason_codes, "interviewEvaluation": interview_eval}
+    return {"learningPath": [{"id": t["id"], "skill": t["skill_name"], "topic": t["origin_topic"], "dueDate": t["due_date"]} for t in path_tasks], "attempt": attempt_row, "roundScores": round_scores, "lostMarks": lost_marks, "weakTopicSummary": weak_topic_summary, "weakTopics": weak_topics, "reasonCodes": reason_codes, "interviewEvaluation": interview_eval}
 
 
 # =====================================================================
@@ -1369,6 +1458,7 @@ def start_student_mock_interview(
     if not final_resume_text:
         raise HTTPException(status_code=400, detail="Please upload your resume file or paste your resume text to generate the mock interview.")
 
+    _need(student, "aiProfiling", "Generating a resume-based mock interview")
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
     gen = from_thread.run(partial(generate_mock_interview_from_resume, student=student, user=user, skills=skills, resume_text=final_resume_text, target_role=test.get("target_role") or "Software Engineer", question_count=int(test.get("question_count") or 5)))
     questions = gen["questions"]
@@ -1533,6 +1623,16 @@ def register_campus_drive(drive_id: int, current_user: dict = Depends(require_ro
     sp.record_decision(student, "company", drive["id"], eval_out, "registration", eval_out["mockEligibility"])
 
     existing = query_one("SELECT id, stage FROM drive_applications WHERE drive_id = $1 AND student_id = $2", [drive["id"], student["id"]])
+    if not existing:
+        failed_rules = [r.get("rule") for r in (eval_out.get("ruleResults") or []) if not r.get("passed")]
+        open_item = query_one("SELECT id FROM agent_actions WHERE college_id = $1 AND agent = 'eligibility' AND subject_type = 'drive' AND subject_id = $2 AND student_id = $3 AND status = 'pending_review'",
+                              [student["college_id"], str(drive["id"]), student["id"]])
+        if eligible or not open_item:
+            agents.record("eligibility", "evaluate_registration", student["college_id"],
+                          "Checked the student against the drive policy: eligible." if eligible else "Checked the student against the drive policy: not eligible. Registration is held back until an officer confirms or overrides.",
+                          subject_type="drive", subject_id=drive["id"], student_id=student["id"], inputs={"policyVersion": eval_out.get("policyVersion")},
+                          outputs={"eligible": eligible, "failedRules": failed_rules}, confidence=1.0,
+                          impact="candidacy", needs_review=not eligible)
     if existing:
         return {**eval_out, "registered": True, "message": f"You are already registered (stage: {existing.get('stage') or 'Registered'})."}
     if not eligible:
@@ -1555,6 +1655,7 @@ def register_campus_drive(drive_id: int, current_user: dict = Depends(require_ro
 @router.post("/appeals", status_code=201)
 def create_appeal(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     from datetime import timedelta
+    from ..services import appeal_flow
     _, student, _ = _get_student_context(current_user["id"])
     reason = (body.get("reason") or "").strip()[:2000]
     if len(reason) < 15:
@@ -1580,7 +1681,9 @@ def create_appeal(body: Dict[str, Any], current_user: dict = Depends(require_rol
          deadline, str(body.get("additionalInfo") or "").strip()[:4000] or None],
     )
     log_audit("APPEAL_RAISED", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user["name"], actor_role="student",
-              target_type="appeal", target_id=str(row["id"]), details={"driveId": drive_id})
+              target_type="appeal", target_id=str(row["id"]), student_id=student["id"],
+              details={"appealId": row["id"], "studentId": student["id"], "driveId": drive_id, "decisionRef": row.get("decision_ref"), "deadline": deadline,
+                       "decision": appeal_flow.decision_context(student["id"], drive_id)})
     return row
 
 
@@ -1594,7 +1697,8 @@ def delete_appeal(appeal_id: int, current_user: dict = Depends(require_roles("st
         raise HTTPException(status_code=409, detail=f"Appeal is already {appeal.get('status')} and cannot be withdrawn.")
     query("UPDATE appeals SET status = 'withdrawn', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [appeal_id])   # keep the record
     log_audit("APPEAL_WITHDRAWN", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user["name"],
-              actor_role="student", target_type="appeal", target_id=str(appeal_id))
+              actor_role="student", target_type="appeal", target_id=str(appeal_id), student_id=student["id"],
+              details={"appealId": appeal_id, "studentId": student["id"], "driveId": appeal.get("drive_id"), "decisionRef": appeal.get("decision_ref")})
     return {"message": "Appeal withdrawn."}
 
 
@@ -1615,43 +1719,17 @@ def update_project_nda(project_id: int, body: Dict[str, Any], current_user: dict
     return {"message": "NDA declaration updated."}
 
 
-@router.put("/privacy")
-def update_privacy(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
-    _, student, _ = _get_student_context(current_user["id"])
-    current = safe_json_parse(student.get("consent_json"), {}) or {}
-    updated = {**current, **body, "updatedAt": datetime.now(timezone.utc).isoformat()}
-    gh_ro = bool(body["githubReadOnly"]) if body.get("githubReadOnly") is not None else None
-    query(
-        "UPDATE student_profiles SET consent_json = $1, github_connected = COALESCE($2, github_connected) WHERE id = $3",
-        [json.dumps(updated), gh_ro, student["id"]],
-    )
-    log_audit(
-        "DPDP_CONSENT_UPDATED",
-        college_id=student["college_id"],
-        actor_id=current_user["id"],
-        actor_name=current_user["name"],
-        actor_role="student",
-        target_type="student",
-        target_id=str(student["id"]),
-        details=updated,
-    )
-    return {"consent": updated}
+APTITUDE_PER_ATTEMPT = 30
 
 
-@router.get("/privacy/export")
-def export_privacy(current_user: dict = Depends(require_roles("student"))):
-    from datetime import datetime, timezone
-    user = query_one("SELECT id, name, email, role, college_id, university_id, department, status, mfa_enabled, phone, created_at "
-                     "FROM users WHERE id = $1", [current_user["id"]])                    # NO password_hash
-    student = query_one("SELECT * FROM student_profiles WHERE user_id = $1", [current_user["id"]])
-    skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
-    evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
-    audit_logs = query_all(
-        "SELECT id, action, actor_role, target_type, target_id, details_json, created_at FROM audit_logs "
-        "WHERE college_id = $1 AND ((actor_id = $2 AND actor_role = 'student') OR (target_type = 'student' AND target_id = $3)) "
-        "ORDER BY id DESC", [student["college_id"], user["id"], str(student["id"])])      # no other tables' ids
-    return {"exportedAt": datetime.now(timezone.utc).isoformat(), "dpdpCompliance": "India DPDP Act 2023 Data Principal Export",
-            "user": user, "student": student, "skills": skills, "evidence": evidence, "auditLogs": audit_logs}
+def served_aptitude(pool: list, drive_id: int, student_id: int, attempt_no: int, n: int = APTITUDE_PER_ATTEMPT) -> list:
+    """The aptitude questions one student sees on one attempt: a deterministic shuffle of the drive's bank, cut to n.
+    Different students (and a retake by the same student) get different sets; the server recomputes the same set at
+    submit time, so answers are graded against exactly what was shown. Returns [(bank_index, question), ...]."""
+    import hashlib, random
+    order = list(range(len(pool)))
+    random.Random(hashlib.sha256(f"{drive_id}:{student_id}:{attempt_no}".encode()).digest()).shuffle(order)
+    return [(i, pool[i]) for i in order[:n] if isinstance(pool[i], dict)]
 
 
 def public_mock_drive(d: dict, extra: dict) -> dict:
@@ -1672,7 +1750,7 @@ def get_student_github_profile(current_user: dict = Depends(require_roles("stude
     cached = safe_json_parse((ev or {}).get("github_analysis_json"), None)
     if cached and cached.get("username"):
         return {"profile": cached}
-    if student.get("github_username"):
+    if student.get("github_username") and (safe_json_parse(student.get("consent_json"), {}) or {}).get("githubReadOnly") is True:
         try:
             profile = from_thread.run(partial(analyze_github_profile, student["github_username"]))
             return {"profile": profile}
@@ -1681,9 +1759,112 @@ def get_student_github_profile(current_user: dict = Depends(require_roles("stude
     return {"profile": None}
 
 
+@router.get("/target-companies")
+def target_companies(current_user: dict = Depends(require_roles("student"))):
+    """The student's target companies, each with the gap between their own verified skills and that company's current requirements."""
+    from ..services import company_gaps
+    _, student, _ = _get_student_context(current_user["id"])
+    return company_gaps.for_student(student)
+
+
+@router.post("/target-companies", status_code=201)
+def add_target_company(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    from ..services import company_gaps
+    _, student, _ = _get_student_context(current_user["id"])
+    name = " ".join(str(body.get("companyName") or "").split())
+    if not 2 <= len(name) <= 120:
+        raise HTTPException(status_code=400, detail="Enter the company name (2-120 characters).")
+    existing = query_all("SELECT company_name FROM student_target_companies WHERE student_id = $1", [student["id"]])
+    if any(r["company_name"].lower() == name.lower() for r in existing):
+        raise HTTPException(status_code=409, detail="That company is already on your list.")
+    if len(existing) >= company_gaps.MAX_TARGETS:
+        raise HTTPException(status_code=409, detail=f"You can follow up to {company_gaps.MAX_TARGETS} companies. Remove one first.")
+    query("INSERT INTO student_target_companies (college_id, student_id, company_name, created_at) VALUES ($1,$2,$3,$4)",
+          [student["college_id"], student["id"], name, datetime.now(timezone.utc).replace(microsecond=0).isoformat()])
+    return company_gaps.for_student(student)
+
+
+@router.delete("/target-companies/{target_id}")
+def remove_target_company(target_id: int, current_user: dict = Depends(require_roles("student"))):
+    from ..services import company_gaps
+    _, student, _ = _get_student_context(current_user["id"])
+    if not query_one("SELECT id FROM student_target_companies WHERE id = $1 AND student_id = $2", [target_id, student["id"]]):
+        raise HTTPException(status_code=404, detail="Not on your list.")
+    query("DELETE FROM student_target_companies WHERE id = $1 AND student_id = $2", [target_id, student["id"]])
+    return company_gaps.for_student(student)
+
+
+@router.post("/leetcode/sync")
+def sync_leetcode(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    """Read the solved-problem count from the student's public LeetCode profile. Replaces a typed-in number and records where it came from."""
+    from ..services import leetcode as lc
+    _, student, _ = _get_student_context(current_user["id"])
+    try:
+        username = lc.parse_username(str(body.get("username") or student.get("leetcode_username") or ""))
+        got = lc.fetch(username)
+    except lc.LeetCodeError as err:
+        raise HTTPException(status_code=err.status, detail=str(err))
+    query("""UPDATE student_profiles SET leetcode_username = $1, leetcode_solved = $2, leetcode_source = 'fetched', leetcode_synced_at = $3 WHERE id = $4""",
+          [got["username"], got["solved"], got["fetchedAt"], student["id"]])
+    log_audit("LEETCODE_SYNCED", college_id=student["college_id"], actor_id=current_user["id"], actor_name=current_user["name"], actor_role="student",
+              target_type="student", target_id=str(student["id"]), details={"solved": got["solved"]})
+    return {"leetcode": got, "message": "Solved count read from your public LeetCode profile. This does not prove you own the account."}
+
+
+GITHUB_PROOF_MINUTES = 60
+
+
+def github_owner_verified(student: dict) -> bool:
+    """True only while the declared username is the one whose ownership was proven (changing the username drops the proof)."""
+    u = (student.get("github_username") or "").strip().lower()
+    return bool(u) and u == (student.get("github_verified_username") or "").strip().lower() and bool(student.get("github_verified_at"))
+
+
+@router.post("/github/ownership/start")
+def github_ownership_start(current_user: dict = Depends(require_roles("student"))):
+    """A one-time code to paste into the bio of the GitHub profile the student declared. Only the account's owner can edit that bio."""
+    import secrets
+    _, student, _ = _get_student_context(current_user["id"])
+    _need(student, "githubReadOnly", "Reading your GitHub profile")
+    if not student.get("github_username"):
+        raise HTTPException(status_code=400, detail="Add your GitHub username to your profile first.")
+    code = "campusproof-" + secrets.token_hex(4)
+    query("UPDATE student_profiles SET github_verify_code = $1, github_verify_issued_at = $2 WHERE id = $3",
+          [code, datetime.now(timezone.utc).replace(microsecond=0).isoformat(), student["id"]])
+    return {"code": code, "username": student["github_username"], "expiresInMinutes": GITHUB_PROOF_MINUTES,
+            "instructions": f"Add \"{code}\" to the Bio on https://github.com/{student['github_username']}, save it, then press Confirm. You can remove it afterwards."}
+
+
+@router.post("/github/ownership/confirm")
+def github_ownership_confirm(current_user: dict = Depends(require_roles("student"))):
+    user, student, _ = _get_student_context(current_user["id"])
+    _need(student, "githubReadOnly", "Reading your GitHub profile")
+    code, issued = student.get("github_verify_code"), student.get("github_verify_issued_at")
+    if not code or not issued:
+        raise HTTPException(status_code=400, detail="Start the ownership check first to get a code.")
+    try:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(str(issued))).total_seconds() / 60
+    except ValueError:
+        age = 10 ** 6
+    if age > GITHUB_PROOF_MINUTES:
+        raise HTTPException(status_code=410, detail="That code has expired. Start the ownership check again.")
+    profile = from_thread.run(partial(analyze_github_profile, student["github_username"]))
+    if profile.get("analysisFailed"):
+        raise HTTPException(status_code=502, detail="GitHub could not be reached just now. Try again shortly.")
+    if code.lower() not in str(profile.get("bio") or "").lower():
+        raise HTTPException(status_code=422, detail="The code was not found in that profile's Bio. Check it was saved on the account you declared.")
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    query("UPDATE student_profiles SET github_verified_username = $1, github_verified_at = $2, github_verify_code = NULL, github_verify_issued_at = NULL WHERE id = $3",
+          [profile.get("username") or student["github_username"], now, student["id"]])
+    log_audit("GITHUB_OWNERSHIP_VERIFIED", college_id=student["college_id"], actor_id=user["id"], actor_name=user["name"], actor_role="student",
+              target_type="student", target_id=str(student["id"]), details={"username": profile.get("username")})
+    return {"verified": True, "username": profile.get("username"), "message": "GitHub account ownership confirmed."}
+
+
 @router.post("/github/profile")
 def link_student_github_profile(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     user, student, _ = _get_student_context(current_user["id"])
+    _need(student, "githubReadOnly", "Reading your GitHub profile")
     raw_input = str(body.get("profileUrl") or body.get("username") or "").strip()
     if not raw_input:
         raise HTTPException(status_code=400, detail="Please enter a GitHub profile link or username.")
@@ -1693,8 +1874,10 @@ def link_student_github_profile(body: Dict[str, Any], current_user: dict = Depen
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    if profile.get("analysisFailed") and not profile.get("username"):
-        raise HTTPException(status_code=502, detail=profile.get("error") or "Could not fetch GitHub profile.")
+    if profile.get("analysisFailed"):                  # nothing was read, so nothing is linked or stored
+        missing = "404" in str(profile.get("error") or "")
+        raise HTTPException(status_code=404 if missing else 502,
+                            detail="That GitHub account was not found." if missing else "GitHub could not be reached just now. Try again shortly.")
 
     gh_user = profile["username"]
     query("UPDATE student_profiles SET github_username = $1 WHERE id = $2", [gh_user, student["id"]])

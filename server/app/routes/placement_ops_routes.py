@@ -24,10 +24,19 @@ from ..services.mock_registration import parse_window
 from ..services.placement_outcomes import STAGES, record_placement
 from ..services.reporting import XLSX_MEDIA, build_xlsx
 from ..services.consistency import compute_drive_status
+from ..services.reporting import XLSX_MEDIA, build_xlsx
 from .files_routes import UPLOAD_DIR, file_url_for
 from .student_routes import _extract_file_text
 
+from ..services import question_bank as qb
+
 router = APIRouter()
+
+
+def _tot(row, key, default):
+    v = row.get(key)
+    return default if v is None else v
+
 
 OFFICER_ROLES = ("tnp_officer", "college_admin", "main_admin")
 STAFF_ROLES = ("tnp_officer", "college_admin", "dept_coordinator", "mentor", "main_admin")
@@ -91,6 +100,23 @@ def _default_coding_questions(role: str) -> List[dict]:
 # =====================================================================
 # 1. MOCK DRIVE WORKFLOW, AI CODING QUESTIONS & REPORTS
 # =====================================================================
+def _validate_mcq_list(items: Any, label: str) -> list:
+    """Reject malformed officer-designed MCQs: need a question, 2+ distinct non-blank options and an answer index inside them."""
+    if not isinstance(items, list):
+        return []
+    try:
+        return [qb.validate_mcq(q, label, n) for n, q in enumerate(items, start=1)]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _validate_custom(section: str, items: Any) -> list:
+    try:
+        return qb.validate_list(section, items) if isinstance(items, list) else []
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/tnp/company-mock-drives", status_code=201)
 def create_company_recruiter_mock_drive(
     targetRole: str = Form(...),
@@ -157,18 +183,34 @@ def create_company_recruiter_mock_drive(
     par_qs = safe_json_parse(customParagraphJson, None)
     itv_qs = safe_json_parse(customInterviewJson, None)
 
-    final_apt = apt_qs if isinstance(apt_qs, list) and len(apt_qs) > 0 else (generated.get("aptitudeQuestions") or [] if aptitudeCount > 0 else [])
-    final_mac = mac_qs if isinstance(mac_qs, list) and len(mac_qs) > 0 else (generated.get("machineQuestions") or [] if machineCount > 0 else [])
-    final_cod = cod_qs if isinstance(cod_qs, list) and len(cod_qs) > 0 else (generated.get("codingQuestions") or [] if codingCount > 0 else [])
+    # Officer-written questions are validated strictly (a bad one is a 400). Drafted ones are filtered, tagged "generated",
+    # and must be reviewed by an officer before students can see the drive.
+    dropped = 0
+
+    def pick(section: str, custom: Any, drafted: Any, wanted: int):
+        nonlocal dropped
+        if isinstance(custom, list) and custom:
+            return qb.tag(_validate_custom(section, custom), "officer")
+        if wanted <= 0:
+            return []
+        good, bad = qb.keep_valid(section, drafted or [])
+        dropped += bad
+        return qb.tag(good, "generated")
+
+    final_apt = pick("aptitude", apt_qs, generated.get("aptitudeQuestions"), aptitudeCount)
+    final_mac = pick("machine", mac_qs, generated.get("machineQuestions"), machineCount)
+    final_cod = pick("coding", cod_qs, generated.get("codingQuestions"), codingCount)
     final_par = par_qs if isinstance(par_qs, list) and len(par_qs) > 0 else [
         {"id": i + 1, "title": f"Descriptive Question #{i + 1}", "prompt": f"Explain in detail your architectural approach for {role_clean} at {comp_clean} (Question #{i + 1}).", "maxMarks": 15}
         for i in range(max(0, min(10, int(paragraphCount or 0))))
     ]
-    final_itv = itv_qs if isinstance(itv_qs, list) and len(itv_qs) > 0 else (generated.get("interviewQuestions") or [] if interviewCount > 0 else [])
+    final_itv = pick("interview", itv_qs, generated.get("interviewQuestions"), interviewCount)
+    review = qb.review_summary({"aptitude": final_apt, "machine": final_mac, "coding": final_cod, "interview": final_itv})
 
     is_recruiter = current_user["role"] == "recruiter"
-    app_status = "pending_tnp" if is_recruiter else "approved"
-    drive_status = "pending_tnp" if is_recruiter else "published"
+    held_for_review = review["unreviewed"] > 0 and not is_recruiter
+    app_status = "pending_tnp" if is_recruiter else ("pending_review" if held_for_review else "approved")
+    drive_status = "pending_tnp" if is_recruiter else ("draft" if held_for_review else "published")
     rec_owner = current_user["id"] if is_recruiter else parsed_rec_id
 
     rounds_cfg = []
@@ -237,7 +279,8 @@ def create_company_recruiter_mock_drive(
         cid,
         "mock_drive",
         row["id"],
-        {"company": comp_clean, "role": role_clean, "approvalStatus": app_status, "assignedRecruiterId": parsed_rec_id},
+        {"company": comp_clean, "role": role_clean, "approvalStatus": app_status, "assignedRecruiterId": parsed_rec_id,
+         "generatedQuestions": review["generated"], "droppedInvalid": dropped},
     )
     return {
         "mockDrive": row,
@@ -245,8 +288,10 @@ def create_company_recruiter_mock_drive(
         "message": (
             f"Submitted '{drive_title}' to T&P Officer for confirmation & time scheduling."
             if is_recruiter
-            else f"Created & published '{drive_title}' ({scheduledDate} at {scheduledTime})."
+            else (f"Saved '{drive_title}' as a draft: {review['unreviewed']} drafted question(s) need your review before students can see it."
+                  if held_for_review else f"Created & published '{drive_title}' ({scheduledDate} at {scheduledTime}).")
         ),
+        "review": review, "droppedInvalid": dropped,
     }
 
 
@@ -287,6 +332,10 @@ def confirm_and_schedule_mock_drive(
     if decision == "approved" and ("registrationStartsAt" in body or "registrationEndsAt" in body):
         starts_at, ends_at = parse_window(body.get("registrationStartsAt"), body.get("registrationEndsAt"))
     new_status = "published" if decision == "approved" else "rejected"
+    if decision == "approved":
+        pending = qb.review_summary({sec: safe_json_parse(md.get(col), []) or [] for sec, col in qb.SECTIONS.items()})
+        if pending["unreviewed"]:
+            raise HTTPException(status_code=409, detail=f"{pending['unreviewed']} drafted question(s) have not been reviewed. Review them in the question bank first.")
     query(
         """UPDATE mock_drives
            SET approval_status = $1, status = $2, scheduled_date = $3, scheduled_time = $4, duration_minutes = $5,
@@ -453,11 +502,11 @@ def mock_drive_report(
     regs, attempts = _dept_only(current_user, regs), _dept_only(current_user, attempts)
     total_students = len(_dept_only(current_user, query_all("SELECT id, branch FROM student_profiles WHERE college_id = $1", [cid])))
     present_cnt = sum(1 for r in regs if r.get("attendance") == "present") + sum(1 for a in attempts if not any(r["student_id"] == a["student_id"] for r in regs))
-    qualified_cnt = sum(1 for a in attempts if a.get("qualified") or ((a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0)) >= 42)
+    qualified_cnt = sum(1 for a in attempts if a.get("qualified"))   # the stored flag is the single source of truth (rows, overview and exports use it too)
     pcts = []
     enriched_attempts = []
     for a in attempts:
-        tot = (a.get("aptitude_total") or 30) + (a.get("machine_total") or 20) + (a.get("interview_total") or 20) + (a.get("coding_total") or 0) + (a.get("paragraph_total") or 0)
+        tot = _tot(a, "aptitude_total", 30) + _tot(a, "machine_total", 20) + _tot(a, "interview_total", 20) + (a.get("coding_total") or 0) + (a.get("paragraph_total") or 0)
         sc = (a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0) + (a.get("coding_score") or 0) + (a.get("paragraph_score") or 0)
         pct = round((sc / tot) * 100, 1) if tot else 0.0
         pcts.append(pct)
@@ -701,6 +750,8 @@ def update_drive_application(
     if int(app["drive_id"]) != int(drive_id):
         raise HTTPException(status_code=404, detail="Application not found for this drive.")
     attendance = body.get("attendance") or app.get("attendance") or "registered"
+    if attendance not in ("registered", "present", "absent"):
+        raise HTTPException(status_code=400, detail="attendance must be registered, present or absent.")
     stage = body.get("stage") or app.get("stage") or "Registered"
     score = body.get("assessmentScore")
     qualified = body.get("assessmentQualified")
@@ -709,19 +760,21 @@ def update_drive_application(
     offer_pkg = body.get("offerPackageLpa")
     if stage not in STAGES:
         raise HTTPException(status_code=400, detail="Invalid application stage.")
-    if attendance not in ("registered", "present", "absent"):
-        raise HTTPException(status_code=400, detail="Invalid attendance status.")
     try:
         score = float(score) if score is not None else None
-        offer_pkg = float(offer_pkg) if offer_pkg is not None else None
+        offer_pkg = float(offer_pkg) if offer_pkg not in (None, "") else None
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="Assessment score and offer package must be numbers.") from exc
     if score is not None and not 0 <= score <= 100:
         raise HTTPException(status_code=400, detail="Assessment score must be between 0 and 100.")
-    if offer_pkg is not None and not 0 <= offer_pkg <= 500:
-        raise HTTPException(status_code=400, detail="Offer package must be between 0 and 500 LPA.")
+    if offer_pkg is not None and not 0 < offer_pkg <= 500:
+        raise HTTPException(status_code=400, detail="Offer package must be more than 0 and at most 500 LPA.")
     if qualified is not None and not isinstance(qualified, bool):
         raise HTTPException(status_code=400, detail="Assessment qualified must be a boolean.")
+    from ..services.stage import check_transition
+    drive_row = query_one("SELECT package_lpa FROM drives WHERE id = $1", [drive_id]) or {}
+    package_known = bool(offer_pkg or app.get("offer_package_lpa") or drive_row.get("package_lpa"))
+    change_reason = check_transition(app.get("stage"), stage, current_user["role"], body.get("reason"), rejection_reason, package_known)
 
     query(
         """UPDATE drive_applications
@@ -746,8 +799,11 @@ def update_drive_application(
     )
     from ..services.student_portal import notify_application_change
     notify_application_change(app, stage, f"Reason: {rejection_reason}" if stage == "Rejected" and rejection_reason else "")
-    record_placement(app, stage, offer_pkg)
-    _audit("DRIVE_APPLICATION_UPDATED", current_user, app["college_id"], "drive_application", app_id, {"stage": stage, "attendance": attendance})
+    from ..services.stage import apply_stage
+    apply_stage(app, stage, current_user, float(offer_pkg) if offer_pkg else None)
+    _audit("DRIVE_APPLICATION_UPDATED", current_user, app["college_id"], "drive_application", app_id,
+           {"stage": stage, "previousStage": app.get("stage"), "attendance": attendance, "driveId": drive_id, "studentId": app.get("student_id"),
+            **({"correctionReason": change_reason} if change_reason else {}), **({"rejectionReason": rejection_reason} if stage == "Rejected" and rejection_reason else {})})
     return {"message": "Application updated."}
 
 
@@ -795,7 +851,7 @@ def placement_analytics(
     if mock_attempts:
         pcts = []
         for a in mock_attempts:
-            tot = (a.get("aptitude_total") or 30) + (a.get("machine_total") or 20) + (a.get("interview_total") or 20) + (a.get("coding_total") or 0)
+            tot = _tot(a, "aptitude_total", 30) + _tot(a, "machine_total", 20) + _tot(a, "interview_total", 20) + (a.get("coding_total") or 0)
             sc = (a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0) + (a.get("coding_score") or 0)
             pcts.append((sc / tot) * 100 if tot else 0.0)
         avg_mock_pct = round(sum(pcts) / len(pcts), 1)
@@ -929,7 +985,11 @@ def export_drive_report(
         ]
         for a in apps
     ]
-    if format.lower() in ("csv", "excel", "xlsx"):
+    if format.lower() in ("excel", "xlsx"):
+        sub = f"Date: {drive['drive_date']} | Status: {compute_drive_status(drive).upper()} | Package: {drive.get('package_lpa')} LPA"
+        return Response(content=build_xlsx(f"Drive Report: {drive['company_name']} - {drive['role_title']}", sub, [{"title": "Applications", "headers": headers, "rows": rows}]),
+                        media_type=XLSX_MEDIA, headers={"Content-Disposition": f'attachment; filename="Drive_Report_{drive_id}.xlsx"'})
+    if format.lower() == "csv":
         content = _build_csv_bytes(headers, rows)
         return Response(
             content=content,
@@ -975,7 +1035,12 @@ def export_consolidated_report(
         for c in comp_stats
     ]
     label = f"Monthly_{month or 'Current'}" if scope == "monthly" else f"Annual_{academicYear}"
-    if format.lower() in ("csv", "excel", "xlsx"):
+    if format.lower() in ("excel", "xlsx"):
+        return Response(content=build_xlsx(f"CampusProof IQ - {scope.title()} Placement Report ({academicYear})",
+                                           f"Department: {department or 'All'} | Batch: {batchYear or 'All'} | Generated: {_today()}",
+                                           [{"title": "Drives", "headers": headers, "rows": rows}]),
+                        media_type=XLSX_MEDIA, headers={"Content-Disposition": f'attachment; filename="Placement_{label}.xlsx"'})
+    if format.lower() == "csv":
         return Response(
             content=_build_csv_bytes(headers, rows),
             media_type="text/csv; charset=utf-8",
@@ -1023,13 +1088,14 @@ def annual_leaderboards(
         if s_att:
             pcts = []
             for a in s_att:
-                tot = (a.get("aptitude_total") or 30) + (a.get("machine_total") or 20) + (a.get("interview_total") or 20) + (a.get("coding_total") or 0)
-                sc = (a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0) + (a.get("coding_score") or 0)
+                tot = _tot(a, "aptitude_total", 30) + _tot(a, "machine_total", 20) + _tot(a, "interview_total", 20) + (a.get("coding_total") or 0) + (a.get("paragraph_total") or 0)
+                sc = (a.get("aptitude_score") or 0) + (a.get("machine_score") or 0) + (a.get("interview_score") or 0) + (a.get("coding_score") or 0) + (a.get("paragraph_score") or 0)
                 pcts.append((sc / tot) * 100 if tot else 0.0)
             avg_pct = round(sum(pcts) / len(pcts), 1)
             best_pct = round(max(pcts), 1)
             qual_cnt = sum(1 for a in s_att if a.get("qualified"))
-            score = round(avg_pct * 0.75 + min(25.0, len(s_att) * 8.0 + qual_cnt * 5.0), 1)
+            part_pts = min(25.0, len(s_att) * 8.0 + qual_cnt * 5.0)
+            score = round(avg_pct * 0.75 + part_pts, 1)
             mock_board.append({
                 "studentId": s["id"],
                 "name": s["name"],
@@ -1041,6 +1107,7 @@ def annual_leaderboards(
                 "avgScorePct": avg_pct,
                 "bestScorePct": best_pct,
                 "leaderboardScore": score,
+                "scoreBreakdown": {"averageScorePoints": round(avg_pct * 0.75, 1), "participationPoints": round(part_pts, 1)},
             })
 
         s_apps = [a for a in apps if a["student_id"] == s["id"] and (a.get("academic_year") or "2026-27") == academicYear]
@@ -1049,7 +1116,9 @@ def annual_leaderboards(
             shortlists = sum(1 for a in s_apps if a.get("stage") in ("Shortlisted", "Interviewing"))
             assess_avg = round(sum(float(a.get("assessment_score") or 0) for a in s_apps) / len(s_apps), 1) if s_apps else 0.0
             pkg = float(s.get("placed_package_lpa") or 0)
-            comp_score = round(offers * 100 + shortlists * 40 + len(s_apps) * 10 + assess_avg * 0.5 + pkg * 2.0, 1)
+            # a student recorded as placed counts one offer even without an offer-stage application, and is scored on it
+            offers_eff = offers if offers else (1 if s.get("placement_status") == "placed" else 0)
+            comp_score = round(offers_eff * 100 + shortlists * 40 + len(s_apps) * 10 + assess_avg * 0.5 + pkg * 2.0, 1)
             company_board.append({
                 "studentId": s["id"],
                 "name": s["name"],
@@ -1058,11 +1127,13 @@ def annual_leaderboards(
                 "batchYear": s.get("batch_year"),
                 "drivesParticipated": len(s_apps),
                 "shortlistedCount": shortlists,
-                "offersCount": offers if offers else (1 if s.get("placement_status") == "placed" else 0),
+                "offersCount": offers_eff,
                 "placedCompany": s.get("placed_company"),
                 "packageLpa": pkg,
                 "avgAssessmentScore": assess_avg,
                 "leaderboardScore": comp_score,
+                "scoreBreakdown": {"offerPoints": offers_eff * 100, "shortlistPoints": shortlists * 40, "participationPoints": len(s_apps) * 10,
+                                   "assessmentPoints": round(assess_avg * 0.5, 1), "packagePoints": round(pkg * 2.0, 1)},
             })
 
     mock_board.sort(key=lambda x: (x["leaderboardScore"], x["avgScorePct"]), reverse=True)

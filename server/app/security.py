@@ -136,7 +136,8 @@ EVIDENCE_TYPES = (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".doc", ".docx", ".t
 async def read_validated_upload(file: UploadFile, allowed: Optional[Tuple[str, ...]] = None) -> Tuple[bytes, str]:
     ext = Path(file.filename or "").suffix.lower()
     if ext not in MAGIC or (allowed and ext not in allowed):
-        raise HTTPException(status_code=415, detail=f"File type '{ext or 'unknown'}' is not allowed.")
+        shown = ", ".join(allowed or tuple(MAGIC))
+        raise HTTPException(status_code=415, detail=f"We can't accept {('a ' + ext + ' file') if ext else 'a file with no extension'} here. Upload one of: {shown}. Nothing was saved.")
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if not raw:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
@@ -144,7 +145,7 @@ async def read_validated_upload(file: UploadFile, allowed: Optional[Tuple[str, .
         raise HTTPException(status_code=413, detail=f"File exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit.")
     sigs = MAGIC[ext]
     if sigs and not any(raw.startswith(s) for s in sigs):
-        raise HTTPException(status_code=415, detail="File content does not match its extension.")
+        raise HTTPException(status_code=415, detail=f"This file is named {ext} but its contents are not a real {ext[1:].upper()} file (it may be renamed or damaged). Export it again in that format and re-upload. Nothing was saved.")
     if sigs is None and b"\x00" in raw[:2048]:
         raise HTTPException(status_code=415, detail="Binary content is not allowed in text uploads.")
     return raw, ext

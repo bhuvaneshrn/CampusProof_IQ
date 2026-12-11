@@ -32,7 +32,10 @@ export async function apiRequest<T = any>(path: string, options: RequestInit = {
     const detail = errBody?.detail;
     const validationMessage = Array.isArray(detail) ? detail[0]?.msg : undefined;
     const message = [errBody?.error, detail, validationMessage].find((value) => typeof value === 'string' && value.trim());
-    throw new Error(message || `Request failed (${resp.status})`);
+    const err: any = new Error(message || `Request failed (${resp.status})`);
+    err.status = resp.status;
+    err.detail = detail;      // structured details (warnings, conflicts) when the API provides them
+    throw err;
   }
 
   return resp.json();

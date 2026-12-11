@@ -140,7 +140,7 @@ def mentor_allocation_overview(collegeId: Optional[int] = Query(None), current_u
     coordinator = current_user["role"] == "dept_coordinator"
     dept = _coord_dept(current_user) if coordinator else None
 
-    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 ORDER BY name", [cid])
+    mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 AND (user_id IS NULL OR user_id NOT IN (SELECT id FROM users WHERE status = 'deleted')) ORDER BY name", [cid])
     allocations = query_all(
         """SELECT ma.*, m.name AS mentor_name, m.mentor_type, m.department AS mentor_department, u.name AS student_name,
                   sp.branch, sp.roll_no, sp.batch_year, sp.readiness_score

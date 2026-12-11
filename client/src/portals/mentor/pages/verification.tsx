@@ -88,7 +88,7 @@ export const SkillAssessmentPage: React.FC<{ filter: Filter }> = ({ filter }) =>
             <div key={s.id} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2 text-[11.5px]">
               <div className="flex justify-between gap-2">
                 <div>
-                  <b className="text-[12.5px] text-[#17151B]">{s.name}</b> <span className="text-[#7E746A]">{s.taxonomy_code}</span>
+                  <b className="text-[12.5px] text-[#17151B]">{s.name}</b>
                   <div>
                     <StudentLink id={s.student_id} name={s.student_name} />
                   </div>
