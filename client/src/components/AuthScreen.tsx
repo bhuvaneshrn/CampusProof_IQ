@@ -138,7 +138,7 @@ export const AuthScreen: React.FC<Props> = ({
   const filteredDepts = departments.filter((d) => String(d.college_id) === String(regCollegeId));
 
   return (
-    <div className="min-h-screen bg-[#F3EFE7] text-[#17151B] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[var(--page-background)] text-[var(--text-main)] flex flex-col lg:flex-row">
       {/* Left Brand / Overview Panel */}
       <div className="lg:w-5/12 bg-[#17151B] p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#2E2A34]">
         <div>

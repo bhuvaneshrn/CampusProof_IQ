@@ -544,25 +544,26 @@ export const VoiceCommandWidget: React.FC<Props> = ({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setVoiceReplyEnabled((v) => !v)}
+                aria-label={voiceReplyEnabled ? 'Mute voice replies' : 'Enable voice replies'}
                 title={voiceReplyEnabled ? 'Mute voice replies' : 'Enable voice replies'}
-                className="text-[#6A6158] hover:text-[#17151B] cursor-pointer"
+                className="min-h-11 min-w-11 text-[#6A6158] hover:text-[#17151B] cursor-pointer"
               >
                 {voiceReplyEnabled ? <Volume2 className="w-3.5 h-3.5 text-brand-accent-ink" /> : <VolumeX className="w-3.5 h-3.5" />}
               </button>
-              <button onClick={() => stopSession(false)} className="text-[#6A6158] hover:text-[#17151B] cursor-pointer">
-                <X className="w-4 h-4" />
+              <button onClick={() => stopSession(false)} aria-label="Close voice assistant" className="min-h-11 min-w-11 text-[#6A6158] hover:text-[#17151B] cursor-pointer">
+                <X aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
           </div>
 
           {transcript && (
-            <div className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8] text-[#4A433C]">
+            <div aria-live="polite" aria-atomic="true" className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8] text-[#4A433C]">
               Heard: <strong>&ldquo;{transcript}&rdquo;</strong>
             </div>
           )}
 
           {feedback && (
-            <div className="text-[11px] text-brand-accent-ink font-medium flex items-start gap-1.5">
+            <div role="status" aria-live="polite" className="text-[11px] text-brand-accent-ink font-medium flex items-start gap-1.5">
               <Volume2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{feedback}</span>
             </div>
@@ -588,9 +589,10 @@ export const VoiceCommandWidget: React.FC<Props> = ({
             />
             <button
               type="submit"
+              aria-label="Send voice command"
               className="px-2.5 py-1.5 rounded-xl bg-brand text-brand-on text-xs cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           </form>
         </div>

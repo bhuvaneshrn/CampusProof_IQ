@@ -12,6 +12,21 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   // This ignores attribute differences on these two tags only; mismatches anywhere else are still reported.
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try {
+              const saved = localStorage.getItem('cp_dark_mode');
+              const dark = saved !== 'false';
+              document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+              document.documentElement.classList.toggle('dark', dark);
+            } catch {
+              document.documentElement.dataset.theme = 'dark';
+              document.documentElement.classList.add('dark');
+            }`,
+          }}
+        />
+      </head>
       <body suppressHydrationWarning>{children}</body>
     </html>
   );

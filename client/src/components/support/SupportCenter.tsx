@@ -18,14 +18,38 @@ export const SupportCenter: React.FC<{ open: boolean; onClose: () => void }> = (
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Help and support">
+    <div
+      className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="support-center-title"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose();
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }}
+    >
       <div className="w-full max-w-4xl my-8 rounded-2xl bg-[#F3EFE7] border border-[#CFC4B2] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
+          <h2 id="support-center-title" className="text-sm font-bold text-[#17151B] flex items-center gap-2">
             <LifeBuoy className="w-4 h-4 text-brand-ink" /> Help & Support
           </h2>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-[#EAE3D5] cursor-pointer">
-            <X className="w-4 h-4" />
+          <button autoFocus onClick={onClose} aria-label="Close help and support" className="min-h-11 min-w-11 p-1.5 rounded-lg hover:bg-[#EAE3D5] cursor-pointer">
+            <X aria-hidden="true" className="w-4 h-4" />
           </button>
         </div>
 

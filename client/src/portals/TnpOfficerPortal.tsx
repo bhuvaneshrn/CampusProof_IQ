@@ -307,7 +307,17 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       {d.drive_date} • {d.room} • {d.package_lpa} LPA
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink">{d.status}</span>
+                  <span
+                    className={`semantic-status-label px-2 py-0.5 rounded-full ${
+                      d.status === 'approved'
+                        ? 'semantic-status-surface--success'
+                        : d.status === 'rejected'
+                        ? 'semantic-status-surface--error'
+                        : 'semantic-status-surface--neutral'
+                    }`}
+                  >
+                    {d.status}
+                  </span>
                 </div>
               ))}
             </div>
@@ -495,8 +505,10 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                       <td className="px-4 py-3 text-brand-ink font-semibold">{s.readiness_score}%</td>
                       <td className="px-4 py-3">
                         <span
-                          className={`px-2 py-0.5 rounded-full ${
-                            s.placement_status === 'placed' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
+                          className={`semantic-status-label px-2 py-0.5 rounded-full ${
+                            s.placement_status === 'placed'
+                              ? 'semantic-status-surface--success'
+                              : 'semantic-status-surface--neutral'
                           }`}
                         >
                           {s.placement_status}
@@ -581,12 +593,12 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   <div className="flex flex-col items-end justify-center gap-2 min-w-[220px]">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs ${
+                        className={`semantic-status-label px-2.5 py-1 rounded-full text-xs ${
                           e.status === 'Verified'
-                            ? 'bg-brand-accent/12 text-brand-accent-ink'
+                            ? 'semantic-status-surface--success'
                             : e.status === 'Rejected'
-                            ? 'bg-rose-600/12 text-rose-700'
-                            : 'bg-brand/12 text-brand-ink'
+                            ? 'semantic-status-surface--error'
+                            : 'semantic-status-surface--neutral'
                         }`}
                       >
                         {e.status}
@@ -981,7 +993,15 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 <div className="text-[#6A6158]">{r.email}</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-1 rounded-full font-semibold ${r.status === 'active' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-rose-500/15 text-rose-600'}`}>{r.status}</span>
+                <span
+                  className={`semantic-status-label px-2.5 py-1 rounded-full font-semibold ${
+                    r.status === 'active'
+                      ? 'semantic-status-surface--success'
+                      : 'semantic-status-surface--neutral'
+                  }`}
+                >
+                  {r.status}
+                </span>
                 <button
                   onClick={async () => {
                     const res = await apiRequest<any>(`/api/tnp/recruiters/${r.id}/reset-password`, { method: 'POST' });
@@ -1335,13 +1355,13 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                   onClick={() => setLiveMonitor((v) => !v)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border cursor-pointer ${
                     liveMonitor
-                      ? 'bg-brand-accent/12 border-brand-accent/40 text-brand-accent-ink'
+                      ? 'bg-brand/12 border-brand/40 text-brand-ink'
                       : 'bg-[#F3EFE7] border-[#CFC4B2] text-[#4A433C]'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      liveMonitor ? 'bg-brand-accent animate-pulse' : 'bg-[#8A7F74]'
+                      liveMonitor ? 'bg-brand animate-pulse' : 'bg-[#8A7F74]'
                     }`}
                   />
                   Live Monitor: {liveMonitor ? 'ON (5s)' : 'OFF'}
@@ -1389,10 +1409,10 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-[#17151B]">{mt.title}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        className={`semantic-status-label px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           mt.status === 'ended'
-                            ? 'bg-[#17151B] text-white'
-                            : 'bg-brand-accent/15 text-brand-accent-ink'
+                            ? 'semantic-status-surface--neutral'
+                            : 'bg-brand/12 text-brand-ink'
                         }`}
                       >
                         {mt.status === 'ended' ? 'Exam Ended' : 'Live / Scheduled'}
@@ -1535,21 +1555,21 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
 
                     {mt.top10Students?.length > 0 ? (
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
+                        <table className="w-full text-left text-xs border-collapse table-compact">
                           <thead>
                             <tr className="border-b border-[#DFD7C8] text-[10px] uppercase text-[#6A6158]">
-                              <th className="py-1.5 pr-3">Rank</th>
-                              <th className="py-1.5 pr-3">Student</th>
-                              <th className="py-1.5 pr-3">Branch</th>
-                              <th className="py-1.5 pr-3">Verdict &amp; Flags</th>
-                              <th className="py-1.5 text-right">Score</th>
+                              <th className="pr-3">Rank</th>
+                              <th className="pr-3">Student</th>
+                              <th className="pr-3">Branch</th>
+                              <th className="pr-3">Verdict &amp; Flags</th>
+                              <th className="text-right">Score</th>
                             </tr>
                           </thead>
                           <tbody>
                             {mt.top10Students.map((st: any) => (
                               <tr key={st.id} className="border-b border-[#DFD7C8]/60 last:border-0">
-                                <td className="py-1.5 pr-3 font-bold text-brand-ink">#{st.rank}</td>
-                                <td className="py-1.5 pr-3 font-semibold text-[#17151B]">
+                                <td className="pr-3 font-bold text-brand-ink">#{st.rank}</td>
+                                <td className="pr-3 font-semibold text-[#17151B]">
                                   {st.student_name}
                                   {st.hadCopyCase && (st.isRetest || st.retakeCount > 0) && (
                                     <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9px] font-bold">
@@ -1562,9 +1582,9 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                                     </span>
                                   )}
                                 </td>
-                                <td className="py-1.5 pr-3 text-[#6A6158]">{st.branch}</td>
-                                <td className="py-1.5 pr-3 text-[#4A433C]">{st.readinessVerdict}</td>
-                                <td className="py-1.5 text-right font-bold text-brand-accent-ink">{st.total_score}/{st.max_score}</td>
+                                <td className="pr-3 text-[#6A6158]">{st.branch}</td>
+                                <td className="pr-3 text-[#4A433C]">{st.readinessVerdict}</td>
+                                <td className="text-right font-bold text-brand-accent-ink">{st.total_score}/{st.max_score}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1595,7 +1615,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                             </span>
                           )}
                           {sub.evaluation?.readinessVerdict && (
-                            <span className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[10px] font-semibold">
+                            <span className="semantic-status-label px-2 py-0.5 rounded-full semantic-status-surface--neutral">
                               {sub.evaluation.readinessVerdict}
                             </span>
                           )}
@@ -1615,8 +1635,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                               Retest Granted (Awaiting Student)
                             </span>
                           ) : sub.status === 'questions_generated' ? (
-                            <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[11px] font-semibold flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-brand-accent animate-pulse" />
+                            <span className="semantic-status-label px-2.5 py-1 rounded-full semantic-status-surface--success text-[11px] font-semibold flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-[var(--status-success)] animate-pulse" />
                               Live: {lp?.answeredCount ?? 0}/{lp?.totalQuestions || mt.question_count} Qs • Cam {lp?.cameraActive === false ? 'Off' : 'On'} • Warn {lp?.proctoringWarnings ?? 0}/3
                             </span>
                           ) : (
@@ -1712,7 +1732,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
               <div className="font-bold text-[#17151B]">
                 Fairness Diagnostic — Sample Size: {fairness.sampleSize ?? students.length} students • {fairness.timePeriod || 'AY 2026-27'}
               </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${fairness.disparityWarning ? 'bg-rose-500/15 text-rose-700' : 'bg-emerald-500/15 text-brand-accent-ink'}`}>
+              <span className={`semantic-status-label px-2.5 py-0.5 rounded-full text-[11px] font-bold ${fairness.disparityWarning ? 'semantic-status-surface--error' : 'semantic-status-surface--success'}`}>
                 {fairness.disparityWarning ? 'Potential Disparity Flagged (< 0.80)' : 'No Statistically Valid Disparities Flagged'}
               </span>
             </div>

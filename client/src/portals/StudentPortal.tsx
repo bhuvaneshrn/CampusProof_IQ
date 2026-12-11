@@ -936,7 +936,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#17151B]">Next Evidence-Producing Tasks</h3>
-                <button onClick={() => onNavigate('learning')} className="text-xs text-brand-ink hover:underline cursor-pointer">
+                <button onClick={() => onNavigate('learning')} className="min-h-11 inline-flex items-center text-xs text-brand-ink hover:underline cursor-pointer">
                   Open Learning Path →
                 </button>
               </div>
@@ -948,7 +948,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   </div>
                   <button
                     onClick={() => onNavigate('learning')}
-                    className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium shrink-0 cursor-pointer"
+                    className="min-h-11 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-medium shrink-0 cursor-pointer"
                   >
                     {t.status === 'pending' ? 'Start Task' : t.status}
                   </button>
@@ -960,7 +960,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#17151B]">Recent College Interviews & Upcoming Drives</h3>
-                <button onClick={() => onNavigate('drives')} className="text-xs text-brand-ink hover:underline cursor-pointer">
+                <button onClick={() => onNavigate('drives')} className="min-h-11 inline-flex items-center text-xs text-brand-ink hover:underline cursor-pointer">
                   All Drives →
                 </button>
               </div>
@@ -982,7 +982,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   </div>
                   <button
                     onClick={() => onNavigate('drives')}
-                    className="px-3 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-xs text-[#17151B] cursor-pointer"
+                    className="min-h-11 px-3 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DFD7C8] text-xs text-[#17151B] cursor-pointer"
                   >
                     Open Drive
                   </button>
@@ -996,7 +996,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#17151B]">Upcoming College Mock Drives (Register & Practice)</h3>
-                <button onClick={() => onNavigate('mock')} className="text-xs text-brand-ink hover:underline cursor-pointer">
+                <button onClick={() => onNavigate('mock')} className="min-h-11 inline-flex items-center text-xs text-brand-ink hover:underline cursor-pointer">
                   Open Mock Drive Simulator →
                 </button>
               </div>
@@ -1010,13 +1010,13 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                       </div>
                     </div>
                     {md.isRegistered ? (
-                      <span className="px-3 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold shrink-0">
+                      <span className="semantic-status-label semantic-status-surface--success px-3 py-1 rounded-full text-xs font-semibold shrink-0">
                         Registered ✓
                       </span>
                     ) : (
                       <button
                         onClick={() => handleMockRegister(md.id)}
-                        className="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold shrink-0 cursor-pointer"
+                        className="min-h-11 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold shrink-0 cursor-pointer"
                       >
                         Register
                       </button>
@@ -1323,7 +1323,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#17151B]">AI-Generated Evidence-Backed Resume Preview</h3>
                 {profile.generatedResume?.atsScore && (
-                  <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold">
+                  <span className="px-2.5 py-1 rounded-full bg-brand/12 text-brand-ink text-xs font-semibold">
                     ATS Score: {profile.generatedResume.atsScore}/100
                   </span>
                 )}
@@ -1478,12 +1478,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     <td className="px-4 py-3 text-[#4A433C]">{(e.linkedSkills || []).join(', ') || '—'}</td>
                     <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-0.5 rounded-full ${
+                        className={`semantic-status-label px-2 py-0.5 rounded-full ${
                           e.status === 'Verified'
-                            ? 'bg-brand-accent/12 text-brand-accent-ink'
+                            ? 'semantic-status-surface--success'
                             : e.status === 'Rejected'
-                            ? 'bg-rose-600/12 text-rose-700'
-                            : 'bg-brand/12 text-brand-ink'
+                            ? 'semantic-status-surface--error'
+                            : 'semantic-status-surface--neutral'
                         }`}
                       >
                         {e.status}
@@ -1545,14 +1545,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <div className="flex items-center justify-between">
                     <span className="text-base font-bold text-[#17151B]">{s.name}</span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      className={`semantic-status-label px-2.5 py-0.5 rounded-full font-semibold ${
                         s.state === 'Verified'
-                          ? 'bg-brand-accent/12 text-brand-accent-ink'
+                          ? 'semantic-status-surface--success'
                           : s.state === 'Expired'
-                          ? 'bg-rose-600/12 text-rose-700'
-                          : s.state === 'Claimed'
-                          ? 'bg-[#DFD7C8] text-[#4A433C]'
-                          : 'bg-brand/12 text-brand-ink'
+                          ? 'semantic-status-surface--error'
+                          : 'semantic-status-surface--neutral'
                       }`}
                     >
                       {s.state}
@@ -1608,7 +1606,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { title: 'Matched (Verified)', items: matchedCols, color: 'border-brand-accent/35 bg-brand-accent/10 text-brand-accent-ink' },
+              { title: 'Matched (Verified)', items: matchedCols, color: 'semantic-status-surface--success' },
               { title: 'Weak Evidence', items: weakCols, color: 'border-brand/40 bg-brand/10 text-brand-ink' },
               { title: 'Stale / Expired', items: staleCols, color: 'border-rose-600/35 bg-rose-600/10 text-rose-700' },
               { title: 'Missing', items: missingCols, color: 'border-[#CFC4B2] bg-[#FFFAF4] text-[#4A433C]' },
@@ -1655,8 +1653,10 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     <h4 className="text-sm font-bold text-[#17151B] mt-1.5">{t.title}</h4>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] ${
-                      t.status === 'submitted' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
+                    className={`semantic-status-label px-2 py-0.5 rounded-full ${
+                      t.status === 'submitted'
+                        ? 'semantic-status-surface--success'
+                        : 'semantic-status-surface--neutral'
                     }`}
                   >
                     {t.status}
@@ -1732,7 +1732,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                       <div className="text-[11px] mt-1 flex flex-wrap gap-2">
                         {md.minCgpa != null && <span className="px-2 py-0.5 rounded bg-[#F3EFE7] border border-[#DFD7C8]">Min CGPA: <b>{md.minCgpa}</b></span>}
                         {md.minTwelfthPct != null && <span className="px-2 py-0.5 rounded bg-[#F3EFE7] border border-[#DFD7C8]">Min 12th: <b>{md.minTwelfthPct}%</b></span>}
-                        <span className={`px-2 py-0.5 rounded font-bold ${md.eligible === false ? 'bg-rose-500/15 text-rose-700' : 'bg-emerald-500/15 text-brand-accent-ink'}`}>
+                        <span className={`semantic-status-label px-2 py-0.5 rounded font-bold ${md.eligible === false ? 'semantic-status-surface--error' : 'semantic-status-surface--success'}`}>
                           {md.eligible === false ? 'Ineligible (Strict Criteria)' : 'Eligible ✓'}
                         </span>
                       </div>
@@ -1986,12 +1986,10 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                       {t.instructions && <div className="text-xs text-[#4A433C] mt-1">{t.instructions}</div>}
                     </div>
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      className={`semantic-status-label px-3 py-1 rounded-full text-xs font-bold ${
                         sub?.status === 'evaluated'
-                          ? 'bg-brand-accent/12 text-brand-accent-ink'
-                          : questions.length > 0
-                          ? 'bg-brand/12 text-brand-ink'
-                          : 'bg-[#EAE3D5] text-[#4A433C]'
+                          ? 'semantic-status-surface--success'
+                          : 'semantic-status-surface--neutral'
                       }`}
                     >
                       {t.status === 'ended' && sub?.status !== 'evaluated'
@@ -2174,7 +2172,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                               MARKED AS COPY ({evalData.proctoringWarnings || 3}/3 Warnings)
                             </span>
                           )}
-                          <span className="px-2.5 py-1 rounded-full bg-brand-accent/15 text-brand-accent-ink text-[11px] font-semibold">
+                          <span className="px-2.5 py-1 rounded-full bg-brand/12 text-brand-ink text-[11px] font-semibold">
                             {String(evalData.provider || '').startsWith('groq')
                               ? 'Scored On-the-Spot by Groq AI'
                               : 'Instant AI Evaluation'}
@@ -2259,7 +2257,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <div className="text-base font-bold text-[#17151B]">{m.target_role}</div>
                   <div className="flex gap-2 text-xs">
                     <span className="px-2.5 py-1 rounded bg-brand/12 text-brand-ink">Apt: {m.aptitude_score}/{m.aptitude_total}</span>
-                    <span className="px-2.5 py-1 rounded bg-brand-accent/12 text-brand-accent-ink">Machine: {m.machine_score}/{m.machine_total}</span>
+                    <span className="px-2.5 py-1 rounded bg-brand/12 text-brand-ink">Machine: {m.machine_score}/{m.machine_total}</span>
                     <span className="px-2.5 py-1 rounded bg-brand/12 text-brand-ink">Interview: {m.interview_score}/{m.interview_total}</span>
                   </div>
                 </div>
@@ -2312,8 +2310,10 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     <div className="flex items-center gap-2">
                       {app && (
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                            app.eligible ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-rose-600/12 text-rose-700'
+                          className={`semantic-status-label px-3 py-1 rounded-full text-xs font-semibold ${
+                            app.eligible
+                              ? 'semantic-status-surface--success'
+                              : 'semantic-status-surface--error'
                           }`}
                         >
                           {app.eligible ? `Eligible (${app.stage})` : 'Not Eligible'}
@@ -2434,7 +2434,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 <div key={p.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-bold text-[#17151B]">{p.title}</span>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-brand-accent/12 text-brand-accent-ink">{p.security_scan_status}</span>
+                    <span className="semantic-status-label semantic-status-surface--neutral text-[11px] px-2 py-0.5 rounded">{p.security_scan_status}</span>
                   </div>
                   <div className="text-xs text-[#6A6158]">NDA Declared: {p.nda_declared ? 'Yes (Protected from Recruiter code view)' : 'Public / Open'}</div>
                   <button
@@ -2744,7 +2744,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   className={`px-4 py-3 rounded-full text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
                     callMuted
                       ? 'bg-brand border-brand text-brand-on'
-                      : 'bg-[#24202B] hover:bg-[#322D3B] border-[#3D3747] text-[#FFFAF4]'
+                      : 'bg-[#24202B] hover:bg-[var(--primary)] border-[#3D3747] text-[#FFFAF4]'
                   }`}
                 >
                   {callMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-brand-accent-ink" />}
@@ -2775,7 +2775,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   type="button"
                   onClick={toggleSpeakerMute}
                   title={speakerMuted ? 'Turn Speaker On' : 'Mute Speaker'}
-                  className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[var(--primary)] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   {speakerMuted ? <VolumeX className="w-4 h-4 text-brand" /> : <Volume2 className="w-4 h-4 text-brand-accent-ink" />}
                   {speakerMuted ? 'Speaker Off' : 'Speaker On'}
@@ -2785,7 +2785,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <button
                     type="button"
                     onClick={() => new Audio(lastEdAudio).play().catch(() => {})}
-                    className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold cursor-pointer"
+                    className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[var(--primary)] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold cursor-pointer"
                   >
                     Replay
                   </button>
@@ -2839,7 +2839,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
           <button
             type="button"
             onClick={() => (callStatus === 'idle' ? (onNavigate('consultant'), startCallWithEd()) : onNavigate('consultant'))}
-            className="flex items-center gap-2.5 cursor-pointer group"
+            className="min-h-11 flex items-center gap-2.5 cursor-pointer group"
             title={callStatus === 'idle' ? 'Call Ed (Voice Mentor)' : 'Open Ed Voice Call'}
           >
             <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
@@ -2882,7 +2882,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 type="button"
                 onClick={toggleCallMicMute}
                 className={`p-2 rounded-full cursor-pointer ${
-                  callMuted ? 'bg-brand text-brand-on' : 'bg-[#24202B] hover:bg-[#322D3B] text-brand-accent-ink'
+                  callMuted ? 'bg-brand text-brand-on' : 'bg-[#24202B] hover:bg-[var(--primary)] text-brand-accent-ink'
                 }`}
                 title={callMuted ? 'Unmute' : 'Mute'}
               >

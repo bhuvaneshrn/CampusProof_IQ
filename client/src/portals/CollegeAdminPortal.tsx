@@ -282,8 +282,10 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-bold text-[#17151B]">{st.name}</span>
                     <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full ${
-                        st.placement_status === 'placed' ? 'bg-brand-accent/12 text-brand-accent-ink' : 'bg-brand/12 text-brand-ink'
+                      className={`semantic-status-label px-2 py-0.5 rounded-full ${
+                        st.placement_status === 'placed'
+                          ? 'semantic-status-surface--success'
+                          : 'semantic-status-surface--neutral'
                       }`}
                     >
                       {st.placement_status}
@@ -703,12 +705,12 @@ export const CollegeAdminPortal: React.FC<{ activePage: string }> = ({ activePag
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                      className={`semantic-status-label px-2.5 py-1 rounded-full text-xs font-semibold ${
                         doc.status === 'Verified'
-                          ? 'bg-brand-accent/12 text-brand-accent-ink'
+                          ? 'semantic-status-surface--success'
                           : doc.status === 'Rejected'
-                          ? 'bg-rose-600/12 text-rose-700'
-                          : 'bg-brand/12 text-brand-ink'
+                          ? 'semantic-status-surface--error'
+                          : 'semantic-status-surface--neutral'
                       }`}
                     >
                       {doc.status}

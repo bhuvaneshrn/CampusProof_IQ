@@ -109,7 +109,7 @@ export const AuditPage: React.FC<{ colleges: any[] }> = ({ colleges }) => {
                 <tbody className="divide-y divide-[#DFD7C8]">
                   {audit.data.entries.map((e: any) => (
                     <React.Fragment key={e.id}>
-                      <tr className="cursor-pointer hover:bg-[#F3EFE7]" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
+                      <tr className="cursor-pointer hover:bg-[var(--primary)]" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
                         <td className="px-3 py-2">{expanded === e.id ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{formatTime(e.ts || e.created_at)}</td>
                         <td className="px-3 py-2 font-semibold text-brand-ink">{e.action}</td>

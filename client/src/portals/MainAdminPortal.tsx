@@ -132,7 +132,7 @@ const TenantsPage: React.FC<{ data: any; reload: () => void }> = ({ data, reload
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-brand-accent-on text-xs font-semibold flex items-center gap-2 ${toast.ok ? 'bg-brand-accent' : 'bg-rose-700'}`}
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl semantic-status-label text-xs font-semibold flex items-center gap-2 ${toast.ok ? 'semantic-status-surface--success' : 'semantic-status-surface--error'}`}
         >
           <CheckCircle2 className="w-4 h-4" /> {toast.text}
         </div>

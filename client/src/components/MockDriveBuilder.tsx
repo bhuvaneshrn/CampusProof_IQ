@@ -345,7 +345,7 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
                   <td className="py-2 pr-3">{p.branch}</td>
                   <td className="py-2 pr-3 font-bold">{p.totalScore}/{p.totalMax} ({p.totalPct}%)</td>
                   <td className="py-2 pr-3">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.proctoringStatus === 'CLEAN' ? 'bg-emerald-500/15 text-brand-accent-ink' : 'bg-rose-500/15 text-rose-600'}`}>
+                    <span className={`semantic-status-label px-2 py-0.5 rounded-full text-[10px] font-bold ${p.proctoringStatus === 'CLEAN' ? 'semantic-status-surface--success' : 'semantic-status-surface--error'}`}>
                       {p.proctoringStatus}
                     </span>
                   </td>

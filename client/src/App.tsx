@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   LogOut,
@@ -10,6 +10,8 @@ import {
   X,
   GitBranch,
   LifeBuoy,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { apiRequest, getToken, setToken } from './lib/api';
 import { BRANDING_EVENT, applyBrandToDocument } from './lib/brand';
@@ -30,6 +32,24 @@ import { VoiceCommandWidget } from './components/VoiceCommandWidget';
 type Branding = { collegeId: number; name: string; code: string; primaryColor: string; accentColor: string; logoUrl: string | null };
 
 const BRANDING_CACHE = 'campusproof_branding:';
+const SIDEBAR_PREFERENCE_PREFIX = 'cp_sidebar_collapsed:';
+
+function readSidebarPreference(userId: number): boolean {
+  try {
+    return localStorage.getItem(`${SIDEBAR_PREFERENCE_PREFIX}${userId}`) === 'true';
+  } catch (error) {
+    console.warn('Unable to read the sidebar preference.', error);
+    return false;
+  }
+}
+
+function saveSidebarPreference(userId: number, collapsed: boolean) {
+  try {
+    localStorage.setItem(`${SIDEBAR_PREFERENCE_PREFIX}${userId}`, String(collapsed));
+  } catch (error) {
+    console.warn('Unable to save the sidebar preference.', error);
+  }
+}
 
 function readCachedBranding(collegeId: number): Branding | null {
   try {
@@ -71,6 +91,29 @@ function getNavForRole(role: string) {
   }
 }
 
+function ThemeToggle({
+  darkMode,
+  onToggle,
+  className = '',
+}: {
+  darkMode: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={darkMode ? 'Dark theme is on. Switch to light theme.' : 'Light theme is on. Switch to dark theme.'}
+      className={`min-h-11 min-w-11 p-2 rounded-xl glass-option text-[var(--text-secondary)] hover:text-[var(--text-main)] cursor-pointer flex items-center justify-center gap-1.5 text-xs font-medium ${className}`}
+    >
+      {darkMode ? <Sun aria-hidden="true" className="w-4 h-4 text-brand" /> : <Moon aria-hidden="true" className="w-4 h-4 text-brand" />}
+      <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
+    </button>
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -84,10 +127,135 @@ export function App() {
   const [supportOpen, setSupportOpen] = useState(false);
   const [branding, setBranding] = useState<Branding | null>(null);
   const [examLocked, setExamLocked] = useState(false);
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem('cp_dark_mode') === 'true';
-  });
+  const [darkMode, setDarkMode] = useState(true);
+  const [themeReady, setThemeReady] = useState(false);
+  const [mobileViewport, setMobileViewport] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarTooltip, setSidebarTooltip] = useState<{ id: string; label: string; left: number; top: number } | null>(null);
+  const sidebarTooltipTimeoutRef = useRef<number | null>(null);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuCloseRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuWasOpen = useRef(false);
+  const supportTriggerRef = useRef<HTMLButtonElement>(null);
+  const supportWasOpen = useRef(false);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const settingsWasOpen = useRef(false);
+  const isSidebarCollapsed = sidebarCollapsed && !mobileViewport;
+
+  const showSidebarTooltip = (
+    event: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>,
+    id: string,
+    label: string
+  ) => {
+    if (!isSidebarCollapsed || (event.type === 'focus' && !event.currentTarget.matches(':focus-visible'))) return;
+    if (sidebarTooltipTimeoutRef.current !== null) {
+      window.clearTimeout(sidebarTooltipTimeoutRef.current);
+      sidebarTooltipTimeoutRef.current = null;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setSidebarTooltip({ id, label, left: bounds.right + 8, top: bounds.top + bounds.height / 2 });
+  };
+
+  const hideSidebarTooltip = (event: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>, id: string) => {
+    if (event.currentTarget.matches(':hover, :focus-visible')) return;
+    if (sidebarTooltipTimeoutRef.current !== null) window.clearTimeout(sidebarTooltipTimeoutRef.current);
+    sidebarTooltipTimeoutRef.current = window.setTimeout(() => {
+      setSidebarTooltip((current) => (current?.id === id ? null : current));
+      sidebarTooltipTimeoutRef.current = null;
+    }, 120);
+  };
+
+  const toggleSidebar = () => {
+    if (!user) return;
+    const collapsed = !sidebarCollapsed;
+    setSidebarCollapsed(collapsed);
+    saveSidebarPreference(user.id, collapsed);
+    setSidebarTooltip(null);
+    if (sidebarTooltipTimeoutRef.current !== null) {
+      window.clearTimeout(sidebarTooltipTimeoutRef.current);
+      sidebarTooltipTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    let savedTheme: string | null = null;
+    try {
+      savedTheme = localStorage.getItem('cp_dark_mode');
+    } catch {
+      // The inline bootstrap already applied the safe dark default.
+    }
+    if (savedTheme === 'true' || savedTheme === 'false') {
+      setDarkMode(savedTheme === 'true');
+    }
+    setThemeReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!themeReady) return;
+    const root = document.documentElement;
+    root.classList.toggle('dark', darkMode);
+    root.dataset.theme = darkMode ? 'dark' : 'light';
+    try {
+      localStorage.setItem('cp_dark_mode', String(darkMode));
+    } catch {
+      // The current selection still applies until the page is closed.
+    }
+  }, [darkMode, themeReady]);
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(max-width: 1023px)');
+    const updateViewport = () => setMobileViewport(breakpoint.matches);
+    updateViewport();
+    breakpoint.addEventListener('change', updateViewport);
+    return () => breakpoint.removeEventListener('change', updateViewport);
+  }, []);
+
+  useEffect(() => () => {
+    if (sidebarTooltipTimeoutRef.current !== null) window.clearTimeout(sidebarTooltipTimeoutRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileViewport) {
+      mobileMenuWasOpen.current = false;
+      return;
+    }
+    if (mobileMenu) {
+      mobileMenuWasOpen.current = true;
+      mobileMenuCloseRef.current?.focus();
+    } else if (mobileMenuWasOpen.current) {
+      mobileMenuWasOpen.current = false;
+      if (!supportOpen && !settingsOpen) mobileMenuTriggerRef.current?.focus();
+    }
+  }, [mobileMenu, mobileViewport, settingsOpen, supportOpen]);
+
+  useEffect(() => {
+    if (supportOpen) {
+      supportWasOpen.current = true;
+    } else if (supportWasOpen.current) {
+      supportWasOpen.current = false;
+      (mobileViewport ? mobileMenuTriggerRef.current : supportTriggerRef.current)?.focus();
+    }
+  }, [supportOpen, mobileViewport]);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      settingsWasOpen.current = true;
+    } else if (settingsWasOpen.current) {
+      settingsWasOpen.current = false;
+      (mobileViewport ? mobileMenuTriggerRef.current : settingsTriggerRef.current)?.focus();
+    }
+  }, [settingsOpen, mobileViewport]);
+
+  useEffect(() => {
+    if (!mobileMenu && !notifOpen) return;
+    const closeTransientUi = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileMenu(false);
+      setNotifOpen(false);
+    };
+    window.addEventListener('keydown', closeTransientUi);
+    return () => window.removeEventListener('keydown', closeTransientUi);
+  }, [mobileMenu, notifOpen]);
 
   useEffect(() => {
     const onLock = (e: Event) => {
@@ -97,11 +265,6 @@ export function App() {
     window.addEventListener('cp-exam-lock', onLock);
     return () => window.removeEventListener('cp-exam-lock', onLock);
   }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('cp_dark_mode', String(darkMode));
-  }, [darkMode]);
 
   // Browser and error reporting for the Main Admin's Browser Compatibility page. Production builds only: the dev
   // server's own warnings are not real users' problems.
@@ -155,6 +318,7 @@ export function App() {
     apiRequest<{ user: AuthUser; notifications: NotificationItem[] }>('/api/auth/me')
       .then((res) => {
         setUser(res.user);
+        setSidebarCollapsed(readSidebarPreference(res.user.id));
         setNotifications(res.notifications || []);
       })
       .catch(() => setToken(null))
@@ -163,6 +327,7 @@ export function App() {
 
   const handleAuthenticated = (u: AuthUser, gh?: GitHubAnalysis | null) => {
     setUser(u);
+    setSidebarCollapsed(readSidebarPreference(u.id));
     setActivePage('dashboard');
     if (gh) setLoginGhAnalysis(gh);
     apiRequest<{ notifications: NotificationItem[] }>('/api/auth/me')
@@ -177,12 +342,14 @@ export function App() {
     setShowIntro(false);
     setBranding(null);
     setMobileMenu(false);
+    setSidebarCollapsed(false);
+    setSidebarTooltip(null);
     setActivePage('dashboard');
   };
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-[#F3EFE7] flex items-center justify-center text-[#4A433C] text-sm">
+      <div role="status" aria-live="polite" aria-busy="true" className="min-h-screen bg-[var(--page-background)] flex items-center justify-center text-[var(--text-secondary)] text-sm">
         Initializing CampusProof IQ...
       </div>
     );
@@ -191,6 +358,13 @@ export function App() {
   if (!user) {
     return (
       <>
+        {!showIntro && themeReady && (
+          <ThemeToggle
+            darkMode={darkMode}
+            onToggle={() => setDarkMode((d) => !d)}
+            className="fixed top-3 right-3 z-40"
+          />
+        )}
         {showIntro && <LandingPage onComplete={() => setShowIntro(false)} />}
         <AuthScreen onReplayIntro={() => setShowIntro(true)} onAuthenticated={handleAuthenticated} />
       </>
@@ -199,9 +373,12 @@ export function App() {
 
   const navItems = getNavForRole(user.role);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const supportTooltip = sidebarTooltip?.id === 'support' ? sidebarTooltip : null;
+  const settingsTooltip = sidebarTooltip?.id === 'settings' ? sidebarTooltip : null;
+  const logoutTooltip = sidebarTooltip?.id === 'logout' ? sidebarTooltip : null;
 
   return (
-    <div className="min-h-screen bg-[#F3EFE7] text-[#17151B] flex">
+    <div className="min-h-screen bg-[var(--page-background)] text-[var(--text-main)] flex">
       {!examLocked && user.role !== 'main_admin' && <SupportCenter open={supportOpen} onClose={() => setSupportOpen(false)} />}
       {!examLocked && (
         <AccountSettingsModal
@@ -230,18 +407,21 @@ export function App() {
       {mobileMenu && !examLocked && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setMobileMenu(false)} aria-hidden />}
       {!examLocked && (
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-transform lg:static lg:translate-x-0 ${
+        aria-hidden={mobileViewport && !mobileMenu}
+        data-mobile-closed={mobileViewport && !mobileMenu ? 'true' : undefined}
+        data-sidebar-collapsed={isSidebarCollapsed ? 'true' : undefined}
+        className={`fixed inset-y-0 left-0 z-40 w-64 ${sidebarCollapsed ? 'lg:w-20' : ''} shrink-0 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-[width,transform] lg:static lg:translate-x-0 ${
           mobileMenu ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="p-5 border-b border-[#DFD7C8] flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className={`p-5 border-b border-[#DFD7C8] flex items-center justify-between ${isSidebarCollapsed ? 'lg:flex-col lg:justify-center lg:gap-2 lg:p-2' : ''}`}>
+          <div className={`flex items-center gap-2.5 min-w-0 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
             <img
               src={branding?.logoUrl || '/pvppcoe-tpo-logo.png'}
               alt={`${branding?.name || 'PVPPCOE T.P.O.'} logo`}
               className="w-9 h-9 rounded-xl object-contain bg-white border border-[#DFD7C8] shrink-0 shadow-sm"
             />
-            <div className="min-w-0">
+            <div className={`min-w-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
               <div className="text-sm font-extrabold text-[#17151B] tracking-tight truncate" title={branding?.name}>
                 {branding ? branding.name : 'CampusProof IQ'}
               </div>
@@ -250,21 +430,38 @@ export function App() {
               </div>
             </div>
           </div>
-          <button onClick={() => setMobileMenu(false)} aria-label="Close menu" className="lg:hidden text-[#6A6158]">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-controls="primary-navigation"
+            aria-expanded={!isSidebarCollapsed}
+            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden lg:flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-color)] cursor-pointer"
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen aria-hidden="true" className="w-5 h-5" /> : <PanelLeftClose aria-hidden="true" className="w-5 h-5" />}
+          </button>
+          <button
+            ref={mobileMenuCloseRef}
+            onClick={() => setMobileMenu(false)}
+            aria-label="Close menu"
+            className="lg:hidden min-h-11 min-w-11 text-[#6A6158]"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        <nav id="primary-navigation" aria-label="Primary navigation" className="flex-1 overflow-y-auto p-3 space-y-1">
           {navItems.map((item: any, idx: number) => {
             const Icon = item.icon;
             const prevGroup = idx > 0 ? (navItems[idx - 1] as any).group : null;
             const showGroup = item.group && item.group !== prevGroup;
             const isActive = activePage === item.id;
+            const tooltip = sidebarTooltip?.id === item.id ? sidebarTooltip : null;
             return (
               <React.Fragment key={item.id}>
                 {showGroup && (
-                  <div className="px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-[#7E746A] uppercase">
+                  <div className={`px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase ${isSidebarCollapsed ? 'lg:sr-only' : ''}`}>
                     {item.group}
                   </div>
                 )}
@@ -273,13 +470,30 @@ export function App() {
                     setActivePage(item.id);
                     setMobileMenu(false);
                   }}
+                  onMouseEnter={(event) => showSidebarTooltip(event, item.id, item.label)}
+                  onMouseLeave={(event) => hideSidebarTooltip(event, item.id)}
+                  onFocus={(event) => showSidebarTooltip(event, item.id, item.label)}
+                  onBlur={(event) => hideSidebarTooltip(event, item.id)}
+                  aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-                    isActive ? 'bg-brand text-brand-on shadow-sm' : 'text-[#4A433C] hover:bg-[#EAE3D5] hover:text-[#17151B]'
+                  aria-describedby={tooltip ? 'sidebar-tooltip' : undefined}
+                  className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${
+                    isActive ? 'bg-brand text-brand-on shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--primary)] hover:text-[var(--text-main)]'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className={`truncate ${isSidebarCollapsed ? 'lg:sr-only' : ''}`}>{item.label}</span>
+                  {isSidebarCollapsed && tooltip && (
+                    <span
+                      id="sidebar-tooltip"
+                      role="tooltip"
+                      className="sidebar-tooltip"
+                      style={{ left: tooltip.left, top: tooltip.top }}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {tooltip.label}
+                    </span>
+                  )}
                 </button>
               </React.Fragment>
             );
@@ -289,26 +503,67 @@ export function App() {
         <div className="p-3 border-t border-[#DFD7C8] space-y-1.5">
           {user.role !== 'main_admin' && (
             <button
-              onClick={() => setSupportOpen(true)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#4A433C] hover:bg-[#EAE3D5] cursor-pointer"
+              ref={supportTriggerRef}
+              onClick={() => {
+                setSupportOpen(true);
+                setMobileMenu(false);
+              }}
+              onMouseEnter={(event) => showSidebarTooltip(event, 'support', 'Help & Support')}
+              onMouseLeave={(event) => hideSidebarTooltip(event, 'support')}
+              onFocus={(event) => showSidebarTooltip(event, 'support', 'Help & Support')}
+              onBlur={(event) => hideSidebarTooltip(event, 'support')}
+              aria-label="Help & Support"
+              aria-describedby={supportTooltip ? 'sidebar-tooltip' : undefined}
+              className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[var(--text-secondary)] hover:bg-[var(--primary)] cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
             >
               <LifeBuoy className="w-4 h-4 text-brand-ink" />
-              Help & Support
+              <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Help &amp; Support</span>
+              {isSidebarCollapsed && supportTooltip && (
+                <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: supportTooltip.left, top: supportTooltip.top }} onClick={(event) => event.stopPropagation()}>
+                  {supportTooltip.label}
+                </span>
+              )}
             </button>
           )}
           <button
-            onClick={() => setSettingsOpen(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#4A433C] hover:bg-[#EAE3D5] cursor-pointer"
+            ref={settingsTriggerRef}
+            onClick={() => {
+              setSettingsOpen(true);
+              setMobileMenu(false);
+            }}
+            onMouseEnter={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onMouseLeave={(event) => hideSidebarTooltip(event, 'settings')}
+            onFocus={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onBlur={(event) => hideSidebarTooltip(event, 'settings')}
+            aria-label="Portal Settings (Password)"
+            aria-describedby={settingsTooltip ? 'sidebar-tooltip' : undefined}
+            className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[var(--text-secondary)] hover:bg-[var(--primary)] cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
           >
             <Settings className="w-4 h-4 text-brand-ink" />
-            Portal Settings (Password)
+            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Portal Settings (Password)</span>
+            {isSidebarCollapsed && settingsTooltip && (
+              <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: settingsTooltip.left, top: settingsTooltip.top }} onClick={(event) => event.stopPropagation()}>
+                {settingsTooltip.label}
+              </span>
+            )}
           </button>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-700 hover:bg-rose-600/12 cursor-pointer"
+            onMouseEnter={(event) => showSidebarTooltip(event, 'logout', 'Sign Out')}
+            onMouseLeave={(event) => hideSidebarTooltip(event, 'logout')}
+            onFocus={(event) => showSidebarTooltip(event, 'logout', 'Sign Out')}
+            onBlur={(event) => hideSidebarTooltip(event, 'logout')}
+            aria-label="Sign Out"
+            aria-describedby={logoutTooltip ? 'sidebar-tooltip' : undefined}
+            className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-700 hover:bg-rose-600/12 cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
           >
             <LogOut className="w-4 h-4" />
-            Sign Out
+            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Sign Out</span>
+            {isSidebarCollapsed && logoutTooltip && (
+              <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: logoutTooltip.left, top: logoutTooltip.top }} onClick={(event) => event.stopPropagation()}>
+                {logoutTooltip.label}
+              </span>
+            )}
           </button>
         </div>
       </aside>
@@ -324,7 +579,9 @@ export function App() {
               onClick={() => setMobileMenu(true)}
               aria-label="Open menu"
               aria-expanded={mobileMenu}
-              className="lg:hidden p-2 rounded-lg bg-[#FFFAF4] text-[#4A433C]"
+              aria-controls="primary-navigation"
+              ref={mobileMenuTriggerRef}
+              className="lg:hidden min-h-11 min-w-11 rounded-lg bg-[#FFFAF4] text-[var(--text-secondary)]"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -343,18 +600,14 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode (Glassy)'}
-              className="p-2 rounded-xl glass-option text-[#4A433C] hover:text-[#17151B] cursor-pointer flex items-center gap-1.5 text-xs font-medium"
-            >
-              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-              <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
-            </button>
+            {themeReady && <ThemeToggle darkMode={darkMode} onToggle={() => setDarkMode((d) => !d)} />}
             <div className="relative">
               <button
                 onClick={() => setNotifOpen(!notifOpen)}
-                className="p-2 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-[#4A433C] hover:text-[#17151B] relative cursor-pointer"
+                aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+                aria-expanded={notifOpen}
+                aria-controls={notifOpen ? 'notifications-panel' : undefined}
+                className="min-h-11 min-w-11 p-2 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-[var(--text-secondary)] hover:text-[var(--text-main)] relative cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
@@ -364,8 +617,8 @@ export function App() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
-                  <div className="text-xs font-bold text-[#17151B] px-1">Notifications</div>
+                <div id="notifications-panel" role="region" aria-label="Notifications" className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
+                  <div className="text-xs font-bold text-[var(--text-main)] px-1">Notifications</div>
                   {notifications.length === 0 ? (
                     <div className="text-xs text-[#6A6158] p-2">No new alerts.</div>
                   ) : (
@@ -384,7 +637,7 @@ export function App() {
               onClick={() => setSettingsOpen(true)}
               aria-label={user.name}
               title="Account settings"
-              className="px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[#2D2824] hover:border-brand flex items-center gap-2 cursor-pointer"
+              className="hidden sm:flex min-h-11 px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[var(--text-main)] hover:border-brand items-center gap-2 cursor-pointer"
             >
               <span className="w-2 h-2 rounded-full bg-brand-accent" />
               <span className="hidden sm:inline font-medium">{user.name}</span>
