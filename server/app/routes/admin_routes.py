@@ -357,8 +357,30 @@ def security_overview(current_user: dict = Depends(MAIN_ADMIN)):
             ({"route": k, "count": v} for k, v in by_route.items()), key=lambda x: -x["count"])[:20],
             "note": "401/403 responses observed by this API process (failed sign-ins, role and cross-tenant denials)."},
         "enforcement": {
-            "tenantScoping": "Every college-scoped route resolves the tenant on the server (resolve_college_id / get_tenant_row); "
-                             "requests for another college's records return 403 or 404.",
+            "tenantScoping": "Database-level PostgreSQL Row-Level Security (app.college_id) plus server-side tenant resolution (resolve_college_id / get_tenant_row); cross-college requests return 403 or 404.",
+            "perTenantKeys": "Per-college data-encryption keys derived from MFA_ENCRYPTION_KEY and each college's key_salt.",
             "privilegedRoles": list(PRIVILEGED_ROLES),
         },
     }
+
+
+@router.get("/main-admin/colleges/{college_id}/limits")
+def get_college_limits(college_id: int, current_user: dict = Depends(MAIN_ADMIN)):
+    row = query_one("SELECT id, name, code, rate_limit_per_min, quota_max_students, (key_salt IS NOT NULL) AS has_tenant_key FROM colleges WHERE id = $1", [college_id])
+    if not row:
+        raise HTTPException(status_code=404, detail="College not found.")
+    return row
+
+
+@router.put("/main-admin/colleges/{college_id}/limits")
+def update_college_limits(college_id: int, body: dict, current_user: dict = Depends(MAIN_ADMIN)):
+    rate_lim = max(10, min(5000, int(body.get("rateLimitPerMin") or 120)))
+    quota = max(50, min(100000, int(body.get("quotaMaxStudents") or 5000)))
+    row = query_one(
+        "UPDATE colleges SET rate_limit_per_min = $1, quota_max_students = $2 WHERE id = $3 RETURNING id, name, code, rate_limit_per_min, quota_max_students",
+        [rate_lim, quota, college_id],
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="College not found.")
+    _audit_platform(current_user, "COLLEGE_LIMITS_UPDATED", "college", college_id, {"rateLimitPerMin": rate_lim, "quotaMaxStudents": quota})
+    return row

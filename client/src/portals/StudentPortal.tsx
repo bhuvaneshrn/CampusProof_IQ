@@ -1105,31 +1105,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
           </form>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Upload Existing Resume + Trigger Groq */}
+            {/* One-Click Evidence-Backed Resume Builder (with Optional Import) */}
             <form onSubmit={handleUploadResume} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
-              <h3 className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
-                <Upload className="w-4 h-4 text-brand-ink" /> Upload Resume &amp; Enhance with AI
-              </h3>
-              <input
-                type="file"
-                accept=".pdf,.txt,.md"
-                onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
-                className="text-xs text-[#4A433C] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
-              />
-              <textarea
-                rows={7}
-                value={resumeDraft}
-                onChange={(e) => setResumeDraft(e.target.value)}
-                placeholder="Paste your current resume text, achievements, or internship notes..."
-                className="w-full p-3 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] text-xs font-semibold cursor-pointer"
-                >
-                  Save / Upload Draft
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#17151B] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-ink" /> One-Click Evidence-Backed Resume Builder
+                </h3>
                 <button
                   type="button"
                   onClick={handleGenerateResume}
@@ -1140,39 +1121,69 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   Generate Smart ATS Resume
                 </button>
               </div>
+              <p className="text-xs text-[#6A6158]">
+                Generates a verified, evidence-backed ATS resume directly from your GitHub, LeetCode, projects, and verified skills — no PDF upload required.
+              </p>
               {resumeProvider && <div className="text-[11px] text-brand-accent-ink">Resume tailored from your verified skills profile.</div>}
-              <div className="pt-3 border-t border-[#DFD7C8] space-y-2">
-                <div className="text-xs font-semibold text-[#17151B]">Or Submit Google Drive Resume Link (for T&amp;P Verification)</div>
-                <div className="flex gap-2">
+
+              <details className="pt-2 border-t border-[#DFD7C8] space-y-3">
+                <summary className="text-xs font-semibold text-[#4A433C] cursor-pointer select-none">
+                  Import Existing Resume / Evidence Notes (Optional)
+                </summary>
+                <div className="pt-2 space-y-3">
                   <input
-                    type="url"
-                    placeholder="https://drive.google.com/file/d/..."
-                    value={resumeGdriveUrl}
-                    onChange={(e) => setResumeGdriveUrl(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+                    type="file"
+                    accept=".pdf,.txt,.md"
+                    onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+                    className="text-xs text-[#4A433C] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
+                  />
+                  <textarea
+                    rows={5}
+                    value={resumeDraft}
+                    onChange={(e) => setResumeDraft(e.target.value)}
+                    placeholder="Paste optional resume notes or internship details..."
+                    className="w-full p-3 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B]"
                   />
                   <button
-                    type="button"
-                    onClick={async () => {
-                      if (!resumeGdriveUrl.trim()) return;
-                      try {
-                        const res = await apiRequest<any>('/api/student/resume/gdrive', {
-                          method: 'POST',
-                          body: JSON.stringify({ gdriveUrl: resumeGdriveUrl.trim() }),
-                        });
-                        showToast(res.message || 'Google Drive resume link submitted!');
-                        setResumeGdriveUrl('');
-                        loadDashboard();
-                      } catch (err: any) {
-                        showToast(err.message);
-                      }
-                    }}
-                    className="px-3 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer shrink-0"
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] text-xs font-semibold cursor-pointer"
                   >
-                    Submit GDrive Link
+                    Save / Import Draft
                   </button>
+                  <div className="pt-2 border-t border-[#DFD7C8] space-y-2">
+                    <div className="text-xs font-semibold text-[#17151B]">Or Import Google Drive Resume Link (for T&amp;P Verification)</div>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://drive.google.com/file/d/..."
+                        value={resumeGdriveUrl}
+                        onChange={(e) => setResumeGdriveUrl(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!resumeGdriveUrl.trim()) return;
+                          try {
+                            const res = await apiRequest<any>('/api/student/resume/gdrive', {
+                              method: 'POST',
+                              body: JSON.stringify({ gdriveUrl: resumeGdriveUrl.trim() }),
+                            });
+                            showToast(res.message || 'Google Drive resume link submitted!');
+                            setResumeGdriveUrl('');
+                            loadDashboard();
+                          } catch (err: any) {
+                            showToast(err.message);
+                          }
+                        }}
+                        className="px-3 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer shrink-0"
+                      >
+                        Import Link
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </details>
             </form>
 
             {/* Groq Generated Resume Preview */}
@@ -1447,15 +1458,21 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             if (!activeMock || !mockExamActive) return null;
             return (
               <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
-                <InterviewProctorCamera
-                  active={mockExamActive}
-                  testId={activeMock.id}
-                  onWarning={(cnt, reason) => showToast(`Camera Proctoring Warning ${cnt}/3: ${reason}`)}
-                  onAutoSubmitCopy={(_cnt, reason) => {
-                    showToast(`Camera Violation (${reason}) — Auto-submitting & marking COPY!`);
-                    void handleMockSubmit(false, true);
-                  }}
-                />
+                {profile?.cameraProctoringAllowed !== false ? (
+                  <InterviewProctorCamera
+                    active={mockExamActive}
+                    testId={activeMock.id}
+                    onWarning={(cnt, reason) => showToast(`Camera Proctoring Warning ${cnt}/3: ${reason}`)}
+                    onAutoSubmitCopy={(_cnt, reason) => {
+                      showToast(`Camera Violation (${reason}) — Auto-submitting & marking COPY!`);
+                      void handleMockSubmit(false, true);
+                    }}
+                  />
+                ) : (
+                  <div className="p-3 rounded-xl bg-emerald-600/10 border border-emerald-600/30 text-xs text-emerald-700 font-semibold">
+                    Non-Camera Mode Active (Under-18 / Minor Protection — behavioural camera monitoring is disabled until guardian consent is verified).
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DFD7C8] pb-3">
                   <div>
                     <h3 className="text-base font-bold text-[#17151B]">
@@ -1754,24 +1771,30 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   {/* Step 2: Answer Generated Questions (Camera Proctored) */}
                   {t.status !== 'ended' && questions.length > 0 && sub?.status !== 'evaluated' && (
                     <div className="space-y-3">
-                      <InterviewProctorCamera
-                        active={activePage === 'mock_interview' && t.status !== 'ended' && questions.length > 0 && sub?.status !== 'evaluated'}
-                        testId={t.id}
-                        onWarning={(count, reason) => {
-                          showToast(`Proctoring Warning ${count}/3: ${reason}`);
-                          const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
-                          pushMockProgress(t.id, latestAns, questions.length, count, reason);
-                        }}
-                        onAutoSubmitCopy={(count, reason, events) => {
-                          const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
-                          void submitMockInterviewTest(t.id, latestAns, {
-                            flagged: true,
-                            warnings: count,
-                            reason,
-                            events,
-                          });
-                        }}
-                      />
+                      {profile?.cameraProctoringAllowed !== false ? (
+                        <InterviewProctorCamera
+                          active={activePage === 'mock_interview' && t.status !== 'ended' && questions.length > 0 && sub?.status !== 'evaluated'}
+                          testId={t.id}
+                          onWarning={(count, reason) => {
+                            showToast(`Proctoring Warning ${count}/3: ${reason}`);
+                            const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
+                            pushMockProgress(t.id, latestAns, questions.length, count, reason);
+                          }}
+                          onAutoSubmitCopy={(count, reason, events) => {
+                            const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
+                            void submitMockInterviewTest(t.id, latestAns, {
+                              flagged: true,
+                              warnings: count,
+                              reason,
+                              events,
+                            });
+                          }}
+                        />
+                      ) : (
+                        <div className="p-3 rounded-xl bg-emerald-600/10 border border-emerald-600/30 text-xs text-emerald-700 font-semibold">
+                          Non-Camera Mock Interview Mode (Under-18 / Minor Protection — webcam monitoring disabled without verified guardian consent).
+                        </div>
+                      )}
                       <div className="text-xs font-bold text-[#17151B] flex flex-wrap items-center justify-between gap-2">
                         <span>Step 2: Answer All {questions.length} Resume-Tailored Questions</span>
                         <span className="text-[11px] font-semibold text-brand-ink">

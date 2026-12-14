@@ -807,9 +807,100 @@ def update_drive_application(
     return {"message": "Application updated."}
 
 
+@router.get("/tnp/jd-sources")
+def list_jd_sources(current_user: dict = Depends(require_roles(*OPS_ROLES))):
+    from ..services.jd_scanner import compute_jd_demand_trends
+    cid = resolve_college_id(current_user)
+    trends = compute_jd_demand_trends(cid)
+    return {
+        "sources": [
+            {**s, "extractedSkills": safe_json_parse(s.get("extracted_skills_json"), [])}
+            for s in trends["sources"]
+        ],
+        "topDemandSkills": trends["topDemandSkills"],
+    }
+
+
+@router.post("/tnp/jd-sources", status_code=201)
+def add_jd_source(body: Dict[str, Any], current_user: dict = Depends(require_roles(*OFFICER_ROLES))):
+    from ..services.jd_scanner import scan_jd_source
+    cid = resolve_college_id(current_user, body.get("collegeId"))
+    company_name = str(body.get("companyName") or "").strip()
+    role_title = str(body.get("roleTitle") or "").strip()
+    if not company_name or not role_title:
+        raise HTTPException(status_code=400, detail="companyName and roleTitle are required.")
+    row = query_one(
+        """INSERT INTO jd_sources (college_id, company_name, role_title, source_url, jd_text, active)
+           VALUES ($1,$2,$3,$4,$5,TRUE) RETURNING *""",
+        [cid, company_name, role_title, (body.get("sourceUrl") or "").strip() or None, (body.get("jdText") or "").strip() or None],
+    )
+    scanned = scan_jd_source(row)
+    _audit("JD_SOURCE_ADDED", current_user, cid, "jd_source", row["id"], {"company": company_name, "role": role_title})
+    return {"source": row, "scanResult": scanned}
+
+
+@router.post("/tnp/jd-sources/scan")
+def trigger_jd_scan(current_user: dict = Depends(require_roles(*OFFICER_ROLES))):
+    from ..services.jd_scanner import compute_jd_demand_trends, scan_all_active_jds
+    cid = resolve_college_id(current_user)
+    results = scan_all_active_jds(cid)
+    trends = compute_jd_demand_trends(cid)
+    _audit("JD_AUTO_SCAN_RUN", current_user, cid, "jd_source", "batch", {"scanned": len(results)})
+    return {"scannedCount": len(results), "results": results, "topDemandSkills": trends["topDemandSkills"]}
+
+
+@router.post("/tnp/drives/inbound-email/poll")
+def poll_inbound_company_emails(current_user: dict = Depends(require_roles(*OFFICER_ROLES))):
+    from ..services.inbound_mail import poll_company_imap_inbox
+    cid = resolve_college_id(current_user)
+    res = poll_company_imap_inbox()
+    _audit("IMAP_INBOX_POLLED", current_user, cid, "drive_mail", "inbox", {"configured": res.get("configured"), "found": len(res.get("proposals") or [])})
+    return res
+
+
 # =====================================================================
 # 3. PLACEMENT ANALYTICS & EXPORTABLE REPORTS (PDF & EXCEL/CSV)
 # =====================================================================
+def _compute_batch_forecast(students: List[dict]) -> dict:
+    n = len(students)
+    if n == 0:
+        return {
+            "projectedPlacementRate": 0.0,
+            "uncertaintyPct": 0.0,
+            "rangeLow": 0.0,
+            "rangeHigh": 0.0,
+            "atRiskCount": 0,
+            "totalStudents": 0,
+            "summary": "No students in filter.",
+        }
+    probs = [
+        1.0
+        if s.get("placement_status") == "placed"
+        else min(
+            0.95,
+            max(
+                0.08,
+                (float(s.get("readiness_score") or 0) / 100.0) * 0.65
+                + (float(s.get("cgpa") or 0) / 10.0) * 0.30
+                - float(s.get("backlogs") or 0) * 0.10,
+            ),
+        )
+        for s in students
+    ]
+    projected = round((sum(probs) / n) * 100, 1)
+    uncertainty = round(min(12.0, max(2.5, (1.0 / max(1, n ** 0.5)) * 22.0)), 1)
+    at_risk = sum(1 for s in students if (s.get("readiness_score") or 0) < 70 or (s.get("backlogs") or 0) > 0)
+    return {
+        "projectedPlacementRate": projected,
+        "uncertaintyPct": uncertainty,
+        "rangeLow": round(max(0.0, projected - uncertainty), 1),
+        "rangeHigh": round(min(100.0, projected + uncertainty), 1),
+        "atRiskCount": at_risk,
+        "totalStudents": n,
+        "summary": f"Batch placement likely {projected}% (+/-{uncertainty}%). {at_risk} student(s) at risk.",
+    }
+
+
 @router.get("/tnp/analytics")
 def placement_analytics(
     collegeId: Optional[int] = Query(None),
@@ -919,6 +1010,7 @@ def placement_analytics(
         "departmentBreakdown": list(dept_stats.values()),
         "companyStats": company_stats,
         "monthlyComparison": sorted(monthly_map.values(), key=lambda x: x["month"]),
+        "batchForecast": _compute_batch_forecast(students),
     }
 
 

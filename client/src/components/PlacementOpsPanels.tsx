@@ -111,8 +111,25 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
   }
 
   const s = data?.summary || {};
+  const fc = data?.batchForecast;
   return (
     <div className="space-y-6">
+      {fc && (
+        <div className="p-4 rounded-2xl bg-brand/10 border border-brand/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-bold text-[#17151B] text-sm">
+              Batch Placement Forecast: {fc.projectedPlacementRate}% (±{fc.uncertaintyPct}%)
+            </div>
+            <div className="text-[#4A433C] mt-0.5">
+              Expected range: {fc.rangeLow}% – {fc.rangeHigh}% across {fc.totalStudents} student(s) •{' '}
+              <strong className="text-brand-ink">{fc.atRiskCount} student(s) at risk</strong>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-[#FFFAF4] border border-[#DFD7C8] font-semibold text-brand-ink">
+            Predictive Placement Agent
+          </span>
+        </div>
+      )}
       <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17151B]">

@@ -39,7 +39,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
   const [min12th, setMin12th] = useState('');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
-  const [aptCount, setAptCount] = useState('5');
+  const [aptCount, setAptCount] = useState('30');
   const [parCount, setParCount] = useState('2');
   const [codCount, setCodCount] = useState('2');
   const [macCount, setMacCount] = useState('1');

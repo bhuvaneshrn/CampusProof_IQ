@@ -154,6 +154,17 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   const [drvSkills, setDrvSkills] = useState('');
   const [drvPolicy, setDrvPolicy] = useState('');
 
+  const [jdSources, setJdSources] = useState<any[]>([]);
+  const [jdDemand, setJdDemand] = useState<any[]>([]);
+  const [jdCompany, setJdCompany] = useState('');
+  const [jdRole, setJdRole] = useState('');
+  const [jdUrl, setJdUrl] = useState('');
+  const [jdText, setJdText] = useState('');
+  const [jdScanning, setJdScanning] = useState(false);
+  const [imapProposals, setImapProposals] = useState<any[]>([]);
+  const [imapStatus, setImapStatus] = useState('');
+  const [imapPolling, setImapPolling] = useState(false);
+
   // Bulk mail & targeted notifications form
   const [mailSubject, setMailSubject] = useState('Campus Hiring Drive Invitation — Class of 2026');
   const [mailBody, setMailBody] = useState('Dear Partner, review verified skill graphs and schedule your campus drive.');
@@ -829,6 +840,118 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       {activePage === 'drives' && (
         <div className="space-y-5">
           <RequirementApprovalsPanel onMessage={showToast} onChanged={load} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Automated JD Scanner & Live Demand */}
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#17151B]">Automated JD Scanner &amp; Live Skill Demand</h3>
+                <button
+                  type="button"
+                  disabled={jdScanning}
+                  onClick={async () => {
+                    setJdScanning(true);
+                    try {
+                      const res = await apiRequest<any>('/api/tnp/jd-sources/scan', { method: 'POST' });
+                      setJdDemand(res.topDemandSkills || []);
+                      const listRes = await apiRequest<any>('/api/tnp/jd-sources');
+                      setJdSources(listRes.sources || []);
+                      showToast(`Scanned ${res.scannedCount ?? 0} registered JD source(s).`);
+                    } catch (err: any) {
+                      showToast(err.message || 'JD scan failed.');
+                    } finally {
+                      setJdScanning(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-brand text-brand-on font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {jdScanning ? 'Scanning...' : 'Run JD Auto-Scan'}
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await apiRequest('/api/tnp/jd-sources', {
+                      method: 'POST',
+                      body: JSON.stringify({ companyName: jdCompany, roleTitle: jdRole, sourceUrl: jdUrl, jdText }),
+                    });
+                    setJdCompany('');
+                    setJdRole('');
+                    setJdUrl('');
+                    setJdText('');
+                    const listRes = await apiRequest<any>('/api/tnp/jd-sources');
+                    setJdSources(listRes.sources || []);
+                    setJdDemand(listRes.topDemandSkills || []);
+                    showToast('JD source registered & scanned!');
+                  } catch (err: any) {
+                    showToast(err.message);
+                  }
+                }}
+                className="space-y-2"
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <input required placeholder="Company" value={jdCompany} onChange={(e) => setJdCompany(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs" />
+                  <input required placeholder="Role" value={jdRole} onChange={(e) => setJdRole(e.target.value)} className="px-2.5 py-1.5 rounded-lg border text-xs" />
+                </div>
+                <input placeholder="JD URL (for scheduled auto-fetch)" value={jdUrl} onChange={(e) => setJdUrl(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border text-xs" />
+                <textarea rows={2} placeholder="Or paste JD text..." value={jdText} onChange={(e) => setJdText(e.target.value)} className="w-full p-2 rounded-lg border text-xs" />
+                <button type="submit" className="px-3 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on font-semibold cursor-pointer">
+                  Register &amp; Scan JD
+                </button>
+              </form>
+              {jdDemand.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {jdDemand.slice(0, 8).map((d: any) => (
+                    <span key={d.skill} className="px-2 py-0.5 rounded-full bg-brand-accent/12 text-brand-accent-ink text-[11px] font-semibold">
+                      {d.skill} ({d.demandCount})
+                    </span>
+                  ))}
+                </div>
+              )}
+              {jdSources.length > 0 && (
+                <div className="text-[11px] text-[#6A6158]">
+                  Registered JD sources: {jdSources.length} (scheduled auto-scan every 6h)
+                </div>
+              )}
+            </div>
+
+            {/* Direct Company Email (IMAP) Poller */}
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#17151B]">Direct Company Email Reader (IMAP Poller)</h3>
+                <button
+                  type="button"
+                  disabled={imapPolling}
+                  onClick={async () => {
+                    setImapPolling(true);
+                    try {
+                      const res = await apiRequest<any>('/api/tnp/drives/inbound-email/poll', { method: 'POST' });
+                      setImapProposals(res.proposals || []);
+                      setImapStatus(res.message || '');
+                      showToast(res.message || 'Inbox polled.');
+                    } catch (err: any) {
+                      showToast(err.message);
+                    } finally {
+                      setImapPolling(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-brand text-brand-on font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {imapPolling ? 'Polling...' : 'Poll Company Inbox'}
+                </button>
+              </div>
+              <p className="text-[#6A6158]">
+                Polls the configured IMAP inbox (<code>IMAP_HOST</code>, <code>IMAP_USER</code>, <code>IMAP_PASSWORD</code>) to extract company drive slot proposals automatically.
+              </p>
+              {imapStatus && <div className="p-2.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8] text-[#17151B]">{imapStatus}</div>}
+              {imapProposals.map((p: any, idx: number) => (
+                <div key={idx} className="p-2.5 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8]">
+                  <div className="font-semibold text-[#17151B]">{p.subject}</div>
+                  <div className="text-[#6A6158]">From: {p.from} • Proposed Date: {p.proposedDate}</div>
+                </div>
+              ))}
+            </div>
+          </div>
           <form
             onSubmit={async (e) => {
               e.preventDefault();

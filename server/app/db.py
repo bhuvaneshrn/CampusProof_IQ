@@ -16,6 +16,7 @@ Why it changed (measured, see PATCH_NOTES_5):
   * Production never silently falls back to an in-memory SQLite database.
   * Timings (pool wait, SQL time) are recorded via perf.py. Parameters are never logged.
 """
+import contextvars
 import json
 import logging
 import os
@@ -51,6 +52,16 @@ _init_lock = threading.RLock()
 _db_mode = "sqlite-demo"
 _keepalive_started = False
 _tx = threading.local()          # the transaction open on this thread, if any: {"conn": pg connection or None, "after": [...]}
+_rls_college_id: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("_rls_college_id", default=None)
+
+
+def set_rls_college_id(college_id: Optional[int]) -> None:
+    """Set the per-request PostgreSQL RLS tenant context (app.college_id)."""
+    _rls_college_id.set(int(college_id) if college_id is not None else None)
+
+
+def get_rls_college_id() -> Optional[int]:
+    return _rls_college_id.get()
 
 _CONN_ERRORS = ("server closed the connection", "terminating connection", "ssl syscall", "connection already closed",
                 "could not receive data", "connection not open", "ssl connection has been closed", "eof detected",
@@ -170,10 +181,14 @@ def _purge_idle() -> None:
 
 
 def _execute_pg(sql: str, params: List[Any]) -> List[dict]:
+    rls_cid = _rls_college_id.get()
     state = getattr(_tx, "state", None)
     if state is not None:             # inside transaction(): its connection, no retry (a retry would split the transaction)
         t1 = time.perf_counter()
         with state["conn"].cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            if rls_cid is not None:
+                cur.execute("SET LOCAL ROLE campusproof_rls")
+                cur.execute("SELECT set_config('app.college_id', %s, true)", [str(rls_cid)])
             cur.execute(sql, params or None)
             rows = [dict(r) for r in cur.fetchall()] if cur.description else []
         perf.record_db(0.0, (time.perf_counter() - t1) * 1000, sql)
@@ -186,11 +201,24 @@ def _execute_pg(sql: str, params: List[Any]) -> List[dict]:
         try:
             conn.autocommit = True
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                if rls_cid is not None:
+                    cur.execute("SET ROLE campusproof_rls")
+                    cur.execute("SELECT set_config('app.college_id', %s, false)", [str(rls_cid)])
                 cur.execute(sql, params or None)
                 rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+                if rls_cid is not None:
+                    cur.execute("SELECT set_config('app.college_id', '0', false)")
+                    cur.execute("RESET ROLE")
             perf.record_db(wait_ms, (time.perf_counter() - t1) * 1000, sql)
             return rows
         except Exception as err:
+            if rls_cid is not None and not conn.closed:
+                try:
+                    with conn.cursor() as cur_reset:
+                        cur_reset.execute("SELECT set_config('app.college_id', '0', false)")
+                        cur_reset.execute("RESET ROLE")
+                except Exception:
+                    broken = True
             if _is_connection_failure(err, conn) and attempts < 3:
                 broken, attempts = True, attempts + 1
                 if attempts == 1:

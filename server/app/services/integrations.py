@@ -150,6 +150,44 @@ def clear_secret(env_name: str) -> bool:
     return existed
 
 
+def derive_tenant_fernet(college_id: int) -> Optional[Fernet]:
+    """Derive a per-college Fernet key from the master MFA_ENCRYPTION_KEY and the college's salt."""
+    import base64
+    import hashlib
+    import secrets
+
+    master = (os.getenv("MFA_ENCRYPTION_KEY") or "").strip()
+    if not master:
+        return None
+    row = query_one("SELECT key_salt FROM colleges WHERE id = $1", [int(college_id)]) or {}
+    salt = row.get("key_salt")
+    if not salt:
+        salt = secrets.token_hex(16)
+        try:
+            query("UPDATE colleges SET key_salt = $1 WHERE id = $2", [salt, int(college_id)])
+        except Exception:
+            pass
+    digest = hashlib.sha256(f"{master}:tenant:{int(college_id)}:{salt}".encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_for_tenant(college_id: int, plaintext: str) -> str:
+    f = derive_tenant_fernet(college_id)
+    if f is None:
+        return plaintext
+    return f"tenant-fernet:{int(college_id)}:" + f.encrypt(plaintext.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_for_tenant(college_id: int, token: str) -> str:
+    prefix = f"tenant-fernet:{int(college_id)}:"
+    if not token or not token.startswith(prefix):
+        return token
+    f = derive_tenant_fernet(college_id)
+    if f is None:
+        raise CredentialError("MFA_ENCRYPTION_KEY is not configured.")
+    return f.decrypt(token[len(prefix):].encode("utf-8")).decode("utf-8")
+
+
 def connector_for_groq_key(api_key: str) -> str:
     """Which Groq connector a key belongs to (several features share keys through fallbacks)."""
     for cid in ("groq_chat", "groq_interview", "groq_resume"):

@@ -179,6 +179,31 @@ async def _analyze_github_repository(repo_input: str, student_github_username: s
 
 def record_github_verification(analysis, current_user):
     from .audit import log_audit
+    from ..db import query, query_one
+
+    if current_user.get("role") == "student" and not analysis.get("analysisFailed"):
+        st = query_one("SELECT id, college_id FROM student_profiles WHERE user_id = $1", [current_user["id"]])
+        if st:
+            detected = list(dict.fromkeys((analysis.get("suggestedSkills") or []) + (analysis.get("mappedSkills") or [])))
+            for sk_name in detected[:10]:
+                clean_name = str(sk_name or "").strip()
+                if not clean_name:
+                    continue
+                exists = query_one(
+                    "SELECT id FROM skills WHERE student_id = $1 AND LOWER(name) = LOWER($2)",
+                    [st["id"], clean_name],
+                )
+                if not exists:
+                    query(
+                        """INSERT INTO skills (student_id, college_id, name, state, source, confidence, explanation, taxonomy_code)
+                           VALUES ($1,$2,$3,'Observed','github_repo_analysis',55,$4,'ESCO-ICT-OBS')""",
+                        [
+                            st["id"],
+                            st["college_id"],
+                            clean_name,
+                            f"Observed in GitHub repository {analysis.get('fullName')}; awaiting reviewed evidence.",
+                        ],
+                    )
 
     log_audit(
         "GITHUB_REPO_VERIFIED",

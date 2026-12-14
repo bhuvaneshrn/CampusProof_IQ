@@ -47,7 +47,7 @@ from .mfa import cipher
 configure_logging()
 log = logging.getLogger("campusproof.api")
 
-from .db import get_db_mode, init_db, query, query_one
+from .db import get_db_mode, init_db, query, query_one, set_rls_college_id
 
 from .routes import (
     admin_routes,
@@ -138,10 +138,30 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("REDIS_URL is required in production.")
     log.info("API started", extra={"fields": {"database_mode": get_db_mode()}})
     snapshot_task = _start_health_snapshots()
+    jd_scan_task = _start_jd_scanner()
     yield
     if snapshot_task:
         snapshot_task.cancel()
+    if jd_scan_task:
+        jd_scan_task.cancel()
     log.info("API stopping")
+
+
+def _start_jd_scanner():
+    if (os.getenv("JD_AUTO_SCAN_ENABLED") or "true").strip().lower() != "true":
+        return None
+    import asyncio
+    from .services.jd_scanner import scan_all_active_jds
+
+    async def _loop():
+        while True:
+            await asyncio.sleep(21600)  # every 6 hours
+            try:
+                await asyncio.to_thread(scan_all_active_jds)
+            except Exception as err:
+                log.warning("Scheduled JD scan skipped: %s", err)
+
+    return asyncio.create_task(_loop())
 
 
 def _start_health_snapshots():
@@ -234,10 +254,42 @@ app.add_middleware(
 # SECURITY HEADERS
 # --------------------------------------------------
 
+_TENANT_RATE_BUCKETS: dict = {}
+_TENANT_LIMIT_CACHE: dict = {}
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-
-    response = await call_next(request)
+    set_rls_college_id(None)
+    # Per-tenant rate limit check when Bearer token carries a collegeId
+    auth_hdr = request.headers.get("authorization") or ""
+    if auth_hdr.lower().startswith("bearer ") and request.url.path.startswith("/api/"):
+        try:
+            import jwt as _jwt
+            from .auth import JWT_SECRET
+            claims = _jwt.decode(auth_hdr.split(" ", 1)[1].strip(), JWT_SECRET, algorithms=["HS256"], options={"verify_exp": False})
+            cid = claims.get("collegeId")
+            if cid is not None:
+                cid_int = int(cid)
+                now = time.time()
+                cached_lim = _TENANT_LIMIT_CACHE.get(cid_int)
+                if not cached_lim or cached_lim[0] < now:
+                    row = query_one("SELECT rate_limit_per_min FROM colleges WHERE id = $1", [cid_int]) or {}
+                    lim = int(row.get("rate_limit_per_min") or 120)
+                    _TENANT_LIMIT_CACHE[cid_int] = (now + 30.0, lim)
+                else:
+                    lim = cached_lim[1]
+                bucket = [t for t in _TENANT_RATE_BUCKETS.get(cid_int, []) if now - t < 60.0]
+                if len(bucket) >= lim:
+                    return JSONResponse(status_code=429, content={"detail": f"College rate limit exceeded ({lim}/min)."})
+                bucket.append(now)
+                _TENANT_RATE_BUCKETS[cid_int] = bucket
+        except Exception:
+            pass
+    try:
+        response = await call_next(request)
+    finally:
+        set_rls_college_id(None)
 
     response.headers.setdefault(
         "X-Content-Type-Options",

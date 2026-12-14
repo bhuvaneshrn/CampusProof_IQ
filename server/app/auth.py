@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 import jwt
 from fastapi import Depends, HTTPException, Request
 
-from .db import query_one
+from .db import query_one, set_rls_college_id
 
 log = logging.getLogger("campusproof.auth")
 
@@ -154,7 +154,12 @@ def get_current_user(request: Request) -> dict:
     user = load_active_user(claims.get("id"))
     if claims.get("sv", 0) != user["_session_version"]:
         raise HTTPException(status_code=401, detail="Session expired. Sign in again.")
-    return {key: value for key, value in user.items() if not key.startswith("_")}
+    clean = {key: value for key, value in user.items() if not key.startswith("_")}
+    if clean.get("role") in COLLEGE_SCOPED_ROLES and clean.get("collegeId") is not None:
+        set_rls_college_id(int(clean["collegeId"]))
+    else:
+        set_rls_college_id(None)
+    return clean
 
 
 def require_roles(*roles: str) -> Callable:

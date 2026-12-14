@@ -113,6 +113,24 @@ def build_dashboard(p: Dict[str, Any], role_catalog: dict) -> dict:
         "targetRoles": target_roles,
         "generatedResume": safe_json_parse(student.get("generated_resume_json"), None),
         "consent": safe_json_parse(student.get("consent_json"), {}),
+        "isMinor": bool(
+            student.get("is_minor")
+            or (safe_json_parse(student.get("consent_json"), {}) or {}).get("isMinor")
+        ),
+        "guardianConsentVerified": bool(
+            student.get("guardian_consent_verified")
+            or (safe_json_parse(student.get("consent_json"), {}) or {}).get("guardianConsent")
+        ),
+        "cameraProctoringAllowed": (
+            not bool(
+                student.get("is_minor")
+                or (safe_json_parse(student.get("consent_json"), {}) or {}).get("isMinor")
+            )
+            or bool(
+                student.get("guardian_consent_verified")
+                or (safe_json_parse(student.get("consent_json"), {}) or {}).get("guardianConsent")
+            )
+        ),
     }
 
     return {
