@@ -1351,3 +1351,14 @@ CREATE TABLE IF NOT EXISTS mock_round_sessions (
   answers_json TEXT,
   PRIMARY KEY (mock_drive_id, student_id, attempt_no, round_key)
 );
+
+-- 0032_custom_roles
+CREATE TABLE IF NOT EXISTS custom_roles (
+  role_key TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  must_json TEXT NOT NULL DEFAULT '[]',
+  preferred_json TEXT NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT 'estimate',
+  created_by INTEGER,
+  created_at TEXT
+);

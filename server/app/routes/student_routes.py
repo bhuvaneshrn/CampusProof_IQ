@@ -34,31 +34,14 @@ from functools import partial
 from anyio import from_thread
 from .files_routes import file_available, file_url_for
 
-from ..services import agents, explain, question_bank as qb
+from ..services import agents, explain, question_bank as qb, role_catalog
 
 router = APIRouter()
 
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-ROLE_REQUIREMENTS = {
-    "Backend Developer": {
-        "mustHave": ["Node.js", "SQL", "Python", "TypeScript"],
-        "preferred": ["Docker", "PostgreSQL", "REST API"],
-    },
-    "Full Stack Engineer": {
-        "mustHave": ["React", "Node.js", "TypeScript", "SQL"],
-        "preferred": ["Docker", "MongoDB", "JavaScript"],
-    },
-    "AI / ML Engineer": {
-        "mustHave": ["Python", "Machine Learning", "SQL"],
-        "preferred": ["Docker", "PowerBI", "FastAPI"],
-    },
-    "Cloud Platform Associate": {
-        "mustHave": ["Python", "Docker", "SQL"],
-        "preferred": ["Kubernetes", "TypeScript"],
-    },
-}
+ROLE_REQUIREMENTS = role_catalog.ROLE_REQUIREMENTS      # built-in roles plus any role a student typed (see services/role_catalog.py)
 
 
 def _need(student: dict, purpose: str, what: str) -> None:
@@ -86,6 +69,10 @@ def _extract_file_text(raw_bytes: bytes, filename: str, content_type: str = "") 
     except Exception:
         pass
     return ""
+
+
+def _suggest_role_skills(role: str):
+    return from_thread.run(partial(role_catalog.suggest_with_ai, role))
 
 
 @router.get("/dashboard")
@@ -142,6 +129,8 @@ def update_profile(body: Dict[str, Any], current_user: dict = Depends(require_ro
         roles = [str(r).strip()[:80] for r in roles if str(r).strip()][:5]
         if not roles:
             raise HTTPException(status_code=400, detail="Give at least one target role.")
+        resolved_roles = [role_catalog.resolve(r, create=True, created_by=student["id"], ai=_suggest_role_skills) for r in roles]
+        roles = [x["name"] if x else r for x, r in zip(resolved_roles, roles)]
         target_roles = json.dumps(roles)
     else:
         target_roles = None

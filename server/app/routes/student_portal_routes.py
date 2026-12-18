@@ -217,10 +217,30 @@ def list_appeals(current_user: dict = Depends(STUDENT)):
 # ----------------------------------------------------------------------------------------------------------------
 @router.get("/skills/analysis")
 def skills_analysis(role: Optional[str] = None, current_user: dict = Depends(STUDENT)):
+    """Required skills for a role. The role may be any role the student types: it is matched to the catalog, or created once
+    (skills suggested by the AI model, else a keyword estimate) and shared from then on."""
+    from anyio import from_thread
+    from functools import partial
+    from ..services import role_catalog
     catalog = _catalog()
-    if role and role not in catalog:
-        raise HTTPException(status_code=400, detail="Unknown target role.")
-    return sp.skills_analysis(_ctx(current_user), catalog, role)
+    student = _ctx(current_user)
+    info = None
+    if role:
+        info = role_catalog.resolve(role, create=True, created_by=student["id"], ai=lambda r: from_thread.run(partial(role_catalog.suggest_with_ai, r)))
+        if not info:
+            raise HTTPException(status_code=400, detail="Type a role name, for example Data Analyst or UI/UX Designer.")
+        role = info["name"]
+    out = sp.skills_analysis(student, catalog, role)
+    if info:
+        out["roleInfo"] = {"name": info["name"], "source": info["source"], "requested": True}
+    return out
+
+
+@router.get("/roles/search")
+def search_roles(q: str = "", current_user: dict = Depends(STUDENT)):
+    """Suggestions for the role search box."""
+    from ..services import role_catalog
+    return {"matches": role_catalog.search(q)}
 
 
 @router.get("/mentorship")

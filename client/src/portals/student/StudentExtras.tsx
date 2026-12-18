@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { ArrowRight, CalendarOff, GraduationCap, Percent } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, CalendarOff, GraduationCap, Percent, Search } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
-import { Btn, Card, Empty, Meter, PageState, Pill, StudentPageProps, Table, Td, Th, Tone, fmtDate, relative, show, useStudentApi } from './shared';
+import { Btn, Card, Empty, Meter, PageState, Pill, StudentPageProps, Table, Td, Th, Tone, fmtDate, inputCls, relative, show, useStudentApi } from './shared';
 
 // Pages added for the seven-section Student Portal. Every one reads records that already exist (the overview, placements,
 // mentorship, target-company and skill-analysis endpoints), so nothing is stored twice and the T&P / mentor / recruiter
@@ -204,14 +204,32 @@ export const StudentWorkshops: React.FC<StudentPageProps> = ({ onNavigate }) => 
 // ---------------------------------------------------------------------------------------------------------------------
 export const TargetRolesPage: React.FC<StudentPageProps & { onChanged?: () => void }> = ({ onToast, onNavigate, onChanged }) => {
   const [role, setRole] = useState('');
+  const [typed, setTyped] = useState('');
+  const [suggest, setSuggest] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // Suggestions for the search box (catalog roles that contain what was typed).
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      apiRequest<{ matches: string[] }>(`/api/student/roles/search?q=${encodeURIComponent(typed)}`).then((r) => setSuggest(r.matches || [])).catch(() => {});
+    }, 200);
+    return () => window.clearTimeout(id);
+  }, [typed]);
   const { data, error, loading, reload } = useStudentApi<any>(`/api/student/skills/analysis${role ? `?role=${encodeURIComponent(role)}` : ''}`, [role]);
   const prof = useStudentApi<any>('/api/student/overview');
   if (!data) return <PageState loading={loading} error={error} onRetry={reload} label="target roles" />;
   const g = data.gaps || {};
-  const viewing: string = role || g.targetRole || '';
+  const viewing: string = data.roleInfo?.name || role || g.targetRole || '';
   const saved: string = prof.data?.student?.targetRole || g.targetRole || '';
   const items: any[] = g.items || [];
+  const roleList: string[] = data.roles || [];
+  const extraRole = viewing && !roleList.includes(viewing) ? viewing : '';   // a role the student typed that is not in the built-in list
+  const roleSource: string = data.roleInfo?.source || 'catalog';
+
+  const lookUp = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = typed.trim();
+    if (t) setRole(t);
+  };
 
   const setAsTarget = async () => {
     setBusy(true);
@@ -231,8 +249,30 @@ export const TargetRolesPage: React.FC<StudentPageProps & { onChanged?: () => vo
     <div className="space-y-5">
       <PageState loading={false} error={prof.error} onRetry={prof.reload} />
       <Card title="Browse roles" subtitle={`Your saved target role: ${show(saved, 'not set')}`}>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Available roles">
-          {(data.roles || []).map((r: string) => (
+        <form onSubmit={lookUp} className="flex flex-wrap items-center gap-2" role="search">
+          <div className="relative min-w-[16rem] flex-1">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7E746A]" />
+            <input
+              list="role-suggestions"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              maxLength={60}
+              placeholder="Type any role you are aiming for, e.g. Data Analyst, UI/UX Designer, DevOps Engineer"
+              aria-label="Role you are aiming for"
+              className={`${inputCls} pl-9`}
+            />
+            <datalist id="role-suggestions">{suggest.map((m) => <option key={m} value={m} />)}</datalist>
+          </div>
+          <Btn variant="primary" type="submit" busy={loading && !!role} disabled={!typed.trim()}>Show required skills</Btn>
+        </form>
+        <p className="mt-2 text-[11px] text-[#6A6158]">Not in the list? Type it. The skills for that role are worked out for you and compared with your verified skills.</p>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Available roles">
+          {extraRole && (
+            <button onClick={() => setRole(extraRole)} aria-pressed className="px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer bg-brand text-brand-on">
+              {extraRole}{extraRole === saved ? ' ✓' : ''}
+            </button>
+          )}
+          {roleList.map((r: string) => (
             <button
               key={r}
               onClick={() => setRole(r)}
@@ -257,6 +297,13 @@ export const TargetRolesPage: React.FC<StudentPageProps & { onChanged?: () => vo
           </>
         }
       >
+        {roleSource !== 'catalog' && (
+          <div role="note" className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-[#4A433C]">
+            {roleSource === 'ai'
+              ? 'This role is not in our built-in list, so the required skills below were suggested by AI from the role name. Treat them as a good starting point and check them against real job descriptions.'
+              : 'This role is not in our built-in list and the AI service is not available right now, so these skills are a rough estimate from the role name. Check them against real job descriptions.'}
+          </div>
+        )}
         {items.length === 0 ? (
           <Empty>No skill requirements are defined for this role.</Empty>
         ) : (
