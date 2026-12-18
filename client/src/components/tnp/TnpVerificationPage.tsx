@@ -75,7 +75,7 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
       {/* Overview KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
-          { label: 'Pending Review', val: summary.pending, cls: 'text-amber-400', filter: 'Pending' },
+          { label: 'Pending', val: summary.pending, cls: 'text-amber-400', filter: 'Pending' },
           { label: 'Needs Clarification', val: summary.needsInfo, cls: 'text-blue-400', filter: 'Needs Info' },
           { label: 'Verified', val: summary.verified, cls: 'text-emerald-400', filter: 'Verified' },
           { label: 'Rejected', val: summary.rejected, cls: 'text-rose-400', filter: 'Rejected' },

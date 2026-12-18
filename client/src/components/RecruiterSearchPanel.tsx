@@ -27,7 +27,7 @@ export const RecruiterSearchPanel: React.FC = () => {
   };
   return (
     <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs space-y-2 mb-4">
-      <b className="text-sm text-[#17151B]">Verified-skill search</b>
+      <b className="text-sm text-[#17151B]">Candidate Search</b> <span className="text-[#7E746A] font-normal">verified-skill search, consented students only</span>
       <div className="flex flex-wrap gap-2">
         <input className={`${input} flex-1 min-w-[220px]`} placeholder="Skills, comma separated (e.g. Python, SQL)" value={skills} onChange={(e) => setSkills(e.target.value)} />
         <select className={input} value={require} onChange={(e) => setRequire(e.target.value)}><option value="verified">Verified skills only</option><option value="any">Include unverified (labelled)</option></select>
@@ -40,6 +40,8 @@ export const RecruiterSearchPanel: React.FC = () => {
       {res?.candidates.map((c: any) => (
         <div key={c.studentId} className="py-1.5 border-t border-[#DFD7C8]">
           <b>{c.name}</b> <span className="text-[#7E746A]">{c.branch} · {c.batchYear} · CGPA {c.cgpa} · readiness {c.readinessScore ?? 'n/a'}</span>
+          <span className="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">{c.verifiedMatches ?? 0} verified</span>
+          <span className="ml-1 px-2 py-0.5 rounded-full bg-[#EAE3D5] text-[#4A433C]">{c.evidenceLinkedMatches ?? 0} evidence-linked</span>
           <div className="flex flex-wrap gap-1 mt-1">
             {c.reasons.map((r: any, i: number) => <span key={i} className={`px-2 py-0.5 rounded-full ${TONE[r.code] || 'bg-[#EAE3D5] text-[#4A433C]'}`} title={r.code}>{r.detail}</span>)}
           </div>

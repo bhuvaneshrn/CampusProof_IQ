@@ -1323,7 +1323,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     </span>
                   </div>
                   <div className="text-xs text-[#6A6158]">
-                    Source: {s.source} • Confidence: <strong className="text-[#2D2824]">{s.confidence}%</strong>
+                    Source: {s.source} • System confidence: <strong className="text-[#2D2824]">{s.confidence}%</strong>
                     {s.proficiency_level && (
                       <>
                         {' '}• Proficiency: <strong className="text-[#2D2824]">{s.proficiency_level}</strong>
@@ -1337,6 +1337,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     </div>
                   )}
                   <div className="text-xs text-[#4A433C]">{s.explanation}</div>
+                  {s.state !== 'Verified' && <div className="text-[11px] text-[#7E746A]">Confidence is a system estimate. Verified proficiency needs a decision by an authorised mentor, assessor or officer.</div>}
                   <div className="text-[11px] text-[#7E746A] flex justify-between pt-1">
                     <span>Standards mapping: see Portable credentials below</span>
                     <span>Expires: {s.expires_at || 'N/A'}</span>

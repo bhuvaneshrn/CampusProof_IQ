@@ -192,6 +192,11 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
       )}
 
       {subTab === 'rules' && (
+        <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs">
+          <span className="text-[var(--text-muted)]">Every rule is versioned and can be dry-run against the cohort before it is used.</span>
+          <button type="button" onClick={() => setSubTab('simulator')} className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-white">Preview dry-run impact</button>
+        </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <form
             onSubmit={createPolicy}
@@ -253,6 +258,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
               </div>
             ))}
           </div>
+        </div>
         </div>
       )}
 

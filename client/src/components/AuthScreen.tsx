@@ -50,6 +50,7 @@ export const AuthScreen: React.FC<Props> = ({
   const [regBranch, setRegBranch] = useState('CSE');
   const [regCgpa, setRegCgpa] = useState('8.2');
   const [regBacklogs, setRegBacklogs] = useState('0');
+  const [regBatchYear, setRegBatchYear] = useState('2026');
   const [regTargetRole, setRegTargetRole] = useState('Backend Developer');
   const [regGithubUsername, setRegGithubUsername] = useState('');
   const [regGithubUrl, setRegGithubUrl] = useState('');
@@ -114,6 +115,7 @@ export const AuthScreen: React.FC<Props> = ({
       fd.append('branch', regBranch);
       fd.append('cgpa', regCgpa);
       fd.append('backlogs', regBacklogs);
+      fd.append('batchYear', regBatchYear);
       fd.append('targetRole', regTargetRole);
       fd.append('githubUsername', regGithubUsername);
       fd.append('githubProjectUrl', regGithubUrl);
@@ -402,6 +404,16 @@ export const AuthScreen: React.FC<Props> = ({
                   placeholder="Active Backlogs (0)"
                   value={regBacklogs}
                   onChange={(e) => setRegBacklogs(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+                />
+                <input
+                  type="number"
+                  min="2000"
+                  max="2100"
+                  aria-label="Batch year"
+                  placeholder="Batch year (e.g. 2026)"
+                  value={regBatchYear}
+                  onChange={(e) => setRegBatchYear(e.target.value)}
                   className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
                 />
               </div>
