@@ -1,5 +1,6 @@
 'use client';
 
+import { YearSelect, useCohortOptions } from './CohortFilterBar';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Award,
@@ -59,6 +60,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
   const [loading, setLoading] = useState(true);
   const [dept, setDept] = useState('ALL');
   const [batch, setBatch] = useState('ALL');
+  const cohortOpts = useCohortOptions();
   const [ay, setAy] = useState('2026-27');
   const [month, setMonth] = useState('2026-12');
   const [exporting, setExporting] = useState('');
@@ -139,19 +141,11 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
             <option value="2026-27">AY 2026-27</option>
             <option value="2025-26">AY 2025-26</option>
           </select>
-          <select value={dept} onChange={(e) => setDept(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
+          <select aria-label="Department" value={cohortOpts?.lockedDepartment || dept} disabled={!!cohortOpts?.lockedDepartment} onChange={(e) => setDept(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
             <option value="ALL">All Departments</option>
-            <option value="CSE">CSE</option>
-            <option value="IT">IT</option>
-            <option value="AIDS">AIDS</option>
-            <option value="EXTC">EXTC</option>
+            {(cohortOpts?.departments || []).map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
-          <select value={batch} onChange={(e) => setBatch(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
-            <option value="ALL">All Batches</option>
-            <option value="2025">Batch 2025</option>
-            <option value="2026">Batch 2026</option>
-            <option value="2027">Batch 2027</option>
-          </select>
+          <YearSelect compact label="Student year" value={batch} onChange={setBatch} />
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs" />
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -42,9 +42,10 @@ import {
 } from '../components/PlacementOpsPanels';
 import { MockDriveBuilder, MockDriveReportModal, downloadMockDrivePdf } from '../components/MockDriveBuilder';
 import { AtRiskPanel } from '../components/AtRiskPanel';
+import { MockResultsPanel } from '../components/MockResultsPanel';
+import { HeatmapPage } from '../components/HeatmapPage';
 import { MailProposalsPanel } from '../components/MailProposalsPanel';
 import { InvitationsPanel } from '../components/InvitationsPanel';
-import { IndustryProfilerPanel } from '../components/IndustryProfilerPanel';
 import { QuestionReviewPanel } from '../components/QuestionReviewPanel';
 import { AgentLogPanel } from '../components/AgentLogPanel';
 import { FairnessPanel } from '../components/FairnessPanel';
@@ -77,6 +78,7 @@ export const TNP_NAV = [
   { id: 'recruiters', label: 'Recruiter Access', icon: Building, group: 'HIRING' },
   { id: 'mock_setup', label: 'Mock Drive Setup', icon: ClipboardList, group: 'ASSESSMENT' },
   { id: 'mock_interviews', label: 'AI Mock Interview', icon: Sparkles, group: 'ASSESSMENT' },
+  { id: 'results', label: 'Results', icon: FileSpreadsheet, group: 'ASSESSMENT' },
   { id: 'credentials', label: 'Credentials & Taxonomy', icon: ShieldAlert, group: 'INSIGHTS' },
   { id: 'at_risk', label: 'At-Risk Outlook (6 mo)', icon: ShieldAlert, group: 'INSIGHTS' },
   { id: 'analytics', label: 'Analytics & Reports', icon: BarChart2, group: 'INSIGHTS' },
@@ -286,7 +288,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
     );
   }
 
-  const { kpis, students, evidence, aiApprovals, policies, drives, appeals, mockDrives, mockInterviewTests = [], bulkMails = [], recruiters, applications, auditLogs, fairness, cohortHeatmap, supportSignals } =
+  const { kpis, students, evidence, resumeNameFlags = [], aiApprovals, policies, drives, appeals, mockDrives, mockInterviewTests = [], bulkMails = [], recruiters, applications, auditLogs, fairness, cohortHeatmap, supportSignals } =
     data;
 
   const decideEvidence = async (id: number, decision: string) => {
@@ -654,6 +656,29 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                 ))}
               </div>
             </div>
+            {resumeNameFlags.length > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-2">
+                <div className="text-sm font-bold text-amber-900">
+                  Resumes to review ({resumeNameFlags.length}): name on resume differs from the registered name
+                </div>
+                <p className="text-[11px] text-amber-900/80">Advisory only. Initials, name order and spelling differences are common. Check the resume before drawing any conclusion.</p>
+                <div className="space-y-1.5">
+                  {resumeNameFlags.map((f: any) => (
+                    <div key={f.studentId} className="text-xs text-[#17151B] flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <strong>{f.name}</strong>
+                      <span className="text-[#6A6158]">{f.branch}{f.rollNo ? ` • ${f.rollNo}` : ''}</span>
+                      <span>Resume says: <strong>{f.extractedName || 'no name found'}</strong></span>
+                      <span className="capitalize px-2 py-0.5 rounded bg-amber-500/20 font-semibold">{String(f.status).replace('_', ' ')}</span>
+                      {f.resolution ? (
+                        <span className="text-emerald-800">Student confirmed{f.resolutionNote ? `: "${f.resolutionNote}"` : ''}</span>
+                      ) : (
+                        <span className="text-rose-800">Not yet reviewed by student</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {evidence
               .filter((e: any) => evFilter === 'All' || e.type === evFilter)
               .map((e: any) => (
@@ -696,6 +721,13 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
                         </button>
                       )}
                     </div>
+                    {e.resumeNameCheck && e.resumeNameCheck.status !== 'match' && (
+                      <div className="text-xs text-amber-900 bg-amber-500/10 border border-amber-500/40 px-2.5 py-1.5 rounded-lg">
+                        <strong>Name check ({String(e.resumeNameCheck.status).replace('_', ' ')}):</strong> {e.resumeNameCheck.message}
+                        {e.resumeNameCheck.extractedName ? ` Resume: "${e.resumeNameCheck.extractedName}" • Registered: "${e.resumeNameCheck.registeredName}".` : ''}
+                        {e.resumeNameCheck.resolution ? ' Student has confirmed it is their resume.' : ''}
+                      </div>
+                    )}
                     <div className="text-xs text-brand-ink bg-brand/10 border border-brand/30 px-2.5 py-1.5 rounded-lg">
                       <strong>AI Suggestion (Advisory):</strong> {e.ai_suggestion}
                     </div>
@@ -2082,7 +2114,8 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       )}
 
       {/* T12. COHORT HEATMAP & INDUSTRY PROFILER */}
-      {activePage === 'heatmap' && <IndustryProfilerPanel onMessage={showToast} />}
+      {activePage === 'results' && <MockResultsPanel onMessage={(m) => showToast(m)} />}
+      {activePage === 'heatmap' && <HeatmapPage onMessage={(m) => showToast(m)} onOpenStudent={setSelectedStudentId} />}
 
       {/* T13. SUPPORT SIGNALS */}
       {activePage === 'support' && (

@@ -3,7 +3,6 @@ import {
   ShieldCheck,
   GraduationCap,
   GitBranch,
-  Upload,
   Lock,
   Mail,
   UserPlus,
@@ -54,8 +53,6 @@ export const AuthScreen: React.FC<Props> = ({
   const [regTargetRole, setRegTargetRole] = useState('Backend Developer');
   const [regGithubUsername, setRegGithubUsername] = useState('');
   const [regGithubUrl, setRegGithubUrl] = useState('');
-  const [regResumeFile, setRegResumeFile] = useState<File | null>(null);
-  const [regResumeText, setRegResumeText] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -120,10 +117,6 @@ export const AuthScreen: React.FC<Props> = ({
       fd.append('targetRole', regTargetRole);
       fd.append('githubUsername', regGithubUsername);
       fd.append('githubProjectUrl', regGithubUrl);
-      fd.append('resumeText', regResumeText);
-      if (regResumeFile) {
-        fd.append('resume', regResumeFile);
-      }
       const res = await apiRequest<any>('/api/auth/register', {
         method: 'POST',
         body: fd,
@@ -430,25 +423,9 @@ export const AuthScreen: React.FC<Props> = ({
                 />
               </div>
 
-              <div className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                <label className="text-xs text-[#4A433C] font-medium flex items-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5 text-brand-ink" />
-                  Upload Existing Resume (PDF/TXT) or Paste Draft (Groq AI will enhance it)
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.txt,.md"
-                  onChange={(e) => setRegResumeFile(e.target.files?.[0] || null)}
-                  className="text-xs text-[#6A6158] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
-                />
-                <textarea
-                  rows={2}
-                  placeholder="Or paste resume summary / experience here..."
-                  value={regResumeText}
-                  onChange={(e) => setRegResumeText(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
-                />
-              </div>
+              <p className="text-xs text-[#6A6158]">
+                No resume upload needed. Your profile fills itself from GitHub, LeetCode, projects and certificates, and your resume is generated from it in one click.
+              </p>
 
               <button
                 type="submit"

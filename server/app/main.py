@@ -75,8 +75,10 @@ from .routes import (
     files_routes,
     mentor_routes,
     mentor_records_routes,
+    mock_results_routes,
     placement_ops_routes,
     roles_routes,
+    skill_heatmap_routes,
     student_portal_routes,
     student_routes,
     support_routes,
@@ -406,6 +408,9 @@ app.include_router(admin_routes.router, prefix="/api")
 app.include_router(support_routes.router, prefix="/api")
 app.include_router(branding_routes.router, prefix="/api")
 app.include_router(placement_ops_routes.router, prefix="/api")
+app.include_router(mock_results_routes.router, prefix="/api")
+app.include_router(skill_heatmap_routes.router, prefix="/api")
+app.include_router(mock_results_routes.student_router, prefix="/api/student")
 app.include_router(browser_checks_routes.router, prefix="/api")
 app.include_router(mentor_routes.router, prefix="/api")
 app.include_router(mentor_records_routes.router, prefix="/api")

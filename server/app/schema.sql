@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS colleges (
   branding_json TEXT DEFAULT '{}',
   policies_json TEXT DEFAULT '{}',
   status TEXT DEFAULT 'active',
+  rate_limit_per_min INTEGER NOT NULL DEFAULT 120,
+  quota_max_students INTEGER NOT NULL DEFAULT 5000,
+  key_salt TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -74,6 +77,8 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   consent_json TEXT DEFAULT '{"githubReadOnly":false,"recruiterVisible":false,"aiProfiling":false,"dpdpAccepted":false}',
   gender TEXT DEFAULT 'Other',
   category TEXT DEFAULT 'General',
+  is_minor BOOLEAN NOT NULL DEFAULT FALSE,
+  guardian_consent_verified BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -1316,3 +1321,21 @@ CREATE TABLE IF NOT EXISTS mock_interview_registrations (
     PRIMARY KEY (test_id, student_id)
 );
 CREATE INDEX IF NOT EXISTS idx_mock_interview_registrations_student ON mock_interview_registrations (student_id);
+
+CREATE TABLE IF NOT EXISTS jd_sources (
+  id SERIAL PRIMARY KEY,
+  college_id INTEGER NOT NULL,
+  company_name TEXT NOT NULL,
+  role_title TEXT NOT NULL,
+  source_url TEXT,
+  jd_text TEXT,
+  extracted_skills_json TEXT DEFAULT '[]',
+  last_scanned_at TIMESTAMP,
+  scan_status TEXT DEFAULT 'pending',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE mock_interview_tests ADD COLUMN mock_drive_id INTEGER REFERENCES mock_drives(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mock_interview_tests_drive ON mock_interview_tests (mock_drive_id);
+ALTER TABLE student_profiles ADD COLUMN resume_name_check_json TEXT;

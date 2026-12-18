@@ -198,21 +198,36 @@ def update_profile(body: Dict[str, Any], current_user: dict = Depends(require_ro
     return {"message": "Profile updated successfully."}
 
 
+def _record_resume_name_check(student: dict, user: dict, text: str, readable: bool) -> dict:
+    """Compare the resume's name with the registered name, store the advisory result and notify the T&P cell via audit."""
+    from ..services.resume_identity import check_resume_name
+    check = check_resume_name(user.get("name") or "", text, readable=readable)
+    query("UPDATE student_profiles SET resume_name_check_json = $1 WHERE id = $2", [json.dumps(check), student["id"]])
+    if check["needsReview"]:
+        log_audit("RESUME_NAME_FLAGGED", college_id=student["college_id"], actor_id=user["id"], actor_name=user["name"],
+                  actor_role="student", target_type="student", target_id=str(student["id"]),
+                  details={"status": check["status"], "extractedName": check.get("extractedName"), "score": check.get("score")})
+    return check
+
+
 @router.post("/resume/upload")
 def upload_resume(
     resumeText: str = Form(""),
     resume: Optional[UploadFile] = File(None),
     current_user: dict = Depends(require_roles("student")),
 ):
-    _, student, _ = _get_student_context(current_user["id"])
+    from ..services.resume_identity import public_check
+    user, student, _ = _get_student_context(current_user["id"])
     extracted_text = resumeText.strip()
     file_url = student.get("resume_file_url")
+    uploaded_file = bool(resume and resume.filename)
+    file_text = ""
 
-    if resume and resume.filename:
+    if uploaded_file:
         raw_bytes, ext = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
         file_url = file_url_for(store_upload(raw_bytes, ext, UPLOAD_DIR))
-        text_try = _extract_file_text(raw_bytes, resume.filename, resume.content_type or "")
-        extracted_text = text_try or extracted_text or f"Uploaded resume file: {resume.filename}"
+        file_text = _extract_file_text(raw_bytes, resume.filename, resume.content_type or "")
+        extracted_text = file_text or extracted_text or f"Uploaded resume file: {resume.filename}"
 
     query("UPDATE student_profiles SET resume_text = $1, resume_file_url = $2 WHERE id = $3", [extracted_text, file_url, student["id"]])
     query(
@@ -220,7 +235,53 @@ def upload_resume(
            VALUES ($1,$2,'resume','Uploaded Student Resume',$3,'Pending','Uploaded resume ready for Groq enhancement')""",
         [student["id"], student["college_id"], file_url],
     )
-    return {"message": "Resume uploaded and saved.", "resumeText": extracted_text, "fileUrl": file_url}
+    # Only a newly uploaded file is re-checked; saving plain notes (no file) leaves the earlier result alone.
+    name_check = _record_resume_name_check(student, user, file_text, bool(file_text)) if uploaded_file else None
+    return {"message": "Resume uploaded and saved.", "resumeText": extracted_text, "fileUrl": file_url, "nameCheck": public_check(name_check)}
+
+
+@router.get("/resume/status")
+def resume_status(current_user: dict = Depends(require_roles("student"))):
+    """What resume is on file and its name-consistency result, so the UI never asks for the same file twice."""
+    from ..services.resume_identity import public_check
+    _, student, _ = _get_student_context(current_user["id"])
+    file_url = student.get("resume_file_url")
+    return {"hasResume": bool(student.get("resume_text") or file_url), "hasFile": bool(file_url),
+            "fileUrl": file_url, "textLength": len(student.get("resume_text") or ""),
+            "nameCheck": public_check(safe_json_parse(student.get("resume_name_check_json"), None))}
+
+
+@router.post("/resume/name-check/resolve")
+def resolve_resume_name_check(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    """Student reviews a flagged name check and confirms the resume is theirs (with an optional note)."""
+    from ..services.resume_identity import public_check
+    user, student, _ = _get_student_context(current_user["id"])
+    check = safe_json_parse(student.get("resume_name_check_json"), None)
+    if not check:
+        raise HTTPException(status_code=404, detail="No resume name check on file.")
+    note = str(body.get("note") or "").strip()[:300]
+    check["resolution"] = "student_confirmed"
+    check["resolutionNote"] = note or None
+    check["resolvedAt"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    query("UPDATE student_profiles SET resume_name_check_json = $1 WHERE id = $2", [json.dumps(check), student["id"]])
+    log_audit("RESUME_NAME_CONFIRMED", college_id=student["college_id"], actor_id=user["id"], actor_name=user["name"],
+              actor_role="student", target_type="student", target_id=str(student["id"]),
+              details={"status": check.get("status"), "note": note})
+    return {"message": "Thanks — your confirmation was saved for your T&P officer to see.", "nameCheck": public_check(check)}
+
+
+@router.post("/resume/ats-score")
+def score_profile_resume(body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    """ATS-score the resume already on the student's profile: no second upload."""
+    from ..services.ai import score_resume_with_ats
+    _, student, _ = _get_student_context(current_user["id"])
+    text = (student.get("resume_text") or "").strip()
+    if len(text) < 30 or text.startswith("Uploaded resume file:"):
+        raise HTTPException(status_code=400, detail="No readable resume on your profile yet. Upload your resume once and it will be used everywhere.")
+    try:
+        return from_thread.run(partial(score_resume_with_ats, resume_text=text, target_role=str(body.get("targetRole") or "").strip() or None))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
 
 
 @router.post("/resume/gdrive")
@@ -351,8 +412,7 @@ def generate_resume(body: Dict[str, Any], current_user: dict = Depends(require_r
     return result
 
 
-@router.get("/resume/pdf")
-def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
+def _grounded_resume_for_download(current_user: dict):
     user, student, college = _get_student_context(current_user["id"])
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
     evidence = query_all("SELECT * FROM evidence_items WHERE student_id = $1", [student["id"]])
@@ -362,7 +422,23 @@ def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
         gen = from_thread.run(partial(generate_resume_with_groq, student={**student, "collegeName": (college or {}).get("name")}, user=user, skills=skills, evidence=evidence, draft_resume_text=student.get("resume_text")))
         resume = gen["resume"]
     resume = ground_resume(resume, student, user, college, skills, evidence)   # always reflects the current records
+    return user, student, college, resume
 
+
+@router.get("/resume/latex")
+def download_resume_latex(current_user: dict = Depends(require_roles("student"))):
+    """The same ATS-friendly resume as LaTeX source, ready to compile (e.g. on Overleaf)."""
+    from ..services.resume_latex import build_candidate_resume_latex
+    user, student, college, resume = _grounded_resume_for_download(current_user)
+    src = build_candidate_resume_latex(user=user, student=student, college=college, resume=resume)
+    safe_fname = re.sub(r"[^A-Za-z0-9_-]+", "_", user["name"])
+    return Response(content=src.encode("utf-8"), media_type="application/x-tex",
+                    headers={"Content-Disposition": f'attachment; filename="{safe_fname}_Resume.tex"'})
+
+
+@router.get("/resume/pdf")
+def download_resume_pdf(current_user: dict = Depends(require_roles("student"))):
+    user, student, college, resume = _grounded_resume_for_download(current_user)
     pdf_bytes = build_candidate_resume_pdf(user=user, student=student, college=college, resume=resume)
     safe_fname = re.sub(r"\s+", "_", user["name"])
     return Response(
@@ -917,6 +993,7 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
     regs = query_all("SELECT * FROM mock_registrations WHERE college_id = $1", [student["college_id"]])
     attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
     now = datetime.now(timezone.utc)
+    interview_subs = {x["test_id"]: x for x in query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1", [student["id"]])}
     out_drives = []
     for d in drives:
         elig = _check_mock_drive_eligibility(student, d, attempts)
@@ -965,6 +1042,10 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
         out_drives[-1]["aptitudePool"] = len(pool)
         out_drives[-1]["aptitudeServed"] = len(mine)
         out_drives[-1]["aptitudeShort"] = len(pool) < APTITUDE_PER_ATTEMPT
+        if my_reg:
+            # The AI interview is a built-in part of the drive: same registration, same reports.
+            itest = ensure_drive_interview(d)
+            out_drives[-1]["aiInterview"] = _interview_view(itest, interview_subs.get(itest["id"]), set(), now)
     return {
         "mockDrives": out_drives,
         "attempts": [
@@ -1342,46 +1423,71 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
 # =====================================================================
 # RESUME-BASED AI MOCK INTERVIEW TESTS (SCHEDULED BY T&P OFFICER)
 # =====================================================================
+def ensure_drive_interview(drive: dict) -> dict:
+    """The AI interview of a mock drive: one linked test per drive, created on first use. Registration, eligibility and
+    scheduling come from the drive itself, so the interview needs no windows or rosters of its own."""
+    existing = query_one("SELECT * FROM mock_interview_tests WHERE mock_drive_id = $1", [drive["id"]])
+    if existing:
+        return existing
+    when = " ".join(x for x in [str(drive.get("scheduled_date") or ""), str(drive.get("scheduled_time") or "")] if x) or None
+    query(
+        """INSERT INTO mock_interview_tests
+           (college_id, title, target_role, scheduled_at, duration_minutes, question_count, assignment_scope,
+            assigned_student_ids_json, instructions, status, created_by, mock_drive_id)
+           VALUES ($1,$2,$3,$4,25,5,'all','[]',$5,'scheduled',$6,$7)
+           ON CONFLICT (mock_drive_id) DO NOTHING""",
+        [drive["college_id"], f"AI Interview — {drive['title']}", drive.get("target_role") or "Software Engineer",
+         when or "As per drive schedule", "Questions are generated from the resume already on your profile; no upload needed.",
+         drive.get("created_by"), drive["id"]],
+    )
+    return query_one("SELECT * FROM mock_interview_tests WHERE mock_drive_id = $1", [drive["id"]])
+
+
+def _interview_view(t: dict, sub: Optional[dict], registered_ids: set, now: datetime) -> dict:
+    assigned_ids = safe_json_parse(t.get("assigned_student_ids_json"), []) or []
+    return {
+        **t,
+        "assignedStudentIds": assigned_ids,
+        "registrationRequired": bool(t.get("registration_starts_at")),
+        "isRegistered": t["id"] in registered_ids or sub is not None,
+        "registrationStatus": registration_status(t, now),
+        "submission": {
+            "id": sub["id"],
+            "resume_text": sub.get("resume_text"),
+            "resume_file_url": sub.get("resume_file_url"),
+            "questions": safe_json_parse(sub.get("questions_json"), []),
+            "answers": safe_json_parse(sub.get("answers_json"), []),
+            "evaluation": safe_json_parse(sub.get("evaluation_json"), {}),
+            "total_score": sub.get("total_score") or 0,
+            "max_score": sub.get("max_score") or 100,
+            "status": sub.get("status"),
+            "provider": sub.get("provider"),
+        } if sub else None,
+    }
+
+
+def _require_drive_registration(test: dict, student: dict) -> None:
+    """A drive-linked AI interview is only open to students registered for that drive."""
+    if test.get("mock_drive_id") and not query_one(
+        "SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2", [test["mock_drive_id"], student["id"]]
+    ):
+        raise HTTPException(status_code=403, detail="Register for this mock drive to take its AI interview.")
+
+
 @router.get("/mock-interviews")
 def list_student_mock_interviews(current_user: dict = Depends(require_roles("student"))):
+    """AI interviews that are not part of a mock drive (older, officer-scheduled ones). Drive interviews come with
+    /mock-drives as `aiInterview` on each drive."""
     _, student, _ = _get_student_context(current_user["id"])
-    tests = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 ORDER BY id DESC", [student["college_id"]])
-    subs = query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1 ORDER BY id DESC", [student["id"]])
-    sub_by_test = {s["test_id"]: s for s in subs}
-    registered_ids = {r["test_id"] for r in query_all(
-        "SELECT test_id FROM mock_interview_registrations WHERE student_id = $1", [student["id"]]
-    )}
+    tests = query_all("SELECT * FROM mock_interview_tests WHERE college_id = $1 AND mock_drive_id IS NULL ORDER BY id DESC", [student["college_id"]])
+    sub_by_test = {s["test_id"]: s for s in query_all("SELECT * FROM mock_interview_submissions WHERE student_id = $1 ORDER BY id DESC", [student["id"]])}
+    registered_ids = {r["test_id"] for r in query_all("SELECT test_id FROM mock_interview_registrations WHERE student_id = $1", [student["id"]])}
     now = datetime.now(timezone.utc)
-
     assigned = []
     for t in tests:
         assigned_ids = safe_json_parse(t.get("assigned_student_ids_json"), []) or []
         if t.get("assignment_scope") == "all" or student["id"] in [int(x) for x in assigned_ids]:
-            sub = sub_by_test.get(t["id"])
-            assigned.append(
-                {
-                    **t,
-                    "assignedStudentIds": assigned_ids,
-                    "registrationRequired": bool(t.get("registration_starts_at")),
-                    "isRegistered": t["id"] in registered_ids or sub is not None,
-                    "registrationStatus": registration_status(t, now),
-                    "submission": {
-                        "id": sub["id"],
-                        "resume_text": sub.get("resume_text"),
-                        "resume_file_url": sub.get("resume_file_url"),
-                        "questions": safe_json_parse(sub.get("questions_json"), []),
-                        "answers": safe_json_parse(sub.get("answers_json"), []),
-                        "evaluation": safe_json_parse(sub.get("evaluation_json"), {}),
-                        "total_score": sub.get("total_score") or 0,
-                        "max_score": sub.get("max_score") or 100,
-                        "status": sub.get("status"),
-                        "provider": sub.get("provider"),
-                    }
-                    if sub
-                    else None,
-                }
-            )
-
+            assigned.append(_interview_view(t, sub_by_test.get(t["id"]), registered_ids, now))
     return {
         "tests": assigned,
         "studentResumeText": student.get("resume_text") or "",
@@ -1398,6 +1504,8 @@ def register_student_mock_interview(test_id: int, current_user: dict = Depends(r
                      [test_id, student["college_id"]])
     if not test:
         raise HTTPException(status_code=404, detail="Mock interview test not found for your college.")
+    if test.get("mock_drive_id"):
+        raise HTTPException(status_code=400, detail="This AI interview is part of a mock drive: register for the drive instead.")
     assigned = safe_json_parse(test.get("assigned_student_ids_json"), []) or []
     if test.get("assignment_scope") != "all" and student["id"] not in [int(value) for value in assigned]:
         raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
@@ -1414,8 +1522,6 @@ def register_student_mock_interview(test_id: int, current_user: dict = Depends(r
 @router.post("/mock-interviews/{test_id}/start")
 def start_student_mock_interview(
     test_id: int,
-    resumeText: str = Form(""),
-    resume: Optional[UploadFile] = File(None),
     current_user: dict = Depends(require_roles("student")),
 ):
     user, student, _ = _get_student_context(current_user["id"])
@@ -1429,6 +1535,7 @@ def start_student_mock_interview(
     if test.get("assignment_scope") != "all" and student["id"] not in [int(x) for x in assigned_ids]:
         raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
 
+    _require_drive_registration(test, student)
     existing_sub = query_one("SELECT * FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
     if test.get("registration_starts_at") and not existing_sub and not query_one(
         "SELECT test_id FROM mock_interview_registrations WHERE test_id = $1 AND student_id = $2",
@@ -1442,21 +1549,12 @@ def start_student_mock_interview(
         if st_status == "questions_generated" and (safe_json_parse(existing_sub.get("questions_json"), []) or []):
             raise HTTPException(status_code=403, detail="Mock interview already started. Complete your active attempt without regenerating questions.")
 
-    final_resume_text = resumeText.strip() or (student.get("resume_text") or "").strip()
+    # The resume already on the profile is the only source; there is no second upload.
+    final_resume_text = (student.get("resume_text") or "").strip()
     file_url = student.get("resume_file_url")
 
-    if resume and resume.filename:
-        raw_bytes, ext = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
-        file_url = file_url_for(store_upload(raw_bytes, ext, UPLOAD_DIR))
-        extracted = _extract_file_text(raw_bytes, resume.filename, resume.content_type or "")
-        if extracted:
-            final_resume_text = extracted
-        query("UPDATE student_profiles SET resume_text = $1, resume_file_url = $2 WHERE id = $3", [final_resume_text, file_url, student["id"]])
-    elif resumeText.strip():
-        query("UPDATE student_profiles SET resume_text = $1 WHERE id = $2", [final_resume_text, student["id"]])
-
     if not final_resume_text:
-        raise HTTPException(status_code=400, detail="Please upload your resume file or paste your resume text to generate the mock interview.")
+        raise HTTPException(status_code=400, detail="Add your resume on My Profile & Resume first. The AI interview uses the resume already on your profile.")
 
     _need(student, "aiProfiling", "Generating a resume-based mock interview")
     skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student["id"]])
@@ -1540,7 +1638,7 @@ def submit_student_mock_interview(test_id: int, body: Dict[str, Any], current_us
 
     sub = query_one("SELECT * FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
     if not sub:
-        raise HTTPException(status_code=400, detail="Start the mock interview by uploading your resume first.")
+        raise HTTPException(status_code=400, detail="Start the AI interview first.")
     if sub.get("status") == "evaluated":
         raise HTTPException(status_code=403, detail="This mock interview has already been submitted and evaluated. Only your T&P Officer can allow a retest.")
 

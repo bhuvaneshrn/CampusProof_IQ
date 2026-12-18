@@ -1,5 +1,6 @@
 'use client';
 
+import { YearSelect, useCohortOptions } from './CohortFilterBar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest, downloadFile } from '../lib/api';
 
@@ -9,6 +10,7 @@ const card = 'p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs space
 export const KpiReportPanel: React.FC<{ onMessage: (m: string) => void }> = ({ onMessage }) => {
   const [dept, setDept] = useState('');
   const [batch, setBatch] = useState('');
+  const opts = useCohortOptions();
   const [data, setData] = useState<any>(null);
   const qs = new URLSearchParams({ ...(dept ? { department: dept } : {}), ...(batch ? { batchYear: batch } : {}) });
   const load = useCallback(async () => {
@@ -23,8 +25,11 @@ export const KpiReportPanel: React.FC<{ onMessage: (m: string) => void }> = ({ o
         <div className="flex flex-wrap justify-between gap-2 items-center">
           <b className="text-sm text-[#17151B]">Placement KPIs · {data.students} students</b>
           <div className="flex flex-wrap gap-2 items-center">
-            <input value={dept} onChange={(e) => setDept(e.target.value)} placeholder="Department (e.g. CSE)" className="px-2 py-1 rounded-lg border border-[#CFC4B2] w-36" />
-            <input value={batch} onChange={(e) => setBatch(e.target.value)} placeholder="Batch (e.g. 2026)" className="px-2 py-1 rounded-lg border border-[#CFC4B2] w-32" />
+            <select aria-label="Department" value={opts?.lockedDepartment || dept} disabled={!!opts?.lockedDepartment} onChange={(e) => setDept(e.target.value)} className="px-2 py-1 rounded-lg border border-[#CFC4B2]">
+              <option value="">All departments</option>
+              {(opts?.departments || []).map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+            <YearSelect compact allValue="" label="Student year" value={batch} onChange={setBatch} />
             <button onClick={() => get('pdf', 'pdf')} className="px-3 py-1 rounded-lg border border-[#CFC4B2] font-semibold">PDF</button>
             <button onClick={() => get('xlsx', 'xlsx')} className="px-3 py-1 rounded-lg bg-brand-accent text-brand-accent-on font-semibold">Excel</button>
             <button onClick={() => get('csv', 'csv')} className="px-3 py-1 rounded-lg border border-[#CFC4B2] font-semibold">CSV</button>

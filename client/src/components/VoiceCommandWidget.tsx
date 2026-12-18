@@ -37,7 +37,6 @@ const SYNONYMS: Record<string, string[]> = {
   mock_setup: ['mock setup', 'mock drive setup', 'company mock drive', 'create mock'],
   mock: ['mock', 'mock drive', 'mock test'],
   mock_interviews: ['mock interview', 'mock interviews', 'ai interview'],
-  mock_interview: ['mock interview', 'ai mock interview', 'ai interview'],
   analytics: ['analytics', 'placement analytics', 'charts', 'graphs'],
   leaderboards: ['leaderboard', 'leaderboards', 'rankings', 'top students'],
   heatmap: ['heatmap', 'cohort heatmap', 'skill gap', 'profiler'],

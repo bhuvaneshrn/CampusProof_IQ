@@ -12,6 +12,10 @@ import {
   LifeBuoy,
   PanelLeftClose,
   PanelLeftOpen,
+  ChevronDown,
+  CalendarClock,
+  User,
+  ChevronRight,
 } from 'lucide-react';
 import { apiRequest, getToken, setToken } from './lib/api';
 import { BRANDING_EVENT, applyBrandToDocument } from './lib/brand';
@@ -20,7 +24,8 @@ import { AuthUser, GitHubAnalysis, NotificationItem } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingPage } from './components/LandingPage';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
-import { STUDENT_NAV, StudentPortal } from './portals/StudentPortal';
+import { profileSetupPending } from './components/PrivacyPanels';
+import { STUDENT_NAV, STUDENT_HIDDEN_PAGES, PORTFOLIO_TABS, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
 import { COLLEGE_ADMIN_NAV, CollegeAdminPortal } from './portals/CollegeAdminPortal';
 import { UNIV_ADMIN_NAV, UniversityAdminPortal } from './portals/UniversityAdminPortal';
@@ -136,6 +141,7 @@ export function App() {
   const [themeReady, setThemeReady] = useState(false);
   const [mobileViewport, setMobileViewport] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
   const [sidebarTooltip, setSidebarTooltip] = useState<{ id: string; label: string; left: number; top: number } | null>(null);
   const sidebarTooltipTimeoutRef = useRef<number | null>(null);
   const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -330,6 +336,16 @@ export function App() {
       .finally(() => setBooting(false));
   }, []);
 
+  // A student who has not yet given a date of birth or made a first consent choice lands on Profile to finish setup.
+  useEffect(() => {
+    if (!user || user.role !== 'student') return;
+    let current = true;
+    apiRequest<any>('/api/student/privacy/notice')
+      .then((d) => { if (current && profileSetupPending(d)) setActivePage('profile'); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [user?.id, user?.role]);
+
   const handleAuthenticated = (u: AuthUser, gh?: GitHubAnalysis | null) => {
     setUser(u);
     setSidebarCollapsed(readSidebarPreference(u.id));
@@ -377,6 +393,8 @@ export function App() {
   }
 
   const navItems = user.role === 'mentor' ? mentorNavFor(mentorCaps) : getNavForRole(user.role);
+  // Students open Profile from a pinned button above Help & Support, so it is not repeated in the scrolling list.
+  const sideItems = user.role === 'student' ? navItems.filter((n: any) => n.id !== 'profile') : navItems;
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const supportTooltip = sidebarTooltip?.id === 'support' ? sidebarTooltip : null;
   const settingsTooltip = sidebarTooltip?.id === 'settings' ? sidebarTooltip : null;
@@ -397,12 +415,12 @@ export function App() {
       {!examLocked && (
         <VoiceCommandWidget
           role={user.role}
-          navItems={navItems}
+          navItems={user.role === 'student' ? [...navItems, ...Object.entries(STUDENT_HIDDEN_PAGES).map(([id, label]) => ({ id, label, icon: Bell })), ...PORTFOLIO_TABS.map((t) => ({ ...t, icon: Bell }))] : navItems}
           onNavigate={(p) => setActivePage(p)}
           onSetDarkMode={(d) => setDarkMode(d)}
           onToggleDarkMode={() => setDarkMode((d) => !d)}
           onOpenSupport={() => setSupportOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => (user.role === 'student' ? setActivePage('profile') : setSettingsOpen(true))}
           onToggleNotifications={() => setNotifOpen((n) => !n)}
           onLogout={handleLogout}
         />
@@ -415,7 +433,7 @@ export function App() {
         aria-hidden={mobileViewport && !mobileMenu}
         data-mobile-closed={mobileViewport && !mobileMenu ? 'true' : undefined}
         data-sidebar-collapsed={isSidebarCollapsed ? 'true' : undefined}
-        className={`fixed inset-y-0 left-0 z-40 w-64 ${sidebarCollapsed ? 'lg:w-20' : ''} shrink-0 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-[width,transform] lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 ${sidebarCollapsed ? 'lg:w-20' : ''} shrink-0 bg-[#FFFAF4] border-r border-[#DFD7C8] flex flex-col transition-[width,transform] lg:sticky lg:top-0 lg:h-screen lg:self-start lg:translate-x-0 ${
           mobileMenu ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -457,20 +475,34 @@ export function App() {
         </div>
 
         <nav id="primary-navigation" aria-label="Primary navigation" className="flex-1 overflow-y-auto p-3 space-y-1">
-          {navItems.map((item: any, idx: number) => {
+          {sideItems.map((item: any, idx: number) => {
             const Icon = item.icon;
-            const prevGroup = idx > 0 ? (navItems[idx - 1] as any).group : null;
+            const prevGroup = idx > 0 ? (sideItems[idx - 1] as any).group : null;
             const showGroup = item.group && item.group !== prevGroup;
-            const isActive = activePage === item.id;
+            const prevSub = idx > 0 && prevGroup === item.group ? (sideItems[idx - 1] as any).subgroup : null;
+            const showSub = item.subgroup && item.subgroup !== prevSub;
+            const isActive = activePage === item.id || Boolean(item.match?.includes(activePage));
+            // A group the user folded away hides its items, except while the page they are on lives inside it.
+            const folded = Boolean(item.group && closedGroups[item.group] && !isSidebarCollapsed && !isActive);
+            const groupHasActive = item.group ? sideItems.some((n: any) => n.group === item.group && (n.id === activePage || n.match?.includes(activePage))) : false;
             const tooltip = sidebarTooltip?.id === item.id ? sidebarTooltip : null;
             return (
               <React.Fragment key={item.id}>
                 {showGroup && (
-                  <div className={`px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase ${isSidebarCollapsed ? 'lg:sr-only' : ''}`}>
-                    {item.group}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setClosedGroups((c) => ({ ...c, [item.group]: !c[item.group] }))}
+                    aria-expanded={!closedGroups[item.group] || groupHasActive}
+                    className={`w-full min-h-9 px-3 pt-3 pb-1 flex items-center justify-between text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--focus-color)] ${isSidebarCollapsed ? 'lg:sr-only' : ''}`}
+                  >
+                    <span>{item.group}</span>
+                    {closedGroups[item.group] && !groupHasActive ? <ChevronRight aria-hidden="true" className="w-3 h-3" /> : <ChevronDown aria-hidden="true" className="w-3 h-3" />}
+                  </button>
                 )}
-                <button
+                {showSub && !folded && (
+                  <div className={`px-3 pt-1 text-[10px] font-semibold text-brand-ink ${isSidebarCollapsed ? 'lg:sr-only' : ''}`}>{item.subgroup}</div>
+                )}
+                {!folded && (<button
                   onClick={() => {
                     setActivePage(item.id);
                     setMobileMenu(false);
@@ -499,13 +531,39 @@ export function App() {
                       {tooltip.label}
                     </span>
                   )}
-                </button>
+                </button>)}
               </React.Fragment>
             );
           })}
         </nav>
 
         <div className="p-3 border-t border-[#DFD7C8] space-y-1.5">
+          {user.role === 'student' && (
+            <button
+              onClick={() => {
+                setActivePage('profile');
+                setMobileMenu(false);
+              }}
+              onMouseEnter={(event) => showSidebarTooltip(event, 'profile', 'Profile')}
+              onMouseLeave={(event) => hideSidebarTooltip(event, 'profile')}
+              onFocus={(event) => showSidebarTooltip(event, 'profile', 'Profile')}
+              onBlur={(event) => hideSidebarTooltip(event, 'profile')}
+              aria-label="Profile"
+              aria-current={activePage === 'profile' ? 'page' : undefined}
+              aria-describedby={sidebarTooltip?.id === 'profile' ? 'sidebar-tooltip' : undefined}
+              className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${
+                activePage === 'profile' ? 'bg-brand text-brand-on shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--primary)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Profile</span>
+              {isSidebarCollapsed && sidebarTooltip?.id === 'profile' && (
+                <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: sidebarTooltip.left, top: sidebarTooltip.top }} onClick={(event) => event.stopPropagation()}>
+                  Profile
+                </span>
+              )}
+            </button>
+          )}
           {user.role !== 'main_admin' && (
             <button
               ref={supportTriggerRef}
@@ -530,7 +588,7 @@ export function App() {
               )}
             </button>
           )}
-          <button
+          {user.role !== 'student' && <button
             ref={settingsTriggerRef}
             onClick={() => {
               setSettingsOpen(true);
@@ -551,7 +609,7 @@ export function App() {
                 {settingsTooltip.label}
               </span>
             )}
-          </button>
+          </button>}
           <button
             onClick={handleLogout}
             onMouseEnter={(event) => showSidebarTooltip(event, 'logout', 'Sign Out')}
@@ -592,7 +650,7 @@ export function App() {
             </button>
             <div>
               <div className="page-heading text-sm font-bold text-[#17151B] capitalize">
-                {navItems.find((n) => n.id === activePage)?.label || 'Dashboard'}
+                {navItems.find((n: any) => n.id === activePage || n.match?.includes(activePage))?.label || (user.role === 'student' ? STUDENT_HIDDEN_PAGES[activePage] : '') || 'Dashboard'}
               </div>
               <div className="text-[11px] text-[#6A6158]">
                 {user.college
@@ -605,6 +663,18 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {user.role === 'student' && (
+              <button
+                onClick={() => setActivePage('upcoming')}
+                aria-label="Upcoming activities"
+                title="Upcoming activities"
+                aria-current={activePage === 'upcoming' ? 'page' : undefined}
+                className={`min-h-11 min-w-11 p-2 rounded-xl glass-option hover:text-[var(--text-main)] cursor-pointer flex items-center justify-center gap-1.5 text-xs font-medium ${activePage === 'upcoming' ? 'text-brand-ink' : 'text-[var(--text-secondary)]'}`}
+              >
+                <CalendarClock aria-hidden="true" className="w-4 h-4 text-brand" />
+                <span className="hidden md:inline">Upcoming</span>
+              </button>
+            )}
             {themeReady && <ThemeToggle darkMode={darkMode} onToggle={() => setDarkMode((d) => !d)} />}
             <div className="relative">
               <button
@@ -623,7 +693,20 @@ export function App() {
               </button>
               {notifOpen && (
                 <div id="notifications-panel" role="region" aria-label="Notifications" className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl p-3 space-y-2 z-50">
-                  <div className="text-xs font-bold text-[var(--text-main)] px-1">Notifications</div>
+                  <div className="flex items-center justify-between px-1">
+                    <div className="text-xs font-bold text-[var(--text-main)]">Notifications</div>
+                    {user.role === 'student' && (
+                      <button
+                        onClick={() => {
+                          setActivePage('notifications');
+                          setNotifOpen(false);
+                        }}
+                        className="text-[11px] text-brand-ink underline cursor-pointer"
+                      >
+                        View all
+                      </button>
+                    )}
+                  </div>
                   {notifications.length === 0 ? (
                     <div className="text-xs text-[#6A6158] p-2">No new alerts.</div>
                   ) : (
@@ -639,9 +722,9 @@ export function App() {
             </div>
 
             <button
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => (user.role === 'student' ? setActivePage('profile') : setSettingsOpen(true))}
               aria-label={user.name}
-              title="Account settings"
+              title={user.role === 'student' ? 'My profile' : 'Account settings'}
               className="hidden sm:flex min-h-11 px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[var(--text-main)] hover:border-brand items-center gap-2 cursor-pointer"
             >
               <span className="w-2 h-2 rounded-full bg-brand-accent" />

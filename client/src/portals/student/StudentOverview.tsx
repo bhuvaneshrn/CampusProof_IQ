@@ -40,19 +40,26 @@ export const StudentOverview: React.FC<StudentPageProps> = ({ onNavigate }) => {
   return (
     <div className="space-y-5">
       <PageState loading={false} error={error} onRetry={reload} />
-      {/* identity strip */}
-      <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-base font-bold text-[#17151B]">{show(st.name)}</div>
-          <div className="text-xs text-[#6A6158]">
-            {[show(st.department, ''), st.division ? `Div ${st.division}` : '', st.batch ? `Batch ${st.batch}` : '', show(st.rollNo, ''), st.academicYear ? `AY ${st.academicYear}` : '']
-              .filter(Boolean)
-              .join(' • ')}
+      {/* welcome */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div aria-hidden="true" className="w-12 h-12 rounded-full bg-brand text-brand-on flex items-center justify-center text-base font-bold shrink-0">
+            {String(st.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]?.toUpperCase()).join('')}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-[#17151B] truncate">
+              {new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening'}, {show(String(st.name || '').split(/\s+/)[0])}
+            </h2>
+            <div className="text-xs text-[#6A6158]">
+              {[show(st.department, ''), st.academicYear ? `AY ${st.academicYear}` : '', st.division ? `Div ${st.division}` : '', st.batch ? `Batch ${st.batch}` : '', st.rollNo ? `ID ${st.rollNo}` : '']
+                .filter(Boolean)
+                .join(' • ')}
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Pill tone="info">Target role: {show(st.targetRole, 'Not set')}</Pill>
-          <button onClick={() => onNavigate('profile')} className="cursor-pointer">
+          <button onClick={() => onNavigate('profile')} className="cursor-pointer" aria-label="Open profile">
             <Pill tone={(st.profileCompletion?.pct ?? 0) >= 90 ? 'good' : 'warn'}>Profile {st.profileCompletion?.pct ?? 0}% complete</Pill>
           </button>
         </div>
@@ -99,51 +106,6 @@ export const StudentOverview: React.FC<StudentPageProps> = ({ onNavigate }) => {
           icon={Briefcase}
           onClick={() => onNavigate('drives')}
         />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <Card title="Next actions" subtitle="Generated from your records — each opens the page where you can act." className="lg:col-span-2">
-          {(d.nextActions || []).length === 0 ? (
-            <Empty>Nothing needs your attention right now.</Empty>
-          ) : (
-            <ul className="space-y-2">
-              {d.nextActions.map((a: any, i: number) => (
-                <li key={i}>
-                  <button
-                    onClick={() => onNavigate(a.page)}
-                    className="w-full text-left p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] hover:border-brand flex items-center justify-between gap-3 text-xs text-[#17151B] cursor-pointer"
-                  >
-                    <span>{a.text}</span>
-                    <ArrowRight className="w-4 h-4 text-brand-ink shrink-0" />
-                  </button>
-                  <WhyBox e={a.explanation} className="block px-3 pb-1" />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card title="Coming up (next 7 days)" actions={<Bell className="w-4 h-4 text-[#6A6158]" />}>
-          {(d.reminders || []).length === 0 ? (
-            <Empty>No deadlines, meetings or drives in the next 7 days.</Empty>
-          ) : (
-            <ul className="space-y-2">
-              {d.reminders.map((m: any, i: number) => (
-                <li key={i}>
-                  <button onClick={() => onNavigate(m.page)} className="w-full text-left p-2.5 rounded-xl border border-[#DFD7C8] hover:border-brand cursor-pointer">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#17151B]">{m.title}</span>
-                      <Pill tone={KIND_TONE[m.kind] || 'neutral'}>{m.kind}</Pill>
-                    </div>
-                    <div className="text-[11px] text-[#6A6158]">
-                      {fmtDate(m.date)} • {relative(m.date)}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -194,28 +156,26 @@ export const StudentOverview: React.FC<StudentPageProps> = ({ onNavigate }) => {
           </div>
         </Card>
 
-        <Card title="Mentorship" actions={<button onClick={() => onNavigate('mentorship')} className="text-xs text-brand-ink hover:underline cursor-pointer">Open →</button>}>
-          {(mt.mentors || []).length === 0 ? (
-            <Empty>No mentor is allocated to you yet. Your T&amp;P officer or department coordinator assigns mentors.</Empty>
+        <Card title="Coming up (next 7 days)" actions={<Bell className="w-4 h-4 text-[#6A6158]" />}>
+          {(d.reminders || []).length === 0 ? (
+            <Empty>No deadlines, meetings or drives in the next 7 days.</Empty>
           ) : (
             <ul className="space-y-2">
-              {mt.mentors.map((m: any, i: number) => (
-                <li key={i} className="p-2.5 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8]">
-                  <div className="text-xs font-semibold text-[#17151B] flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-brand-ink" /> {show(m.name)}
-                  </div>
-                  <div className="text-[11px] text-[#6A6158]">{[show(m.type, ''), show(m.purpose, ''), show(m.skillFocus, '')].filter(Boolean).join(' • ')}</div>
+              {d.reminders.map((m: any, i: number) => (
+                <li key={i}>
+                  <button onClick={() => onNavigate(m.page)} className="w-full text-left p-2.5 rounded-xl border border-[#DFD7C8] hover:border-brand cursor-pointer">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#17151B]">{m.title}</span>
+                      <Pill tone={KIND_TONE[m.kind] || 'neutral'}>{m.kind}</Pill>
+                    </div>
+                    <div className="text-[11px] text-[#6A6158]">
+                      {fmtDate(m.date)} • {relative(m.date)}
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
-          <div className="text-[11px] text-[#4A433C] grid grid-cols-2 gap-1">
-            <span>Open mentor tasks: <strong>{mt.pendingTasks ?? 0}</strong></span>
-            <span>Upcoming meetings: <strong>{mt.upcomingMeetings ?? 0}</strong></span>
-            <span className="col-span-2">
-              Next follow-up: <strong>{mt.nextFollowUp ? `${fmtDate(mt.nextFollowUp.date)} with ${show(mt.nextFollowUp.with)}` : 'None scheduled'}</strong>
-            </span>
-          </div>
         </Card>
       </div>
 
@@ -242,49 +202,6 @@ export const StudentOverview: React.FC<StudentPageProps> = ({ onNavigate }) => {
           icon={LifeBuoy}
           onClick={() => onNavigate('support')}
         />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Card title="Learning gaps for your target role" subtitle={gaps.definitionLong}>
-          {(gaps.openGapsCount ?? 0) === 0 ? (
-            <Empty>No open gaps for {show(gaps.targetRole, 'your target role')}.</Empty>
-          ) : (
-            <div className="space-y-2 text-xs">
-              {(gaps.missingSkills || []).length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[#6A6158] w-28">Missing:</span>
-                  {gaps.missingSkills.map((s: string) => <Pill key={s} tone="bad">{s}</Pill>)}
-                </div>
-              )}
-              {(gaps.weakEvidenceSkills || []).length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[#6A6158] w-28">Weak evidence:</span>
-                  {gaps.weakEvidenceSkills.map((s: string) => <Pill key={s} tone="warn">{s}</Pill>)}
-                </div>
-              )}
-              <button onClick={() => onNavigate('gap')} className="text-xs text-brand-ink hover:underline cursor-pointer">
-                See the reason for each skill →
-              </button>
-            </div>
-          )}
-        </Card>
-
-        <Card title="Recent activity">
-          {(d.recentActivity || []).length === 0 ? (
-            <Empty>No activity recorded yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-[#DFD7C8]">
-              {d.recentActivity.slice(0, 8).map((a: any, i: number) => (
-                <li key={i}>
-                  <button onClick={() => a.page && onNavigate(a.page)} className="w-full text-left py-2 flex items-center justify-between gap-3 cursor-pointer">
-                    <span className="text-xs text-[#17151B]">{a.text}</span>
-                    <span className="text-[10.5px] text-[#7E746A] shrink-0">{relative(a.at)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -37,94 +37,58 @@ def pdf_safe_text(value: Any, allow_markup: bool = False) -> str:
 
 
 def build_candidate_resume_pdf(*, user: dict, student: dict, college: Optional[dict], resume: dict) -> bytes:
-    """Build a clean, hyphen-safe, zero-[None] evidence-backed Resume PDF for students and recruiters."""
+    """Plain single-column ATS-friendly PDF (same sections as the LaTeX export): selectable text, standard font, no graphics."""
     import io
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+    from .resume_latex import ats_model
 
+    m = ats_model(user=user, student=student, college=college, resume=resume)
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=45, rightMargin=45, topMargin=45, bottomMargin=45)
-    styles = getSampleStyleSheet()
-    title_st = ParagraphStyle("TitleCustom", parent=styles["Heading1"], fontSize=18, textColor=colors.HexColor("#17151B"), spaceAfter=4)
-    sub_st = ParagraphStyle("SubCustom", parent=styles["Normal"], fontSize=9.5, textColor=colors.HexColor("#6A6158"), spaceAfter=6)
-    head_st = ParagraphStyle("HeadCustom", parent=styles["Heading2"], fontSize=11.5, textColor=colors.HexColor("#BF3B0B"), spaceBefore=8, spaceAfter=4)
-    body_st = ParagraphStyle("BodyCustom", parent=styles["Normal"], fontSize=10, textColor=colors.HexColor("#17151B"), leading=14, spaceAfter=4)
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=47, rightMargin=47, topMargin=42, bottomMargin=42, title=f"{m['name']} - Resume", author=m["name"])
+    base = getSampleStyleSheet()["Normal"]
+    name_st = ParagraphStyle("Name", parent=base, fontName="Helvetica-Bold", fontSize=20, alignment=1, spaceAfter=3, leading=24)
+    ctr_st = ParagraphStyle("Ctr", parent=base, fontSize=9.5, alignment=1, leading=13)
+    head_st = ParagraphStyle("Head", parent=base, fontName="Helvetica-Bold", fontSize=12.5, spaceBefore=9, spaceAfter=1, leading=15)
+    body_st = ParagraphStyle("Body", parent=base, fontSize=9.5, leading=12.5, spaceAfter=2)
+    bul_st = ParagraphStyle("Bul", parent=body_st, leftIndent=14, bulletIndent=3)
+    t = pdf_safe_text
 
-    name_txt = pdf_safe_text(user.get("name") or "Candidate")
-    college_txt = pdf_safe_text((college or {}).get("name") or "CampusProof IQ")
-    branch_txt = pdf_safe_text(student.get("branch"))
-    cgpa_txt = pdf_safe_text(student.get("cgpa"))
-    sub_parts = [p for p in [pdf_safe_text(user.get("email")), college_txt, f"Branch: {branch_txt}" if branch_txt else "", f"CGPA: {cgpa_txt}" if cgpa_txt else ""] if p]
+    def section(title: str) -> list:
+        return [Paragraph(title, head_st), HRFlowable(width="100%", thickness=0.7, color=colors.black, spaceAfter=4)]
 
-    story = [
-        Paragraph(name_txt, title_st),
-        Paragraph(" | ".join(sub_parts), sub_st),
-    ]
-    gh_parts = []
-    if student.get("github_username"):
-        gh_parts.append(f"GitHub: https://github.com/{pdf_safe_text(student['github_username'])}")
-    if student.get("leetcode_solved"):
-        gh_parts.append(f"LeetCode Solved: {pdf_safe_text(student['leetcode_solved'])}")
-    if gh_parts:
-        story.append(Paragraph(" | ".join(gh_parts), sub_st))
-
-    headline = pdf_safe_text(resume.get("headline") or "Evidence-Verified Candidate")
-    if headline:
-        story.append(Paragraph(headline, head_st))
-    summary = pdf_safe_text(resume.get("summary"))
-    if summary:
-        story.append(Paragraph(summary, body_st))
-
-    verified_list = [pdf_safe_text(x) for x in (resume.get("verifiedSkills") or []) if pdf_safe_text(x)]
-    if verified_list:
-        story.append(Paragraph("VERIFIED SKILLS (EVIDENCE-GATED)", head_st))
-        story.append(Paragraph("  *  ".join(verified_list), body_st))
-
-    add_list = [pdf_safe_text(x) for x in (resume.get("additionalSkills") or []) if pdf_safe_text(x)]
-    if add_list:
-        story.append(Paragraph("ADDITIONAL / SELF-DECLARED & AI-OBSERVED SKILLS", head_st))
-        story.append(Paragraph("  *  ".join(add_list), body_st))
-
-    projects = [p for p in (resume.get("projects") or []) if isinstance(p, dict) and pdf_safe_text(p.get("title"))]
-    if projects:
-        story.append(Paragraph("PROJECTS & VERIFIED CONTRIBUTIONS", head_st))
-        for proj in projects:
-            p_title = pdf_safe_text(proj.get("title"))
-            badge = pdf_safe_text(proj.get("verificationBadge"))
-            header_line = f"<b>{p_title}</b> [{badge}]" if badge else f"<b>{p_title}</b>"
-            story.append(Paragraph(header_line, body_st))
-            stack = [pdf_safe_text(t) for t in (proj.get("techStack") or []) if pdf_safe_text(t)]
-            if stack:
-                story.append(Paragraph(f"Stack: {', '.join(stack)}", sub_st))
-            for h in proj.get("highlights") or []:
-                h_txt = pdf_safe_text(h)
-                if h_txt:
-                    story.append(Paragraph(f"- {h_txt}", body_st))
-
-    edu = resume.get("education") or {}
-    edu_degree = pdf_safe_text(edu.get("degree") or (f"B.E. / B.Tech in {branch_txt}" if branch_txt else ""))
-    edu_inst = pdf_safe_text(edu.get("institution") or (college or {}).get("name"))
-    edu_cgpa = pdf_safe_text(edu.get("cgpa") or student.get("cgpa"))
-    edu_batch = pdf_safe_text(edu.get("batch") or student.get("batch_year"))
-    if edu_degree or edu_inst:
-        story.append(Paragraph("EDUCATION", head_st))
-        line1 = " - ".join(p for p in [edu_degree, edu_inst] if p)
-        if line1:
-            story.append(Paragraph(line1, body_st))
-        line2 = " | ".join(p for p in [f"CGPA: {edu_cgpa}" if edu_cgpa else "", f"Batch: {edu_batch}" if edu_batch else ""] if p)
-        if line2:
-            story.append(Paragraph(line2, body_st))
-
-    achievements = [pdf_safe_text(a) for a in (resume.get("achievements") or []) if pdf_safe_text(a)]
-    if achievements:
-        story.append(Paragraph("VERIFIED ACHIEVEMENTS", head_st))
-        for a in achievements:
-            story.append(Paragraph(f"- {a}", body_st))
-
-    story.append(Spacer(1, 12))
-    story.append(Paragraph("Generated by CampusProof IQ - Every verified skill and project badge is backed by auditable records.", sub_st))
+    story: list = [Paragraph(t(m["name"]), name_st)]
+    contact = [x for x in (t(m["email"]), t(m["phone"]), t(m["github"])) if x]
+    if contact:
+        story.append(Paragraph(" | ".join(contact), ctr_st))
+    if m["summary"]:
+        story += section("Introduction") + [Paragraph(t(m["summary"]), body_st)]
+    e = m["education"]
+    if e["institution"] or e["degree"]:
+        story += section("Education")
+        story.append(Paragraph(f"<b>{t(e['institution'] or e['degree'])}</b>" + (f" - {t(e['graduation'])}" if e["graduation"] else ""), body_st))
+        if e["institution"] and e["degree"]:
+            story.append(Paragraph(t(e["degree"]), body_st))
+        if e["cgpa"]:
+            story.append(Paragraph(f"CGPA: {t(e['cgpa'])}", body_st))
+    if m["skills"]:
+        story += section("Technical Skills")
+        for group, items in m["skills"]:
+            story.append(Paragraph(f"<b>{t(group)}:</b> {', '.join(t(i) for i in items)}", body_st))
+    if m["projects"]:
+        story += section("Projects")
+        for p in m["projects"]:
+            story.append(Paragraph(f"<b>{t(p['title'])}</b>" + (f" - {t(p['url'])}" if p["url"] else ""), body_st))
+            bullets = list(p["bullets"]) + ([f"Technologies: {', '.join(p['stack'])}"] if p["stack"] else [])
+            for b in bullets:
+                story.append(Paragraph(t(b), bul_st, bulletText="-"))
+            story.append(Spacer(1, 3))
+    if m["activities"]:
+        story += section("Achievements and Activities")
+        for a in m["activities"]:
+            story.append(Paragraph(t(a), bul_st, bulletText="-"))
     doc.build(story)
     return buf.getvalue()
 

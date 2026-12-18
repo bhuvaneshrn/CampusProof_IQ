@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardList, Eye, Paperclip, Play, RefreshCw, Send, Sparkles, UserRound } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { Button, Empty, ErrorNote, Loading, inputClass, useApi } from '../../components/admin/ui';
+import { LearningOutcomesPanel } from '../../components/LearningOutcomesPanel';
 import { Deadline, Outcomes, ResourceList, TaskRecord, TaskStageBadge } from '../../components/tasks/TaskParts';
 import { Field, Meter, Modal, Pill, Segmented, StatusPill, fmtDate, relative } from '../mentor/ui';
 
@@ -14,7 +15,8 @@ const VIEWS = [
 ];
 
 /** Student side of mentorship tasks: see what is assigned, start, submit with evidence, read reviews, resubmit. */
-export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChanged: () => void; onGenerate: () => Promise<void> }> = ({
+export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChanged: () => void; onGenerate: () => Promise<void>; mode?: 'tasks' | 'path' }> = ({
+  mode = 'tasks',
   onToast,
   onChanged,
   onGenerate,
@@ -28,8 +30,19 @@ export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChan
 
   if (loading && !data) return <Loading label="Loading your tasks…" />;
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
-  const tasks: any[] = data.tasks;
-  const summary = data.summary;
+  // Mentor-assigned tasks and the skill-gap learning path are two views of the same records (a path task has no mentor).
+  const tasks: any[] = (data.tasks as any[]).filter((t) => (mode === 'path' ? !t.mentorName : !!t.mentorName));
+  const done = tasks.filter((t) => t.stage === 'completed').length;
+  const summary = {
+    ...data.summary,
+    open: tasks.filter((t) => ['pending', 'in_progress', 'overdue', 'needs_revision'].includes(t.stage)).length,
+    overdue: tasks.filter((t) => t.stage === 'overdue').length,
+    revisionRequested: tasks.filter((t) => t.status === 'needs_revision').length,
+    awaitingReview: tasks.filter((t) => t.awaitingReview).length,
+    completed: done,
+    total: tasks.length,
+    completionPct: tasks.length ? Math.round((done / tasks.length) * 100) : 0,
+  };
   const test = VIEWS.find((v) => v.id === view)?.test || (() => true);
   const order: Record<string, number> = { overdue: 0, needs_revision: 1, in_progress: 2, pending: 3, submitted: 4, under_review: 5, completed: 6, cancelled: 7 };
   const shown = tasks
@@ -57,8 +70,12 @@ export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChan
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-[#17151B]">Learning tasks</h3>
-          <p className="text-xs text-[#6A6158]">Tasks from your mentors and your skill-gap learning path. Submit your work here; your mentor reviews it.</p>
+          <h3 className="text-base font-semibold text-[#17151B]">{mode === 'path' ? 'Learning path' : 'Learning tasks'}</h3>
+          <p className="text-xs text-[#6A6158]">
+            {mode === 'path'
+              ? 'A recommended sequence generated from your skill gaps. Complete the steps in order and track your progress.'
+              : 'Tasks assigned to you by your mentors. Submit your work here; your mentor reviews it.'}
+          </p>
         </div>
         <Button
           busy={generating}
@@ -72,7 +89,7 @@ export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChan
             }
           }}
         >
-          <Sparkles className="w-3.5 h-3.5" /> Suggest tasks from my skill gap
+          <Sparkles className="w-3.5 h-3.5" /> {mode === 'path' ? 'Build my learning path from my skill gap' : 'Suggest tasks from my skill gap'}
         </Button>
       </div>
 
@@ -89,10 +106,12 @@ export const StudentTasksPage: React.FC<{ onToast: (msg: string) => void; onChan
         </div>
       </div>
 
+      {mode === 'path' && <LearningOutcomesPanel />}
+
       <Segmented value={view} onChange={setView} options={VIEWS.map((v) => ({ id: v.id, label: v.label, count: tasks.filter(v.test).length }))} />
 
       {shown.length === 0 ? (
-        <Empty>{view === 'todo' ? 'Nothing to do right now. New tasks from your mentor will appear here.' : 'No tasks in this view.'}</Empty>
+        <Empty>{view === 'todo' ? (mode === 'path' ? 'No learning path yet. Build one from your skill gap above.' : 'Nothing to do right now. New tasks from your mentor will appear here.') : 'No tasks in this view.'}</Empty>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {shown.map((t) => (

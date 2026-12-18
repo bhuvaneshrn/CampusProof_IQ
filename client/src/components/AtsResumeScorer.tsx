@@ -27,6 +27,9 @@ interface AtsResumeScorerProps {
   title?: string;
   subtitle?: string;
   showToast?: (msg: string) => void;
+  /** Student portal only: show a button that saves the scored resume to the student's own profile. */
+  allowSaveToProfile?: boolean;
+  onSaved?: () => void;
 }
 
 export const AtsScoreCard: React.FC<{ result: AtsScoreResult }> = ({ result }) => {
@@ -132,13 +135,35 @@ export const AtsResumeScorer: React.FC<AtsResumeScorerProps> = ({
   title = 'ATS Resume Checker (Score Any Resume)',
   subtitle = 'Upload any PDF/TXT/MD resume or paste resume text to get an independent ATS score — not tied to your demo profile.',
   showToast,
+  allowSaveToProfile = false,
+  onSaved,
 }) => {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('');
   const [targetRole, setTargetRole] = useState('');
   const [scoring, setScoring] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<AtsScoreResult | null>(null);
+
+  const handleSaveToProfile = async () => {
+    if (!file && text.trim().length < 30) return;
+    setSaving(true);
+    try {
+      const fd = new FormData();
+      fd.append('resumeText', text);
+      if (file) fd.append('resume', file);
+      await apiRequest('/api/student/resume/upload', { method: 'POST', body: fd });
+      setSaved(true);
+      showToast?.('Resume saved to your profile. Your T&P officer will review it.');
+      onSaved?.();
+    } catch (err: any) {
+      showToast?.(err?.message || 'Could not save the resume to your profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleScore = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +173,7 @@ export const AtsResumeScorer: React.FC<AtsResumeScorerProps> = ({
       return;
     }
     setScoring(true);
+    setSaved(false);
     try {
       const fd = new FormData();
       fd.append('resumeText', text);
@@ -219,6 +245,17 @@ export const AtsResumeScorer: React.FC<AtsResumeScorerProps> = ({
               {scoring ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               {scoring ? 'Scoring Resume...' : 'Score Resume with ATS'}
             </button>
+            {allowSaveToProfile && result && (
+              <button
+                type="button"
+                onClick={handleSaveToProfile}
+                disabled={saving || saved}
+                className="px-4 py-2 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                {saved ? 'Saved to profile' : saving ? 'Saving...' : 'Save this resume to my profile'}
+              </button>
+            )}
             {(file || text || result) && (
               <button
                 type="button"
@@ -226,6 +263,7 @@ export const AtsResumeScorer: React.FC<AtsResumeScorerProps> = ({
                   setFile(null);
                   setText('');
                   setResult(null);
+                  setSaved(false);
                   setError('');
                 }}
                 className="px-3 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] text-xs font-medium cursor-pointer"

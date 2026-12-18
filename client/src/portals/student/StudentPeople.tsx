@@ -139,20 +139,9 @@ export const MentorshipPage: React.FC<StudentPageProps> = ({ onNavigate }) => {
       </div>
 
       {(d.programmes || []).length > 0 && (
-        <Card title="Training programmes">
-          <Table head={<><Th>Programme</Th><Th>Area</Th><Th>Mentor</Th><Th>Dates</Th><Th>Progress</Th><Th>Status</Th></>}>
-            {d.programmes.map((p: any, i: number) => (
-              <tr key={i}>
-                <Td className="font-semibold">{p.title}</Td>
-                <Td>{show(p.skillArea)}</Td>
-                <Td>{show(p.mentorName)}</Td>
-                <Td>{fmtDate(p.start, false)} – {fmtDate(p.end, false)}</Td>
-                <Td>{pct(p.progress)}</Td>
-                <Td><Pill tone={statusTone(p.status)}>{p.status}</Pill></Td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
+        <div className="text-xs text-[#4A433C]">
+          Training programmes assigned to you are listed under <button onClick={() => onNavigate('workshops')} className="text-brand-ink underline cursor-pointer">Assigned Workshops</button>.
+        </div>
       )}
 
       <Card title="Allocation history" subtitle="Read-only. Ask your T&P officer or department coordinator for changes.">

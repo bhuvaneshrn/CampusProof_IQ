@@ -24,7 +24,7 @@ def load_auth(env=None):
     pkg = types.ModuleType("app"); pkg.__path__ = [str(ROOT / "app")]
     sys.modules["app"] = pkg
     db = types.ModuleType("app.db"); db.query_one = fake_query_one
-    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn
+    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn; db.set_rls_college_id = lambda college_id: None
     sys.modules["app.db"] = db
     spec = importlib.util.spec_from_file_location("app.auth", ROOT / "app" / "auth.py")
     mod = importlib.util.module_from_spec(spec); sys.modules["app.auth"] = mod

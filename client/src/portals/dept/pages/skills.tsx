@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest } from '../../../lib/api';
+import { YearSelect } from '../../../components/CohortFilterBar';
 import { Empty, ErrorNote, Loading, Panel, useApi } from '../../../components/admin/ui';
 import { Filter, ListView, Meter, Modal, Pill, SearchInput, Segmented, SortTh, Table, Td, Th } from '../../mentor/ui';
 import { BatchSelect, CATEGORY_LABEL, CATEGORY_TONE, ExportButtons, Note, SERIES, Select, fmt, qs, rampColor, useDept } from '../shared';
@@ -30,6 +31,7 @@ export const SkillsPage: React.FC<{ filter: Filter }> = ({ filter }) => {
         />
         <div className="flex gap-2 items-center flex-wrap">
           <BatchSelect value={batch} onChange={setBatch} batches={data.batches} />
+          <YearSelect compact label="Student year" value={batch} onChange={setBatch} />
           <ExportButtons report={tab === 'heatmap' ? 'skills' : 'skill_gaps'} params={{ batch }} label="Skill report" />
         </div>
       </div>
