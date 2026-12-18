@@ -1339,3 +1339,15 @@ CREATE TABLE IF NOT EXISTS jd_sources (
 ALTER TABLE mock_interview_tests ADD COLUMN mock_drive_id INTEGER REFERENCES mock_drives(id) ON DELETE CASCADE;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_mock_interview_tests_drive ON mock_interview_tests (mock_drive_id);
 ALTER TABLE student_profiles ADD COLUMN resume_name_check_json TEXT;
+
+-- 0031_mock_round_sessions
+CREATE TABLE IF NOT EXISTS mock_round_sessions (
+  mock_drive_id INTEGER NOT NULL REFERENCES mock_drives(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
+  attempt_no INTEGER NOT NULL DEFAULT 0,
+  round_key TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  answers_json TEXT,
+  PRIMARY KEY (mock_drive_id, student_id, attempt_no, round_key)
+);

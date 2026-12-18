@@ -1,6 +1,6 @@
 import { RegistrationWindowText } from '../../components/MockRegistration';
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronRight, Info, Scale, XCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ChevronDown, ChevronRight, Info, Lock, Scale, XCircle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { AppealModal } from './StudentEvidence';
 import { MockDriveHistory } from './StudentMockHistory';
@@ -396,6 +396,11 @@ export const PlacementsPage: React.FC<StudentPageProps & { view?: DrivesView }> 
 // ---------------------------------------------------------------------------------------------------------------------
 // college mock drives: grouped by academic year and month, with the eligibility basis explained
 // ---------------------------------------------------------------------------------------------------------------------
+const startMs = (md: any): number | null => {
+  const at = md?.schedule?.startsAt ? Date.parse(md.schedule.startsAt) : NaN;
+  return Number.isNaN(at) ? null : at;
+};
+
 export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) => void; onOpen: (id: number) => void; activeId: number | null; renderInterview?: (drive: any) => React.ReactNode }> = ({
   mockData,
   onRegister,
@@ -414,6 +419,14 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
     return out;
   }, [drives]);
   const [year, setYear] = useState<string>('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  // Start stays disabled until the T&P Officer's date and time, when the server enforces start times (MOCK_ENFORCE_START).
+  // The clock tick above re-enables it the moment that time passes, with no refresh.
+  const lockedUntilStart = (md: any) => md.schedule?.started === false && (startMs(md) ?? 0) > now;
   const years = Object.keys(groups).sort().reverse();
   const current = year || years[0];
   const basis = drives[0]?.mockBasis || mockData?.mockEligibility;
@@ -462,23 +475,33 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Pill tone={md.computedStatus === 'completed' ? 'neutral' : md.computedStatus === 'live' ? 'warn' : 'info'}>{md.computedStatus}</Pill>
-                    {reg ? (
-                      <Pill tone={att === 'present' ? 'good' : att === 'absent' ? 'bad' : 'info'}>
-                        Registered{att === 'present' ? ' ? Attended' : att === 'absent' ? ' ? Absent' : ''}
-                        {reg.qualified ? ' • qualified' : ''}
-                      </Pill>
-                    ) : md.registrationOpen && md.eligible ? (
-                      <Btn variant="primary" onClick={() => onRegister(md.id)}>Register</Btn>
-                    ) : (
-                      <Pill tone={md.eligible ? 'neutral' : 'bad'}>{md.eligible ? (md.registrationStatus === 'upcoming' ? 'Registration opens soon' : 'Registration closed') : 'Not eligible'}</Pill>
-                    )}
+                    <Pill tone={md.computedStatus === 'completed' ? 'neutral' : md.computedStatus === 'live' ? 'warn' : 'info'}>{lockedUntilStart(md) ? 'upcoming' : md.computedStatus}</Pill>
+                    {!reg &&
+                      (md.registrationOpen && md.eligible ? (
+                        <Btn variant="primary" onClick={() => onRegister(md.id)}>Register</Btn>
+                      ) : (
+                        <Pill tone={md.eligible ? 'neutral' : 'bad'}>{md.eligible ? (md.registrationStatus === 'upcoming' ? 'Registration opens soon' : 'Registration closed') : 'Not eligible'}</Pill>
+                      ))}
                     {reg && md.computedStatus !== 'completed' && (
-                      <Btn onClick={() => onOpen(md.id)}>{activeId === md.id ? 'Selected' : 'Take mock'}</Btn>
+                      <div className="flex flex-col items-end gap-0.5">
+                        <button
+                          type="button"
+                          disabled={lockedUntilStart(md)}
+                          aria-disabled={lockedUntilStart(md)}
+                          title={lockedUntilStart(md) ? 'Opens at the scheduled date and time.' : 'Start the mock drive'}
+                          onClick={() => onOpen(md.id)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-on disabled:cursor-not-allowed disabled:bg-[#EAE3D5] disabled:text-[#7E746A]"
+                        >
+                          {lockedUntilStart(md) && <Lock aria-hidden="true" className="h-3.5 w-3.5" />} Start
+                        </button>
+                        {lockedUntilStart(md) && startMs(md) && (
+                          <span className="text-[10.5px] text-[#7E746A]">Opens {new Date(startMs(md)!).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
-                {reg && md.aiInterview && renderInterview && (
+                {reg && !lockedUntilStart(md) && md.aiInterview && renderInterview && (
                   <details className="ml-3 pl-3 border-l-2 border-brand/30" open={md.aiInterview.submission?.status === 'questions_generated'}>
                     <summary className="text-xs font-semibold text-brand-ink cursor-pointer">AI interview round for this drive</summary>
                     <div className="pt-2">{renderInterview(md)}</div>

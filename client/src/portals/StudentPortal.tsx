@@ -67,7 +67,7 @@ import { GitHubOwnership } from '../components/GitHubOwnership';
 import { apiRequest, downloadFile } from '../lib/api';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { GitHubInspector } from '../components/GitHubInspector';
-import { InterviewProctorCamera } from '../components/InterviewProctorCamera';
+import { MockDriveExam, MockExamPayload } from '../components/MockDriveExam';
 import { LeaderboardsPanel } from '../components/PlacementOpsPanels';
 import { TaskStageBadge } from '../components/tasks/TaskParts';
 import { StudentTasksPage } from './student/StudentTasks';
@@ -180,6 +180,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const [mockEscCount, setMockEscCount] = useState(0);
   const [mockEscBanner, setMockEscBanner] = useState('');
   const mockEscRef = React.useRef(0);
+  const mockCollectRef = React.useRef<(() => MockExamPayload) | null>(null);
   const mockAutoSubmitRef = React.useRef(false);
   const lastEscTsRef = React.useRef(0);
   const [interviewAns, setInterviewAns] = useState<string[]>(['', '', '']);
@@ -352,6 +353,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('.monaco-editor')) return;   // ESC closes editor popups; leaving fullscreen is still counted
       if (e.key === 'Escape' && mockExamActive && !mockAutoSubmitRef.current) {
         recordEscExit();
       }
@@ -520,23 +522,24 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const handleMockSubmit = async (flaggedByEsc = false, flaggedByCam = false) => {
     if (!activeMockId) return;
     const currentMock = (mockData?.mockDrives || []).find((m: any) => m.id === activeMockId);
-    const codingSubmissions = (currentMock?.codingQuestions || []).map((cq: any, idx: number) => ({
+    const collected = mockCollectRef.current?.();
+    const codingSubmissions = collected?.codingSubmissions ?? (currentMock?.codingQuestions || []).map((cq: any, idx: number) => ({
       questionId: cq.id || idx + 1,
       language: 'python',
       code: codingAnswers[idx] ?? cq.starterCode ?? '',
     }));
-    const parAnsList = (currentMock?.paragraphQuestions || []).map((_: any, idx: number) => paragraphAnswers[idx] || '');
+    const parAnsList = collected?.paragraphAnswers ?? (currentMock?.paragraphQuestions || []).map((_: any, idx: number) => paragraphAnswers[idx] || '');
     const isFlagged = flaggedByEsc || flaggedByCam;
     const procStatus = flaggedByCam ? 'COPY' : flaggedByEsc ? 'RED_FLAGGED' : 'CLEAN';
     try {
       const res = await apiRequest(`/api/student/mock-drives/${activeMockId}/submit`, {
         method: 'POST',
         body: JSON.stringify({
-          aptitudeAnswers: aptAnswers,
-          machineCode,
+          aptitudeAnswers: collected?.aptitudeAnswers ?? aptAnswers,
+          machineCode: collected?.machineCode ?? machineCode,
           codingSubmissions,
           paragraphAnswers: parAnsList,
-          interviewAnswers: interviewAns,
+          interviewAnswers: collected?.interviewAnswers ?? interviewAns,
           escCount: flaggedByEsc ? 2 : mockEscRef.current,
           proctoringFlagged: isFlagged,
           proctoringStatus: procStatus,
@@ -1461,175 +1464,25 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             if (!activeMock || !mockExamActive) return null;
             return (
               <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
-                {profile?.cameraProctoringAllowed !== false ? (
-                  <InterviewProctorCamera
-                    active={mockExamActive}
-                    testId={activeMock.id}
-                    onWarning={(cnt, reason) => showToast(`Camera Proctoring Warning ${cnt}/3: ${reason}`)}
-                    onAutoSubmitCopy={(_cnt, reason) => {
-                      showToast(`Camera Violation (${reason}) — Auto-submitting & marking COPY!`);
-                      void handleMockSubmit(false, true);
-                    }}
-                  />
-                ) : (
-                  <div className="p-3 rounded-xl bg-emerald-600/10 border border-emerald-600/30 text-xs text-emerald-700 font-semibold">
-                    Non-Camera Mode Active (Under-18 / Minor Protection — behavioural camera monitoring is disabled until guardian consent is verified).
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DFD7C8] pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-[#17151B]">
-                      {activeMock.title} ({activeMock.roundsCount || 3} Rounds)
-                    </h3>
-                    <p className="text-xs text-[#6A6158]">
-                      Schedule: {activeMock.scheduledDate} at {activeMock.scheduledTime || '10:00 AM'} • Duration: {activeMock.durationMinutes || 60} mins
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(['aptitude', 'machine', 'interview'] as const).map((r) => (
-                      <button
-                        key={r}
-                        onClick={() => setMockRound(r)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-                          mockRound === r ? 'bg-brand text-brand-on' : 'bg-[#EAE3D5] text-[#4A433C]'
-                        }`}
-                      >
-                        {r === 'aptitude' ? '1. MCQ / Aptitude' : r === 'machine' ? '2. Coding & Machine' : '3. Paragraph & Interview'}
-                      </button>
-                    ))}
-                  </div>
+                <div className="border-b border-[#DFD7C8] pb-3">
+                  <h3 className="text-base font-bold text-[#17151B]">{activeMock.title}</h3>
+                  <p className="text-xs text-[#6A6158]">
+                    Schedule: {activeMock.scheduledDate} at {activeMock.scheduledTime || '10:00 AM'} • Aptitude 30 min (no camera) • 2 machine tests, 25 min each • AI interview 25 min (camera on)
+                  </p>
                 </div>
-
-                {mockRound === 'aptitude' && (
-                  <div className="space-y-4">
-                    {(activeMock.aptitudeQuestions || []).map((q: any, idx: number) => (
-                      <div key={idx} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                        <div className="text-sm font-medium text-[#17151B]">
-                          Q{idx + 1}. {q.q} <span className="text-xs text-brand-ink">[{q.topic}]</span>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {(q.options || []).map((opt: string, oIdx: number) => (
-                            <label
-                              key={oIdx}
-                              className={`p-2.5 rounded-lg border text-xs flex items-center gap-2 cursor-pointer ${
-                                aptAnswers[idx] === oIdx
-                                  ? 'bg-brand/12 border-brand text-white'
-                                  : 'bg-[#FFFAF4] border-[#DFD7C8] text-[#4A433C]'
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name={`apt-${idx}`}
-                                checked={aptAnswers[idx] === oIdx}
-                                onChange={() => setAptAnswers((p) => ({ ...p, [idx]: oIdx }))}
-                              />
-                              {opt}
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {mockRound === 'machine' && (
-                  <div className="space-y-3">
-                    {(activeMock.machineQuestions || []).map((mq: any) => (
-                      <div key={mq.id} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] text-xs">
-                        <div className="font-semibold text-[#17151B]">
-                          {mq.title} ({mq.marks} marks)
-                        </div>
-                        <div className="text-[#6A6158] mt-1">{mq.prompt}</div>
-                      </div>
-                    ))}
-                    <CodeEditor
-                      ariaLabel="Machine round code"
-                      height={300}
-                      language={
-                        /\b(sql|select|query|postgres)/i.test(
-                          (activeMock.machineQuestions || []).map((mq: any) => `${mq.title} ${mq.prompt}`).join(' ') + ' ' + machineCode,
-                        )
-                          ? 'sql'
-                          : 'python'
-                      }
-                      value={machineCode}
-                      onChange={setMachineCode}
-                    />
-                    {(activeMock.codingQuestions || []).length > 0 && (
-                      <div className="space-y-3 pt-2 border-t border-[#DFD7C8]">
-                        <div className="text-xs font-bold text-brand-ink">AI-Generated Coding Assessment Questions</div>
-                        {(activeMock.codingQuestions || []).map((cq: any, idx: number) => (
-                          <div key={cq.id || idx} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2 text-xs">
-                            <div className="font-semibold text-[#17151B]">{cq.title} ({cq.difficulty})</div>
-                            <div className="text-[#4A433C]">{cq.prompt}</div>
-                            {cq.sampleInput && (
-                              <div className="text-[11px] font-mono text-[#6A6158]">Sample: {cq.sampleInput} → {cq.sampleOutput}</div>
-                            )}
-                            <CodeEditor
-                              ariaLabel={`Code for coding question ${idx + 1}`}
-                              height={220}
-                              language="python"
-                              value={codingAnswers[idx] ?? cq.starterCode ?? ''}
-                              onChange={(v) => setCodingAnswers((prev) => ({ ...prev, [idx]: v }))}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {mockRound === 'interview' && (
-                  <div className="space-y-4">
-                    {(activeMock.paragraphQuestions || []).length > 0 && (
-                      <div className="space-y-3 pb-3 border-b border-[#DFD7C8]">
-                        <div className="text-xs font-bold text-brand-ink">Paragraph / Descriptive Questions</div>
-                        {(activeMock.paragraphQuestions || []).map((pq: any, idx: number) => (
-                          <div key={pq.id || idx} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                            <div className="text-sm font-semibold text-[#17151B]">
-                              P{idx + 1}. {pq.title} ({pq.maxMarks || 15} marks)
-                            </div>
-                            <div className="text-xs text-[#4A433C]">{pq.prompt}</div>
-                            <textarea
-                              rows={4}
-                              placeholder="Write your detailed paragraph response..."
-                              value={paragraphAnswers[idx] || ''}
-                              onChange={(e) => setParagraphAnswers({ ...paragraphAnswers, [idx]: e.target.value })}
-                              className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {(activeMock.interviewQuestions || []).map((iq: string, idx: number) => (
-                      <div key={idx} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                        <div className="text-sm font-medium text-[#17151B]">
-                          Q{idx + 1}. {iq}
-                        </div>
-                        <textarea
-                          rows={2}
-                          placeholder="Type your structured technical answer..."
-                          value={interviewAns[idx] || ''}
-                          onChange={(e) => {
-                            const copy = [...interviewAns];
-                            copy[idx] = e.target.value;
-                            setInterviewAns(copy);
-                          }}
-                          className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    onClick={() => void handleMockSubmit(false)}
-                    className="px-5 py-2.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-sm font-semibold cursor-pointer"
-                  >
-                    Submit All Rounds &amp; Exit Exam
-                  </button>
-                </div>
+                <MockDriveExam
+                  key={activeMock.id}
+                  drive={activeMock}
+                  hasResume={Boolean(profile?.resume_text || profile?.resume_file_url)}
+                  cameraAllowed={profile?.cameraProctoringAllowed !== false}
+                  showToast={showToast}
+                  collectRef={mockCollectRef}
+                  onSubmitAll={() => handleMockSubmit(false, false)}
+                  onReload={async () => {
+                    await loadMockDrives();
+                  }}
+                  onGoToProfile={() => onNavigate('profile')}
+                />
               </div>
             );
           })()}

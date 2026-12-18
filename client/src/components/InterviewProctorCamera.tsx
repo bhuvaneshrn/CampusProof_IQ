@@ -30,6 +30,16 @@ function isLikelySkin(r: number, g: number, b: number): boolean {
   );
 }
 
+/**
+ * Tuned to be forgiving: a person sitting still in a normal room must never be warned. A warning needs a problem that
+ * lasts several seconds in a row, not a single odd frame, and the thresholds only fire for clearly leaving the screen.
+ */
+const WARN_COOLDOWN_MS = 12000;      // at least this long between two warnings
+const SUSTAIN_TICKS = 6;             // a head/face problem must last this many one-second checks in a row
+const SUSTAIN_TICKS_URGENT = 3;      // covered camera or a second person
+const BLUR_GRACE_MS = 4000;          // losing window focus only counts if it lasts this long
+const CALIBRATION_TICKS = 4;         // settle time for webcam auto-exposure before judging anything
+
 export const InterviewProctorCamera: React.FC<Props> = ({
   active,
   testId,
@@ -47,6 +57,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
   const lastWarnAtRef = useRef(0);
   const autoSubmittedRef = useRef(false);
   const consecutiveBadTicksRef = useRef(0);
+  const faceVerdictRef = useRef<{ reason: string; urgent: boolean }>({ reason: '', urgent: false });
 
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -78,6 +89,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
     lastWarnAtRef.current = 0;
     autoSubmittedRef.current = false;
     consecutiveBadTicksRef.current = 0;
+    faceVerdictRef.current = { reason: '', urgent: false };
     setWarnings(0);
     setLastAlert('');
     setCameraError('');
@@ -86,7 +98,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
     const triggerWarning = (reason: string) => {
       if (autoSubmittedRef.current || cancelled) return;
       const now = Date.now();
-      if (now - lastWarnAtRef.current < 2600) return;
+      if (now - lastWarnAtRef.current < WARN_COOLDOWN_MS) return;
       lastWarnAtRef.current = now;
 
       const nextCount = warningsRef.current + 1;
@@ -116,7 +128,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
           return;
         }
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 12, max: 15 } },
           audio: false,
         });
         if (cancelled) {
@@ -141,7 +153,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
     const FaceDetectorCtor = (window as any).FaceDetector;
     const faceDetector =
       typeof FaceDetectorCtor === 'function'
-        ? new FaceDetectorCtor({ fastMode: true, maxDetectedFaces: 2 })
+        ? new FaceDetectorCtor({ fastMode: true, maxDetectedFaces: 2 })   // face boxes only: no eye/landmark work
         : null;
 
     const handleVisibility = () => {
@@ -149,19 +161,32 @@ export const InterviewProctorCamera: React.FC<Props> = ({
         triggerWarning('Switched tab or left interview window');
       }
     };
+    let blurTimer: number | undefined;
     const handleBlur = () => {
-      if (active && !autoSubmittedRef.current) {
-        triggerWarning('Window lost focus during strict proctoring');
-      }
+      window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (active && !autoSubmittedRef.current && !document.hasFocus()) {
+          triggerWarning('Window lost focus during strict proctoring');
+        }
+      }, BLUR_GRACE_MS);
     };
+    const handleFocus = () => window.clearTimeout(blurTimer);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
 
+    // Light on CPU: one cheap pixel pass per second, the native face detector only every FACE_EVERY ticks, and nothing at
+    // all while the tab is hidden (the tab-switch rule already covers that case).
+    const TICK_MS = 1000;
+    const FACE_EVERY = 3;
+    let busy = false;
     const interval = window.setInterval(async () => {
-      if (cancelled || autoSubmittedRef.current) return;
+      if (cancelled || autoSubmittedRef.current || busy || document.hidden) return;
       const video = videoRef.current;
       if (!video || video.readyState < 2 || video.videoWidth === 0) return;
 
+      busy = true;
+      try {
       warmupTicksRef.current += 1;
       let violationReason = '';
       let urgentViolation = false;
@@ -216,7 +241,7 @@ export const InterviewProctorCamera: React.FC<Props> = ({
 
             if (prevGray) {
               const diff = Math.abs(lum - prevGray[pIdx]);
-              if (diff > 22) {
+              if (diff > 40) {
                 motionCount++;
                 if (inCenter) centerMotionCount++;
               }
@@ -231,73 +256,71 @@ export const InterviewProctorCamera: React.FC<Props> = ({
         const motionRatio = motionCount / totalPixels;
         const centerMotionRatio = centerPixels ? centerMotionCount / centerPixels : 0;
 
-        // Wait 2 ticks (~1.4s) for webcam auto-exposure before setting baseline
-        if (warmupTicksRef.current >= 2) {
-          if (avgBright < 20 || centerBright < 18) {
+        // Settle first so webcam auto-exposure cannot cause false alarms.
+        if (warmupTicksRef.current >= CALIBRATION_TICKS) {
+          if (avgBright < 14 || centerBright < 12) {
             violationReason = 'Camera covered or too dark to detect face';
             urgentViolation = true;
-          } else if (motionRatio > 0.28 || centerMotionRatio > 0.34) {
-            violationReason = 'Excessive movement or sudden shift detected in frame';
-            urgentViolation = true;
-          } else if (roiSkinCount < 18) {
-            violationReason = 'Face not centered or moved out of camera view';
+          } else if (motionRatio > 0.55 || centerMotionRatio > 0.65) {
+            violationReason = 'Excessive movement detected in frame';
           } else {
-            const cx = sumX / roiSkinCount;
-            const cy = sumY / roiSkinCount;
+            const cx = roiSkinCount > 0 ? sumX / roiSkinCount : 0.5;
+            const cy = roiSkinCount > 0 ? sumY / roiSkinCount : 0.5;
             if (!baselineRef.current) {
-              baselineRef.current = { cx, cy, skinRatio: roiSkinRatio, centerBright };
-              setStatusLabel('Monitoring');
+              // Learn how this person looks in this room; everything below is relative to that, not to a fixed skin tone.
+              if (roiSkinCount >= 8) {
+                baselineRef.current = { cx, cy, skinRatio: roiSkinRatio, centerBright };
+                setStatusLabel('Monitoring');
+              }
             } else {
               const base = baselineRef.current;
-              if (roiSkinRatio < base.skinRatio * 0.45) {
+              if (roiSkinRatio < base.skinRatio * 0.2) {
                 violationReason = 'Face turned away or moved out of center frame';
-              } else if (cy - base.cy > 0.085 || cy > 0.70) {
+              } else if (cy - base.cy > 0.2 || cy > 0.85) {
                 violationReason = 'Looking down away from screen';
-              } else if (Math.abs(cx - base.cx) > 0.11 || cx < 0.25 || cx > 0.75) {
+              } else if (Math.abs(cx - base.cx) > 0.25 || cx < 0.12 || cx > 0.88) {
                 violationReason = 'Head turned sideways away from screen';
+              } else {
+                // Posture drifts slowly while sitting: follow it, so only a real change counts.
+                base.cx += (cx - base.cx) * 0.05;
+                base.cy += (cy - base.cy) * 0.05;
+                base.skinRatio += (roiSkinRatio - base.skinRatio) * 0.05;
               }
             }
           }
         }
       }
 
-      // Enhance with native FaceDetector when available
-      if (faceDetector && warmupTicksRef.current >= 2 && !violationReason) {
+      // Enhance with the native FaceDetector when available. It runs on every FACE_EVERY-th tick; its verdict is kept for the
+      // ticks in between, so a lasting problem counts as sustained and a one-off miss never does.
+      if (faceDetector && warmupTicksRef.current >= CALIBRATION_TICKS && warmupTicksRef.current % FACE_EVERY === 0) {
+        let verdict = { reason: '', urgent: false };
         try {
           const faces = await faceDetector.detect(video);
           if (!faces || faces.length === 0) {
-            violationReason = 'Face not visible or turned away from camera';
+            verdict = { reason: 'Face not visible or turned away from camera', urgent: false };
           } else if (faces.length > 1) {
-            violationReason = 'Multiple faces detected in camera frame';
-            urgentViolation = true;
+            verdict = { reason: 'Multiple faces detected in camera frame', urgent: true };
           } else {
             const box = faces[0].boundingBox;
             const cx = (box.x + box.width / 2) / video.videoWidth;
             const cy = (box.y + box.height / 2) / video.videoHeight;
-            if (cx < 0.25 || cx > 0.75) {
-              violationReason = 'Face turned away from screen';
-            } else if (cy > 0.68) {
-              violationReason = 'Looking down away from screen';
-            } else if (Array.isArray(faces[0].landmarks)) {
-              const eyes = faces[0].landmarks.filter((l: any) => l.type === 'eye');
-              if (eyes.length >= 2 && eyes[0].locations?.[0] && eyes[1].locations?.[0]) {
-                const span = Math.abs(eyes[0].locations[0].x - eyes[1].locations[0].x) / video.videoWidth;
-                if (baselineRef.current && !baselineRef.current.eyeSpan) {
-                  baselineRef.current.eyeSpan = span;
-                } else if (baselineRef.current?.eyeSpan && span < baselineRef.current.eyeSpan * 0.55) {
-                  violationReason = 'Head turned sideways away from screen';
-                }
-              }
-            }
+            if (cx < 0.12 || cx > 0.88) verdict = { reason: 'Face turned away from screen', urgent: false };
+            else if (cy > 0.85) verdict = { reason: 'Looking down away from screen', urgent: false };
           }
         } catch {
           // Canvas analysis above already handled detection
         }
+        faceVerdictRef.current = verdict;
+      }
+      if (!violationReason && faceVerdictRef.current.reason) {
+        violationReason = faceVerdictRef.current.reason;
+        urgentViolation = faceVerdictRef.current.urgent;
       }
 
       if (violationReason) {
         consecutiveBadTicksRef.current += 1;
-        if (urgentViolation || consecutiveBadTicksRef.current >= 2) {
+        if (consecutiveBadTicksRef.current >= (urgentViolation ? SUSTAIN_TICKS_URGENT : SUSTAIN_TICKS)) {
           consecutiveBadTicksRef.current = 0;
           triggerWarning(violationReason);
         }
@@ -307,13 +330,18 @@ export const InterviewProctorCamera: React.FC<Props> = ({
           setStatusLabel('Monitoring');
         }
       }
-    }, 700);
+      } finally {
+        busy = false;
+      }
+    }, TICK_MS);
 
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      window.clearTimeout(blurTimer);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((tr) => tr.stop());
         streamRef.current = null;
