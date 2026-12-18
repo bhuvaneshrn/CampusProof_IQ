@@ -289,10 +289,60 @@ def tnp_workspace(
             }
         )
 
+    # Placement funnel & evidence/consent summaries for redesigned T&P Dashboard
+    app_stages = [str(a.get("stage") or "").lower() for a in applications]
+    eligible_count = sum(
+        1 for s in student_list
+        if float(s.get("cgpa") or 0) >= 6.5 and int(s.get("backlogs") or 0) == 0
+    )
+    applied_students = {a.get("student_id") for a in applications}
+    shortlisted_count = sum(1 for st in app_stages if st in ("shortlisted", "interviewed", "offered", "joined"))
+    interviewed_count = sum(1 for st in app_stages if st in ("interviewed", "offered", "joined"))
+    offered_count = sum(1 for st in app_stages if st in ("offered", "joined"))
+    joined_count = sum(1 for st in app_stages if st == "joined")
+    placement_funnel = {
+        "eligible": eligible_count,
+        "applied": len(applied_students),
+        "shortlisted": shortlisted_count,
+        "interviewed": interviewed_count,
+        "offered": offered_count,
+        "joined": joined_count,
+    }
+    evidence_summary = {
+        "total": len(evidence),
+        "pending": sum(1 for e in evidence if e.get("status") == "Pending"),
+        "needsInfo": sum(1 for e in evidence if e.get("status") == "Needs Info"),
+        "verified": sum(1 for e in evidence if e.get("status") == "Verified"),
+        "rejected": sum(1 for e in evidence if e.get("status") == "Rejected"),
+    }
+    consent_recruiter_count = 0
+    consent_ai_count = 0
+    consent_withdrawn_count = 0
+    for s in students:
+        priv = safe_json_parse(s.get("privacy_json"), {}) or {}
+        rec_ok = s.get("consent_recruiter") if s.get("consent_recruiter") is not None else priv.get("recruiterVisibility", True)
+        ai_ok = priv.get("aiProcessing", True)
+        if rec_ok:
+            consent_recruiter_count += 1
+        else:
+            consent_withdrawn_count += 1
+        if ai_ok:
+            consent_ai_count += 1
+    consent_summary = {
+        "total": len(students),
+        "recruiterVisible": consent_recruiter_count,
+        "aiEnabled": consent_ai_count,
+        "withdrawnCount": consent_withdrawn_count,
+    }
+
     return {
+        "college": kpi_data.get("college"),
         "kpis": kpi_data["kpis"],
         "namedKpis": kpi_data["namedKpis"],
         "branchBreakdown": kpi_data["branchBreakdown"],
+        "placementFunnel": placement_funnel,
+        "evidenceSummary": evidence_summary,
+        "consentSummary": consent_summary,
         "students": student_list,
         "evidence": [
             {

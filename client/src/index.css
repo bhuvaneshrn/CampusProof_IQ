@@ -10,6 +10,11 @@
   --primary: #283645;
   --accent: #5B9BF3;
   --accent-on: #11161B;
+  /* Aliases used by the T&P redesign pages (components/tnp). */
+  --bg-main: var(--page-background);
+  --bg-elevated: var(--surface-elevated);
+  --border: var(--border-color);
+  --text-muted: var(--text-secondary);
   --accent-hover: #7AB0F7;
   --accent-pressed: #3F83E0;
   --highlight: #93C5FD;

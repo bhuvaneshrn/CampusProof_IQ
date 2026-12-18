@@ -1664,3 +1664,379 @@ def reset_recruiter_password(
         "credentials": {"email": rec["email"], "password": new_pw, "recruiterName": rec["name"]},
         "message": f"Password reset for {rec['email']}.",
     }
+
+
+# =====================================================================
+# 6. T&P REDESIGN: ELIGIBILITY SIMULATION, GOVERNANCE, FLIGHT RECORDER,
+#    QUESTION BANK & COLLEGE SETTINGS
+# =====================================================================
+
+def _ensure_tnp_redesign_tables():
+    from ..db import is_postgres
+    id_col = "SERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    query(
+        f"""CREATE TABLE IF NOT EXISTS tnp_question_bank (
+            id {id_col},
+            college_id INTEGER NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Aptitude',
+            difficulty TEXT NOT NULL DEFAULT 'Medium',
+            topic TEXT NOT NULL DEFAULT 'General',
+            question_text TEXT NOT NULL,
+            options_json TEXT,
+            answer_index INTEGER DEFAULT 0,
+            sample_input TEXT,
+            sample_output TEXT,
+            created_by TEXT,
+            created_at TEXT NOT NULL
+        )"""
+    )
+    query(
+        f"""CREATE TABLE IF NOT EXISTS tnp_college_configs (
+            college_id INTEGER PRIMARY KEY,
+            config_json TEXT NOT NULL,
+            updated_by TEXT,
+            updated_at TEXT NOT NULL
+        )"""
+    )
+
+
+DEFAULT_TNP_SETTINGS = {
+    "institutionConfig": {
+        "academicYear": "2026-27",
+        "placementSeason": "Campus Hiring Season 2026-27",
+        "defaultMinCgpa": 6.5,
+        "maxActiveOffers": 2,
+        "dreamOfferThresholdLpa": 10.0,
+    },
+    "taxonomyConfig": {
+        "framework": "ESCO + O*NET + NSQF",
+        "verifiedStates": ["Claimed", "Observed", "Evidence-linked", "Verified", "Expired"],
+        "minConfidenceForVerified": 80,
+    },
+    "evidencePolicies": {
+        "certificateExpiryDays": 365,
+        "githubReverifyDays": 90,
+        "requireMentorSignoffForProjects": True,
+        "allowGoogleDriveLinks": True,
+    },
+    "assessmentConfig": {
+        "mockPassThresholdPct": 60,
+        "proctoringCopyLimit": 2,
+        "allowRetestOnAppeal": True,
+    },
+    "notificationTemplates": {
+        "driveInviteSubject": "Campus Hiring Drive Invitation — {company} ({role})",
+        "clarificationSubject": "Action Required: Evidence Clarification Needed",
+        "interventionSubject": "Placement Support & Mentorship Plan Assigned",
+    },
+    "platformPreferences": {
+        "requireOfficerApprovalForAi": True,
+        "showAiConfidenceDisclaimers": True,
+        "autoFlagLowReadinessBelow": 70,
+    },
+}
+
+
+@router.post("/tnp/eligibility/simulate")
+def simulate_eligibility(
+    body: Dict[str, Any],
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    """Dry-run cohort eligibility simulation without mutating live eligibility."""
+    cid = resolve_college_id(current_user, body.get("collegeId"))
+    min_cgpa = float(body.get("minCgpa") or 0)
+    max_backlogs = int(body.get("maxBacklogs") if body.get("maxBacklogs") is not None else 99)
+    allowed_branches = [str(b).strip().upper() for b in (body.get("allowedBranches") or []) if str(b).strip()]
+    required_skills = [str(s).strip().lower() for s in (body.get("requiredSkills") or []) if str(s).strip()]
+    require_verified = bool(body.get("requireVerifiedSkills", False))
+    require_mock_pass = bool(body.get("requireMockPass", False))
+
+    students = query_all(
+        "SELECT sp.*, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
+        [cid],
+    )
+    skills = query_all("SELECT student_id, name, state FROM skills WHERE college_id = $1", [cid])
+    skills_by_student: Dict[int, List[dict]] = {}
+    for sk in skills:
+        skills_by_student.setdefault(sk["student_id"], []).append(sk)
+
+    eligible: List[dict] = []
+    ineligible: List[dict] = []
+    exclusion_reasons: Dict[str, int] = {"CGPA": 0, "Backlogs": 0, "Branch": 0, "Skills": 0, "Mock Readiness": 0}
+    branch_map: Dict[str, Dict[str, int]] = {}
+
+    for s in students:
+        branch = str(s.get("branch") or "OTHER").upper()
+        branch_map.setdefault(branch, {"total": 0, "eligible": 0})
+        branch_map[branch]["total"] += 1
+        reasons: List[str] = []
+
+        if float(s.get("cgpa") or 0) < min_cgpa:
+            reasons.append(f"CGPA {s.get('cgpa')} < {min_cgpa}")
+            exclusion_reasons["CGPA"] += 1
+        if int(s.get("backlogs") or 0) > max_backlogs:
+            reasons.append(f"Backlogs {s.get('backlogs')} > {max_backlogs}")
+            exclusion_reasons["Backlogs"] += 1
+        if allowed_branches and branch not in allowed_branches:
+            reasons.append(f"Branch {branch} excluded")
+            exclusion_reasons["Branch"] += 1
+        if require_mock_pass and float(s.get("readiness_score") or 0) < 60:
+            reasons.append(f"Readiness {s.get('readiness_score')}% < 60%")
+            exclusion_reasons["Mock Readiness"] += 1
+
+        if required_skills:
+            s_skills = skills_by_student.get(s["id"], [])
+            have = {
+                str(sk.get("name") or "").strip().lower()
+                for sk in s_skills
+                if (not require_verified or sk.get("state") == "Verified")
+            }
+            missing = [req for req in required_skills if req not in have]
+            if missing:
+                reasons.append(f"Missing skills: {', '.join(missing[:3])}")
+                exclusion_reasons["Skills"] += 1
+
+        entry = {
+            "id": s["id"],
+            "name": s["name"],
+            "branch": branch,
+            "cgpa": s.get("cgpa"),
+            "backlogs": s.get("backlogs"),
+            "readiness": s.get("readiness_score"),
+            "reasons": reasons,
+        }
+        if not reasons:
+            eligible.append(entry)
+            branch_map[branch]["eligible"] += 1
+        else:
+            ineligible.append(entry)
+
+    return {
+        "dryRun": True,
+        "totalStudents": len(students),
+        "eligibleCount": len(eligible),
+        "ineligibleCount": len(ineligible),
+        "eligibleRatePct": round((len(eligible) / len(students)) * 100, 1) if students else 0,
+        "branchBreakdown": [
+            {"branch": br, "total": counts["total"], "eligible": counts["eligible"]}
+            for br, counts in sorted(branch_map.items())
+        ],
+        "exclusionReasons": exclusion_reasons,
+        "sampleEligible": eligible[:25],
+        "sampleIneligible": ineligible[:25],
+    }
+
+
+@router.get("/tnp/governance")
+def get_tnp_governance(
+    collegeId: Optional[int] = Query(None),
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    cid = resolve_college_id(current_user, collegeId)
+    students = query_all(
+        "SELECT sp.id, sp.branch, sp.consent_recruiter, sp.privacy_json, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
+        [cid],
+    )
+    consent_rows = []
+    rec_on = ai_on = analytics_on = withdrawn = 0
+    for s in students:
+        priv = safe_json_parse(s.get("privacy_json"), {}) or {}
+        r_ok = bool(s.get("consent_recruiter") if s.get("consent_recruiter") is not None else priv.get("recruiterVisibility", True))
+        a_ok = bool(priv.get("aiProcessing", True))
+        an_ok = bool(priv.get("analyticsSharing", True))
+        if r_ok:
+            rec_on += 1
+        else:
+            withdrawn += 1
+        if a_ok:
+            ai_on += 1
+        if an_ok:
+            analytics_on += 1
+        consent_rows.append({
+            "studentId": s["id"],
+            "name": s["name"],
+            "branch": s["branch"],
+            "recruiterVisibility": r_ok,
+            "aiProcessing": a_ok,
+            "analyticsSharing": an_ok,
+        })
+
+    ai_approvals = query_all(
+        "SELECT a.*, u.name AS student_name FROM ai_approvals a JOIN student_profiles sp ON sp.id = a.student_id JOIN users u ON u.id = sp.user_id WHERE a.college_id = $1 ORDER BY a.id DESC LIMIT 40",
+        [cid],
+    )
+    audit_logs = query_all("SELECT * FROM audit_logs WHERE college_id = $1 ORDER BY id DESC LIMIT 80", [cid])
+    from ..services.audit import verify_chain
+    chain_status = verify_chain(cid)
+
+    return {
+        "consentSummary": {
+            "totalStudents": len(students),
+            "recruiterVisible": rec_on,
+            "aiProcessingEnabled": ai_on,
+            "analyticsEnabled": analytics_on,
+            "withdrawnCount": withdrawn,
+        },
+        "consentRows": consent_rows,
+        "aiAutomationLogs": ai_approvals,
+        "auditLogs": audit_logs,
+        "hashChain": chain_status,
+    }
+
+
+@router.get("/tnp/students/{student_id}/flight-recorder")
+def get_student_flight_recorder(
+    student_id: int,
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    student = get_tenant_row(current_user, "student_profiles", student_id)
+    user_row = query_one("SELECT name, email FROM users WHERE id = $1", [student["user_id"]])
+    cid = student["college_id"]
+
+    timeline: List[dict] = []
+    for ev in query_all("SELECT id, title, type, status, verified_by, created_at, decided_at FROM evidence_items WHERE student_id = $1", [student_id]):
+        timeline.append({
+            "timestamp": ev.get("decided_at") or ev.get("created_at") or "",
+            "category": "Evidence",
+            "title": f"{ev.get('type', 'evidence').upper()}: {ev.get('title')}",
+            "status": ev.get("status"),
+            "actor": ev.get("verified_by") or "Student",
+        })
+    for app in query_all(
+        "SELECT da.id, da.stage, da.updated_at, d.company_name, d.role_title FROM drive_applications da JOIN drives d ON d.id = da.drive_id WHERE da.student_id = $1",
+        [student_id],
+    ):
+        timeline.append({
+            "timestamp": str(app.get("updated_at") or ""),
+            "category": "Drive Stage",
+            "title": f"{app.get('company_name')} — {app.get('role_title')}",
+            "status": app.get("stage"),
+            "actor": "Placement Pipeline",
+        })
+    for ap in query_all("SELECT id, reason, status, decided_by, created_at FROM appeals WHERE student_id = $1", [student_id]):
+        timeline.append({
+            "timestamp": str(ap.get("created_at") or ""),
+            "category": "Appeal",
+            "title": ap.get("reason") or "Eligibility Appeal",
+            "status": ap.get("status"),
+            "actor": ap.get("decided_by") or "Student",
+        })
+    for log in query_all("SELECT id, action, actor_name, actor_role, created_at, details_json FROM audit_logs WHERE college_id = $1 AND student_id = $2 ORDER BY id DESC LIMIT 40", [cid, student_id]):
+        timeline.append({
+            "timestamp": str(log.get("created_at") or ""),
+            "category": "Audit",
+            "title": log.get("action"),
+            "status": log.get("actor_role"),
+            "actor": log.get("actor_name"),
+        })
+
+    timeline.sort(key=lambda item: item.get("timestamp") or "", reverse=True)
+    return {
+        "student": {"id": student_id, "name": (user_row or {}).get("name"), "branch": student.get("branch"), "roll_no": student.get("roll_no")},
+        "events": timeline,
+    }
+
+
+@router.get("/tnp/question-bank")
+def list_question_bank(
+    category: Optional[str] = Query(None),
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    _ensure_tnp_redesign_tables()
+    cid = resolve_college_id(current_user)
+    if category and category != "All":
+        rows = query_all("SELECT * FROM tnp_question_bank WHERE college_id = $1 AND category = $2 ORDER BY id DESC", [cid, category])
+    else:
+        rows = query_all("SELECT * FROM tnp_question_bank WHERE college_id = $1 ORDER BY id DESC", [cid])
+    return {
+        "questions": [
+            {**r, "options": safe_json_parse(r.get("options_json"), [])}
+            for r in rows
+        ]
+    }
+
+
+@router.post("/tnp/question-bank", status_code=201)
+def create_question_bank_item(
+    body: Dict[str, Any],
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    _ensure_tnp_redesign_tables()
+    cid = resolve_college_id(current_user, body.get("collegeId"))
+    q_text = str(body.get("questionText") or "").strip()
+    if not q_text:
+        raise HTTPException(status_code=400, detail="questionText is required.")
+    category = str(body.get("category") or "Aptitude").strip()
+    difficulty = str(body.get("difficulty") or "Medium").strip()
+    topic = str(body.get("topic") or "General").strip()
+    options = body.get("options") if isinstance(body.get("options"), list) else []
+    answer_index = int(body.get("answerIndex") or 0)
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    created = query_one(
+        """INSERT INTO tnp_question_bank
+           (college_id, category, difficulty, topic, question_text, options_json, answer_index, sample_input, sample_output, created_by, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *""",
+        [
+            cid,
+            category,
+            difficulty,
+            topic,
+            q_text,
+            json.dumps(options),
+            answer_index,
+            str(body.get("sampleInput") or ""),
+            str(body.get("sampleOutput") or ""),
+            current_user["name"],
+            now,
+        ],
+    )
+    _audit("QUESTION_BANK_ADDED", current_user, cid, "question_bank", created["id"], {"category": category, "topic": topic})
+    return {"question": {**created, "options": options}}
+
+
+@router.get("/tnp/settings")
+def get_tnp_settings(
+    collegeId: Optional[int] = Query(None),
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    _ensure_tnp_redesign_tables()
+    cid = resolve_college_id(current_user, collegeId)
+    row = query_one("SELECT * FROM tnp_college_configs WHERE college_id = $1", [cid])
+    saved = safe_json_parse((row or {}).get("config_json"), {}) or {}
+    merged = {
+        section: {**DEFAULT_TNP_SETTINGS[section], **(saved.get(section) or {})}
+        for section in DEFAULT_TNP_SETTINGS
+    }
+    return {
+        "settings": merged,
+        "updatedBy": (row or {}).get("updated_by"),
+        "updatedAt": (row or {}).get("updated_at"),
+    }
+
+
+@router.put("/tnp/settings")
+def update_tnp_settings(
+    body: Dict[str, Any],
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    _ensure_tnp_redesign_tables()
+    cid = resolve_college_id(current_user, body.get("collegeId"))
+    existing = query_one("SELECT config_json FROM tnp_college_configs WHERE college_id = $1", [cid])
+    prev = safe_json_parse((existing or {}).get("config_json"), {}) or {}
+    merged = {
+        section: {**DEFAULT_TNP_SETTINGS[section], **(prev.get(section) or {}), **(body.get(section) or {})}
+        for section in DEFAULT_TNP_SETTINGS
+    }
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    if existing:
+        query(
+            "UPDATE tnp_college_configs SET config_json = $1, updated_by = $2, updated_at = $3 WHERE college_id = $4",
+            [json.dumps(merged), current_user["name"], now, cid],
+        )
+    else:
+        query(
+            "INSERT INTO tnp_college_configs (college_id, config_json, updated_by, updated_at) VALUES ($1, $2, $3, $4)",
+            [cid, json.dumps(merged), current_user["name"], now],
+        )
+    _audit("TNP_SETTINGS_UPDATED", current_user, cid, "college_config", cid, {"sections": list(body.keys())})
+    return {"settings": merged, "updatedBy": current_user["name"], "updatedAt": now}

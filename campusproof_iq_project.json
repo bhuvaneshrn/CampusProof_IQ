@@ -1,0 +1,4344 @@
+{
+  "project": {
+    "name": "CampusProof IQ",
+    "description": "Evidence-verified campus placement, skill graph, mock drive, and T&P operations platform.",
+    "frontendUrl": "http://localhost:5173",
+    "backendUrl": "http://localhost:5000",
+    "apiDocsUrl": "http://localhost:5000/docs"
+  },
+  "techStack": {
+    "frontend": {
+      "framework": "Next.js 15 + React + TypeScript",
+      "dependencies": {
+        "lucide-react": "^0.468.0",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+        "recharts": "^2.15.0",
+        "next": "^15.5.0"
+      },
+      "devDependencies": {
+        "@types/react": "^18.3.12",
+        "@types/react-dom": "^18.3.1",
+        "tailwindcss": "^4.0.0",
+        "typescript": "~5.6.2",
+        "@tailwindcss/postcss": "^4.0.0",
+        "@types/node": "^22.0.0",
+        "@playwright/test": "^1.51.0"
+      }
+    },
+    "backend": {
+      "framework": "FastAPI + Uvicorn + PostgreSQL/SQLite + Alembic",
+      "pythonPackages": [
+        "fastapi>=0.115.0",
+        "uvicorn>=0.32.0",
+        "psycopg2-binary>=2.9.9",
+        "python-dotenv>=1.0.1",
+        "python-multipart>=0.0.12",
+        "PyJWT>=2.9.0",
+        "bcrypt>=4.2.0",
+        "httpx>=0.27.0",
+        "reportlab>=4.2.0",
+        "pypdf>=5.0.0",
+        "alembic>=1.16,<2",
+        "SQLAlchemy>=2,<3",
+        "celery[redis]>=5.5,<6",
+        "redis>=5,<6",
+        "cryptography>=44",
+        "prometheus-client>=0.21,<1"
+      ]
+    }
+  },
+  "structure": {
+    "portals": [
+      "client/src/portals/CollegeAdminPortal.tsx",
+      "client/src/portals/MainAdminPortal.tsx",
+      "client/src/portals/OtherPortals.tsx",
+      "client/src/portals/StudentPortal.tsx",
+      "client/src/portals/TnpOfficerPortal.tsx",
+      "client/src/portals/UniversityAdminPortal.tsx",
+      "client/src/portals/UniversityCollegeOverview.tsx",
+      "client/src/portals/dept/DeptPortal.tsx",
+      "client/src/portals/dept/StudentProfileDrawer.tsx",
+      "client/src/portals/dept/actions.tsx",
+      "client/src/portals/dept/pages/batches.tsx",
+      "client/src/portals/dept/pages/drives.tsx",
+      "client/src/portals/dept/pages/mentors.tsx",
+      "client/src/portals/dept/pages/overview.tsx",
+      "client/src/portals/dept/pages/reports.tsx",
+      "client/src/portals/dept/pages/skills.tsx",
+      "client/src/portals/dept/pages/support.tsx",
+      "client/src/portals/dept/shared.tsx",
+      "client/src/portals/mentor/MentorPortal.tsx",
+      "client/src/portals/mentor/StudentDrawer.tsx",
+      "client/src/portals/mentor/pages/assessments.tsx",
+      "client/src/portals/mentor/pages/attestation.tsx",
+      "client/src/portals/mentor/pages/evidence.tsx",
+      "client/src/portals/mentor/pages/github.tsx",
+      "client/src/portals/mentor/pages/interviews.tsx",
+      "client/src/portals/mentor/pages/meetings.tsx",
+      "client/src/portals/mentor/pages/mentorship.tsx",
+      "client/src/portals/mentor/pages/overview.tsx",
+      "client/src/portals/mentor/pages/progress.tsx",
+      "client/src/portals/mentor/pages/records.tsx",
+      "client/src/portals/mentor/pages/tasks.tsx",
+      "client/src/portals/mentor/pages/verification.tsx",
+      "client/src/portals/mentor/pages/vivas.tsx",
+      "client/src/portals/mentor/pages/workspace.tsx",
+      "client/src/portals/mentor/ui.tsx",
+      "client/src/portals/student/StudentAttestations.tsx",
+      "client/src/portals/student/StudentCoding.tsx",
+      "client/src/portals/student/StudentEvidence.tsx",
+      "client/src/portals/student/StudentGrowth.tsx",
+      "client/src/portals/student/StudentOverview.tsx",
+      "client/src/portals/student/StudentPeople.tsx",
+      "client/src/portals/student/StudentRecords.tsx",
+      "client/src/portals/student/StudentTasks.tsx",
+      "client/src/portals/student/shared.tsx"
+    ],
+    "tnpRedesignedPages": [
+      "client/src/components/tnp/TnpAnalyticsReportsPage.tsx",
+      "client/src/components/tnp/TnpDashboardPage.tsx",
+      "client/src/components/tnp/TnpDirectoryPage.tsx",
+      "client/src/components/tnp/TnpDrivesAssessmentsPage.tsx",
+      "client/src/components/tnp/TnpGovernanceAuditPage.tsx",
+      "client/src/components/tnp/TnpRecruitersCommsPage.tsx",
+      "client/src/components/tnp/TnpReviewAppealsPage.tsx",
+      "client/src/components/tnp/TnpRolesEligibilityPage.tsx",
+      "client/src/components/tnp/TnpSettingsPoliciesPage.tsx",
+      "client/src/components/tnp/TnpSupportPage.tsx",
+      "client/src/components/tnp/TnpVerificationPage.tsx",
+      "client/src/components/tnp/types.ts"
+    ],
+    "sharedComponents": [
+      "client/src/components/AccountSettingsModal.tsx",
+      "client/src/components/AccreditationPanel.tsx",
+      "client/src/components/AgentLogPanel.tsx",
+      "client/src/components/AtRiskPanel.tsx",
+      "client/src/components/AtsResumeScorer.tsx",
+      "client/src/components/AuditTrailPanel.tsx",
+      "client/src/components/AuthScreen.tsx",
+      "client/src/components/BrandScope.tsx",
+      "client/src/components/BrandingEditor.tsx",
+      "client/src/components/CredentialsPanel.tsx",
+      "client/src/components/FairnessPanel.tsx",
+      "client/src/components/GitHubInspector.tsx",
+      "client/src/components/GitHubOwnership.tsx",
+      "client/src/components/IndustryProfilerPanel.tsx",
+      "client/src/components/InterviewProctorCamera.tsx",
+      "client/src/components/InvitationsPanel.tsx",
+      "client/src/components/KpiReportPanel.tsx",
+      "client/src/components/LandingPage.tsx",
+      "client/src/components/LearningOutcomesPanel.tsx",
+      "client/src/components/LeetCodeSync.tsx",
+      "client/src/components/MailProposalsPanel.tsx",
+      "client/src/components/MentorAllocationManager.tsx",
+      "client/src/components/MockDriveBuilder.tsx",
+      "client/src/components/MockRegistration.tsx",
+      "client/src/components/PlacementOpsPanels.tsx",
+      "client/src/components/PolicyVersionsPanel.tsx",
+      "client/src/components/PrivacyPanels.tsx",
+      "client/src/components/ProtectedFileLink.tsx",
+      "client/src/components/QuestionReviewPanel.tsx",
+      "client/src/components/RecruiterSearchPanel.tsx",
+      "client/src/components/RequirementApprovalsPanel.tsx",
+      "client/src/components/RolloutPanel.tsx",
+      "client/src/components/StudentOverviewModal.tsx",
+      "client/src/components/TargetCompaniesPanel.tsx",
+      "client/src/components/TrainingImpactPanel.tsx",
+      "client/src/components/VoiceCommandWidget.tsx",
+      "client/src/components/WhyBox.tsx",
+      "client/src/components/admin/AuditPage.tsx",
+      "client/src/components/admin/BrowserChecksPage.tsx",
+      "client/src/components/admin/ConnectorsPage.tsx",
+      "client/src/components/admin/DeleteAccountButton.tsx",
+      "client/src/components/admin/HealthPage.tsx",
+      "client/src/components/admin/SecurityPage.tsx",
+      "client/src/components/admin/ui.tsx",
+      "client/src/components/support/SupportCenter.tsx",
+      "client/src/components/support/TicketDetail.tsx",
+      "client/src/components/support/TicketList.tsx",
+      "client/src/components/tasks/TaskParts.tsx",
+      "client/src/components/tnp/TnpAnalyticsReportsPage.tsx",
+      "client/src/components/tnp/TnpDashboardPage.tsx",
+      "client/src/components/tnp/TnpDirectoryPage.tsx",
+      "client/src/components/tnp/TnpDrivesAssessmentsPage.tsx",
+      "client/src/components/tnp/TnpGovernanceAuditPage.tsx",
+      "client/src/components/tnp/TnpRecruitersCommsPage.tsx",
+      "client/src/components/tnp/TnpReviewAppealsPage.tsx",
+      "client/src/components/tnp/TnpRolesEligibilityPage.tsx",
+      "client/src/components/tnp/TnpSettingsPoliciesPage.tsx",
+      "client/src/components/tnp/TnpSupportPage.tsx",
+      "client/src/components/tnp/TnpVerificationPage.tsx"
+    ],
+    "backendRoutes": {
+      "__init__.py": [],
+      "accreditation_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/accreditation"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/higher-studies"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/higher-studies"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/higher-studies/{hid}/review"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/higher-studies/{hid}/proof"
+        }
+      ],
+      "admin_routes.py": [
+        {
+          "method": "GET",
+          "path": "/main-admin/health"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/health/history"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/connectors"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/connectors/{cid}/events"
+        },
+        {
+          "method": "POST",
+          "path": "/main-admin/connectors/{cid}/test"
+        },
+        {
+          "method": "POST",
+          "path": "/main-admin/connectors/{cid}/reconnect"
+        },
+        {
+          "method": "PUT",
+          "path": "/main-admin/connectors/{cid}/credential"
+        },
+        {
+          "method": "DELETE",
+          "path": "/main-admin/connectors/{cid}/credential"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/github/monitor"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/audit"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/tenancy/check"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/authz-matrix"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/security/keys"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/security/github-token"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/rollout"
+        },
+        {
+          "method": "GET",
+          "path": "/university/rollout"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/audit/integrity"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/security"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/colleges/{college_id}/limits"
+        },
+        {
+          "method": "PUT",
+          "path": "/main-admin/colleges/{college_id}/limits"
+        }
+      ],
+      "agent_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/agent-actions"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/agent-actions/{action_id}/approve"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/agent-actions/{action_id}/override"
+        }
+      ],
+      "ai_routes.py": [
+        {
+          "method": "POST",
+          "path": "/github/analyze"
+        },
+        {
+          "method": "POST",
+          "path": "/github/profile"
+        },
+        {
+          "method": "GET",
+          "path": "/github/jobs/{job_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/student-overview/{student_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/student-overview/{student_id}/document.pdf"
+        },
+        {
+          "method": "GET",
+          "path": "/chat/history"
+        },
+        {
+          "method": "POST",
+          "path": "/chat"
+        },
+        {
+          "method": "POST",
+          "path": "/consultant/voice"
+        },
+        {
+          "method": "POST",
+          "path": "/resume/ats-score"
+        }
+      ],
+      "allocation_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/mentors"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mentors"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/mentors/{mentor_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mentors/allocate"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/allocations/{alloc_id}/decide"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/allocations/{alloc_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/allocations/{alloc_id}/reassign"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/mentor-policy"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/allocations/{alloc_id}/change-request"
+        }
+      ],
+      "audit_routes.py": [
+        {
+          "method": "GET",
+          "path": "/audit/verify"
+        },
+        {
+          "method": "GET",
+          "path": "/audit/student/{student_id}/timeline"
+        }
+      ],
+      "auth_routes.py": [
+        {
+          "method": "GET",
+          "path": "/colleges"
+        },
+        {
+          "method": "POST",
+          "path": "/login"
+        },
+        {
+          "method": "POST",
+          "path": "/register"
+        },
+        {
+          "method": "GET",
+          "path": "/me"
+        },
+        {
+          "method": "POST",
+          "path": "/change-password"
+        },
+        {
+          "method": "POST",
+          "path": "/notifications/{notif_id}/read"
+        }
+      ],
+      "branding_routes.py": [
+        {
+          "method": "GET",
+          "path": "/colleges/{college_id}/branding"
+        },
+        {
+          "method": "PUT",
+          "path": "/colleges/{college_id}/branding"
+        },
+        {
+          "method": "POST",
+          "path": "/colleges/{college_id}/branding/logo"
+        },
+        {
+          "method": "DELETE",
+          "path": "/colleges/{college_id}/branding/logo"
+        },
+        {
+          "method": "GET",
+          "path": "/colleges/{college_id}/branding/logo"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/branding"
+        }
+      ],
+      "browser_checks_routes.py": [
+        {
+          "method": "POST",
+          "path": "/telemetry/visit"
+        },
+        {
+          "method": "POST",
+          "path": "/telemetry/errors"
+        },
+        {
+          "method": "POST",
+          "path": "/main-admin/browser-checks/runs"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/browser-checks/runs/{run_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/browser-checks"
+        },
+        {
+          "method": "POST",
+          "path": "/main-admin/browser-checks/errors/{error_id}/resolve"
+        }
+      ],
+      "credential_routes.py": [
+        {
+          "method": "GET",
+          "path": "/student/credentials"
+        },
+        {
+          "method": "POST",
+          "path": "/student/credentials"
+        },
+        {
+          "method": "GET",
+          "path": "/student/credentials/{credential_id}/download"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/credentials"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/credentials/{credential_id}/revoke"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/credentials/reconcile"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/taxonomy/coverage"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/taxonomy/mappings"
+        },
+        {
+          "method": "GET",
+          "path": "/public/credentials/status/{college_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/public/credentials/{credential_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/public/credentials/verify"
+        }
+      ],
+      "dept_routes.py": [
+        {
+          "method": "GET",
+          "path": "/dept/overview"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/students"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/students/{student_id}/profile"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/batches"
+        },
+        {
+          "method": "PUT",
+          "path": "/dept/students/{student_id}/batch"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/support"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/interventions"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/skills"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/drives"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/drives/{kind}/{drive_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/drive-analytics"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/leaderboards"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/mentors"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/reports"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/reports/{kind}"
+        }
+      ],
+      "fairness_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/fairness"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/fairness/scan"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/fairness/reviews/{review_id}/decide"
+        }
+      ],
+      "files_routes.py": [
+        {
+          "method": "GET",
+          "path": "/files/{name}/link"
+        },
+        {
+          "method": "GET",
+          "path": "/files/{name}"
+        }
+      ],
+      "invitation_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/invitations/templates"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/templates"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/invitations/contacts"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/contacts"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/contacts/sync-recruiters"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/contacts/{contact_id}/suppress"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/campaigns"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/invitations/campaigns"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/invitations/campaigns/{campaign_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/campaigns/{campaign_id}/send"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/campaigns/{campaign_id}/retry-failed"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/campaigns/{campaign_id}/cancel"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/invitations/replies"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/invitations/replies"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/invitations/replies/{reply_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/inbound/mail-events"
+        },
+        {
+          "method": "GET",
+          "path": "/inbound/unsubscribe/{token}"
+        },
+        {
+          "method": "POST",
+          "path": "/inbound/unsubscribe/{token}"
+        }
+      ],
+      "jd_routes.py": [
+        {
+          "method": "POST",
+          "path": "/tnp/jd/ingest"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/jd/postings"
+        },
+        {
+          "method": "DELETE",
+          "path": "/tnp/jd/postings/{posting_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/jd/profile"
+        }
+      ],
+      "mail_proposal_routes.py": [
+        {
+          "method": "POST",
+          "path": "/tnp/email-proposals"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/email-proposals"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/email-proposals/{proposal_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/email-proposals/{proposal_id}/approve"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/email-proposals/{proposal_id}/reject"
+        },
+        {
+          "method": "POST",
+          "path": "/inbound/company-mail"
+        }
+      ],
+      "mentor_records_routes.py": [
+        {
+          "method": "GET",
+          "path": "/mentor/history"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/reports/students/{student_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/reports/students"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/evidence"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/evidence/{evidence_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/audit-trail"
+        }
+      ],
+      "mentor_routes.py": [
+        {
+          "method": "GET",
+          "path": "/mentor/dashboard"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/students"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/students/{student_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/allocations"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/allocations/{alloc_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/tasks"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/tasks/{task_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/task-resources"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/tasks"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/tasks/{task_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/tasks/{task_id}/start-review"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/tasks/{task_id}/review"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/learning"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/programmes"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/programmes/{programme_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/programmes/{programme_id}/enrollments"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/enrollments/{enrollment_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/progress"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/progress/{student_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/interventions"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/interventions/{intervention_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/meetings"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/meetings"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/meetings/{meeting_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/attestations"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/attestations/{req_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/attestations/{req_id}/decision"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/attestations/{req_id}/practical"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/vivas"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/vivas/sources/{student_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/integrity/brief"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/vivas"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/vivas/{req_id}/reschedule"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/vivas/{req_id}/cancel"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/vivas/{req_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/vivas/{req_id}/evaluate"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/requests/{req_id}/decision"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/skills"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/skills/{skill_id}/assess"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/github"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/evidence/{ev_id}/decide"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/github/verify"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/assessments"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/assessments/{attempt_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/assessments/{attempt_id}/review"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/interview-reviews"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/interview-reviews/context/{student_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/interview-reviews/{report_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/interview-reviews"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/interviews"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/evaluations"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/feedback"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/feedback"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/reports"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/profile"
+        },
+        {
+          "method": "PUT",
+          "path": "/mentor/profile"
+        }
+      ],
+      "perf_routes.py": [
+        {
+          "method": "GET",
+          "path": "/perf/summary"
+        }
+      ],
+      "placement_ops_routes.py": [
+        {
+          "method": "POST",
+          "path": "/tnp/company-mock-drives"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-drives/{mock_id}/assign-recruiter"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-drives/{mock_id}/confirm"
+        },
+        {
+          "method": "GET",
+          "path": "/recruiter/mock-drives"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-drives/{mock_id}/generate-coding"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/mock-drives/{mock_id}/attendance"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/mock-rosters/{kind}/{event_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/mock-drives/{mock_id}/report"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/mock-drives/{mock_id}/report/pdf"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/drives/hierarchy"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/drives/{drive_id}/applications/{app_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/jd-sources"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/jd-sources"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/jd-sources/scan"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/drives/inbound-email/poll"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/analytics"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/reports/drive/{drive_id}/export"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/reports/consolidated"
+        },
+        {
+          "method": "GET",
+          "path": "/leaderboards"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mentors/programmes"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/interventions"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/interventions"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/interventions/{intervention_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/interventions/{intervention_id}/followups"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/intervention-followups/{followup_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/recruiters/generate"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/recruiters/{recruiter_id}/reset-password"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/eligibility/simulate"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/governance"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/students/{student_id}/flight-recorder"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/question-bank"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/question-bank"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/settings"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/settings"
+        }
+      ],
+      "policy_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/policies"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/policies/{policy_id}/history"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/policies/{policy_id}/revise"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/policies/preview"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/drives/{drive_id}/adopt-policy"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/eligibility/decisions"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/eligibility/decisions/{decision_id}/replay"
+        }
+      ],
+      "privacy_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/privacy/requests"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/privacy/requests/{request_id}/resolve"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/privacy/guardians"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/privacy/guardians/{student_id}/verify"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/privacy/breaches"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/privacy/breaches"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/privacy/breaches/{breach_id}/advance"
+        }
+      ],
+      "question_bank_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/mock-drives/{mock_id}/questions"
+        },
+        {
+          "method": "PUT",
+          "path": "/tnp/mock-drives/{mock_id}/questions/{section}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-drives/{mock_id}/review"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-drives/{mock_id}/publish"
+        }
+      ],
+      "recruiter_search_routes.py": [
+        {
+          "method": "GET",
+          "path": "/recruiter/search"
+        }
+      ],
+      "report_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/reports/kpis"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/reports/reconcile"
+        }
+      ],
+      "risk_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/at-risk"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/at-risk/{student_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/at-risk/{student_id}/review"
+        }
+      ],
+      "roles_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/workspace"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/evidence/{ev_id}/decide"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/evidence/{ev_id}/ats-score"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/ai-approvals/{approval_id}/decide"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/policies"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/drives"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/drives/{drive_id}/approve"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/drives/{drive_id}/reject"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/appeals/{appeal_id}/decide"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/notifications/recipients"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/bulk-mail"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/recruiters/{recruiter_id}/status"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-interviews"
+        },
+        {
+          "method": "DELETE",
+          "path": "/tnp/mock-interviews/{test_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-interviews/{test_id}/submissions/{submission_id}/allow-retake"
+        },
+        {
+          "method": "POST",
+          "path": "/tnp/mock-interviews/{test_id}/end"
+        },
+        {
+          "method": "GET",
+          "path": "/reports/naac-pdf"
+        },
+        {
+          "method": "GET",
+          "path": "/dept/workspace"
+        },
+        {
+          "method": "GET",
+          "path": "/college-admin/workspace"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/mock-drives"
+        },
+        {
+          "method": "DELETE",
+          "path": "/college-admin/mock-drives/{mock_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/admin/users"
+        },
+        {
+          "method": "DELETE",
+          "path": "/admin/users/{target_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/departments"
+        },
+        {
+          "method": "PUT",
+          "path": "/college-admin/departments/{dept_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/academic-years"
+        },
+        {
+          "method": "PUT",
+          "path": "/college-admin/academic-years/{ay_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/batches"
+        },
+        {
+          "method": "PUT",
+          "path": "/college-admin/batches/{batch_id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/admin/users/{target_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/policies"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/policies/{policy_id}/acknowledge"
+        },
+        {
+          "method": "GET",
+          "path": "/college-admin/audit/export"
+        },
+        {
+          "method": "POST",
+          "path": "/college-admin/integrations/github/test"
+        },
+        {
+          "method": "GET",
+          "path": "/university/workspace"
+        },
+        {
+          "method": "GET",
+          "path": "/university/colleges/{college_id}/overview"
+        },
+        {
+          "method": "PUT",
+          "path": "/university/policies"
+        },
+        {
+          "method": "GET",
+          "path": "/mentor/workspace"
+        },
+        {
+          "method": "POST",
+          "path": "/mentor/requests/{req_id}/evaluate"
+        },
+        {
+          "method": "GET",
+          "path": "/recruiter/workspace"
+        },
+        {
+          "method": "GET",
+          "path": "/recruiter/candidates/{student_id}/resume.pdf"
+        },
+        {
+          "method": "POST",
+          "path": "/recruiter/requirements"
+        },
+        {
+          "method": "POST",
+          "path": "/recruiter/shortlist"
+        },
+        {
+          "method": "POST",
+          "path": "/recruiter/interviews/{app_id}/feedback"
+        },
+        {
+          "method": "GET",
+          "path": "/main-admin/workspace"
+        },
+        {
+          "method": "POST",
+          "path": "/main-admin/colleges"
+        }
+      ],
+      "student_portal_routes.py": [
+        {
+          "method": "GET",
+          "path": "/overview"
+        },
+        {
+          "method": "GET",
+          "path": "/profile/completion"
+        },
+        {
+          "method": "GET",
+          "path": "/progress"
+        },
+        {
+          "method": "GET",
+          "path": "/evidence"
+        },
+        {
+          "method": "POST",
+          "path": "/evidence/{evidence_id}/replace"
+        },
+        {
+          "method": "POST",
+          "path": "/evidence/{evidence_id}/appeal"
+        },
+        {
+          "method": "GET",
+          "path": "/appeals"
+        },
+        {
+          "method": "GET",
+          "path": "/skills/analysis"
+        },
+        {
+          "method": "GET",
+          "path": "/mentorship"
+        },
+        {
+          "method": "GET",
+          "path": "/evaluations"
+        },
+        {
+          "method": "GET",
+          "path": "/assessments"
+        },
+        {
+          "method": "GET",
+          "path": "/interventions"
+        },
+        {
+          "method": "GET",
+          "path": "/notifications"
+        },
+        {
+          "method": "POST",
+          "path": "/notifications/read-all"
+        },
+        {
+          "method": "POST",
+          "path": "/notifications/{notification_id}/read"
+        },
+        {
+          "method": "GET",
+          "path": "/placements"
+        },
+        {
+          "method": "GET",
+          "path": "/coding/config"
+        },
+        {
+          "method": "GET",
+          "path": "/coding/assessments"
+        },
+        {
+          "method": "POST",
+          "path": "/coding/assessments"
+        },
+        {
+          "method": "GET",
+          "path": "/coding/assessments/{aid}"
+        },
+        {
+          "method": "PUT",
+          "path": "/coding/assessments/{aid}/draft"
+        },
+        {
+          "method": "POST",
+          "path": "/coding/assessments/{aid}/run"
+        },
+        {
+          "method": "POST",
+          "path": "/coding/assessments/{aid}/submit"
+        },
+        {
+          "method": "POST",
+          "path": "/coding/assessments/{aid}/evaluate"
+        }
+      ],
+      "student_routes.py": [
+        {
+          "method": "GET",
+          "path": "/dashboard"
+        },
+        {
+          "method": "PUT",
+          "path": "/profile"
+        },
+        {
+          "method": "POST",
+          "path": "/resume/upload"
+        },
+        {
+          "method": "POST",
+          "path": "/resume/gdrive"
+        },
+        {
+          "method": "POST",
+          "path": "/resume/generate"
+        },
+        {
+          "method": "GET",
+          "path": "/resume/pdf"
+        },
+        {
+          "method": "POST",
+          "path": "/evidence"
+        },
+        {
+          "method": "POST",
+          "path": "/skills"
+        },
+        {
+          "method": "POST",
+          "path": "/skills/{skill_id}/reverify"
+        },
+        {
+          "method": "POST",
+          "path": "/learning-path/generate"
+        },
+        {
+          "method": "GET",
+          "path": "/learning-path/outcomes"
+        },
+        {
+          "method": "GET",
+          "path": "/attestations"
+        },
+        {
+          "method": "POST",
+          "path": "/attestations"
+        },
+        {
+          "method": "POST",
+          "path": "/attestations/{req_id}/resubmit"
+        },
+        {
+          "method": "GET",
+          "path": "/tasks"
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/{task_id}/start"
+        },
+        {
+          "method": "POST",
+          "path": "/tasks/{task_id}/submit"
+        },
+        {
+          "method": "POST",
+          "path": "/learning-path/{task_id}/submit"
+        },
+        {
+          "method": "GET",
+          "path": "/mock-drives"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-drives/{mock_drive_id}/register"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-drives/{mock_drive_id}/submit"
+        },
+        {
+          "method": "GET",
+          "path": "/mock-interviews"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-interviews/{test_id}/register"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-interviews/{test_id}/start"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-interviews/{test_id}/progress"
+        },
+        {
+          "method": "POST",
+          "path": "/mock-interviews/{test_id}/submit"
+        },
+        {
+          "method": "POST",
+          "path": "/drives/{drive_id}/register"
+        },
+        {
+          "method": "POST",
+          "path": "/appeals"
+        },
+        {
+          "method": "DELETE",
+          "path": "/appeals/{appeal_id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/projects/{project_id}/nda"
+        },
+        {
+          "method": "GET",
+          "path": "/github/profile"
+        },
+        {
+          "method": "GET",
+          "path": "/target-companies"
+        },
+        {
+          "method": "POST",
+          "path": "/target-companies"
+        },
+        {
+          "method": "DELETE",
+          "path": "/target-companies/{target_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/leetcode/sync"
+        },
+        {
+          "method": "POST",
+          "path": "/github/ownership/start"
+        },
+        {
+          "method": "POST",
+          "path": "/github/ownership/confirm"
+        },
+        {
+          "method": "POST",
+          "path": "/github/profile"
+        }
+      ],
+      "support_routes.py": [
+        {
+          "method": "GET",
+          "path": "/support/tickets"
+        },
+        {
+          "method": "POST",
+          "path": "/support/tickets"
+        },
+        {
+          "method": "GET",
+          "path": "/support/tickets/{ticket_id}"
+        },
+        {
+          "method": "POST",
+          "path": "/support/tickets/{ticket_id}/messages"
+        },
+        {
+          "method": "PATCH",
+          "path": "/support/tickets/{ticket_id}"
+        },
+        {
+          "method": "GET",
+          "path": "/support/assignees"
+        }
+      ],
+      "training_routes.py": [
+        {
+          "method": "GET",
+          "path": "/tnp/training/recommendations"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/training/impact"
+        },
+        {
+          "method": "GET",
+          "path": "/tnp/training/impact/{programme_id}"
+        }
+      ]
+    },
+    "backendServices": [
+      "server/app/services/__init__.py",
+      "server/app/services/access.py",
+      "server/app/services/accreditation.py",
+      "server/app/services/agents.py",
+      "server/app/services/ai.py",
+      "server/app/services/appeal_flow.py",
+      "server/app/services/attestations.py",
+      "server/app/services/audit.py",
+      "server/app/services/authz.py",
+      "server/app/services/code_runner.py",
+      "server/app/services/coding_assessments.py",
+      "server/app/services/company_gaps.py",
+      "server/app/services/consistency.py",
+      "server/app/services/credentials.py",
+      "server/app/services/department.py",
+      "server/app/services/evaluations.py",
+      "server/app/services/explain.py",
+      "server/app/services/fairness.py",
+      "server/app/services/github.py",
+      "server/app/services/health.py",
+      "server/app/services/inbound_mail.py",
+      "server/app/services/integrations.py",
+      "server/app/services/integrity.py",
+      "server/app/services/jd_profile.py",
+      "server/app/services/jd_scanner.py",
+      "server/app/services/keysep.py",
+      "server/app/services/kpis.py",
+      "server/app/services/learning_path.py",
+      "server/app/services/learning_tasks.py",
+      "server/app/services/leetcode.py",
+      "server/app/services/mail_parse.py",
+      "server/app/services/mail_replies.py",
+      "server/app/services/mailer.py",
+      "server/app/services/mock_registration.py",
+      "server/app/services/placement_outcomes.py",
+      "server/app/services/policies.py",
+      "server/app/services/privacy.py",
+      "server/app/services/progress.py",
+      "server/app/services/question_bank.py",
+      "server/app/services/ratelimit.py",
+      "server/app/services/reporting.py",
+      "server/app/services/risk.py",
+      "server/app/services/rollout.py",
+      "server/app/services/skill_lifecycle.py",
+      "server/app/services/stage.py",
+      "server/app/services/student_portal.py",
+      "server/app/services/tenancy.py",
+      "server/app/services/training_impact.py",
+      "server/app/services/university_overview.py",
+      "server/app/services/university_policies.py"
+    ],
+    "migrations": [
+      "server/migrations/versions/0001_baseline.py",
+      "server/migrations/versions/0002_indexes.py",
+      "server/migrations/versions/0003_mfa.py",
+      "server/migrations/versions/0004_admin_operations.py",
+      "server/migrations/versions/0005_placement_enhancements.py",
+      "server/migrations/versions/0006_company_mock_drives.py",
+      "server/migrations/versions/0007_recruiter_mock_drives.py",
+      "server/migrations/versions/0008_student_contact_parent_details.py",
+      "server/migrations/versions/0009_browser_checks.py",
+      "server/migrations/versions/0010_college_admin_enhancements.py",
+      "server/migrations/versions/0011_mentor_workspace.py",
+      "server/migrations/versions/0012_department_coordinator.py",
+      "server/migrations/versions/0013_student_portal.py",
+      "server/migrations/versions/0014_invitation_campaigns.py",
+      "server/migrations/versions/0015_credentials_taxonomy.py",
+      "server/migrations/versions/0015_requirement_coverage_gaps.py",
+      "server/migrations/versions/0016_job_postings.py",
+      "server/migrations/versions/0017_agent_actions.py",
+      "server/migrations/versions/0018_privacy_lifecycle.py",
+      "server/migrations/versions/0019_fairness_reviews.py",
+      "server/migrations/versions/0020_viva_integrity.py",
+      "server/migrations/versions/0021_application_stage_events.py",
+      "server/migrations/versions/0022_higher_studies.py",
+      "server/migrations/versions/0023_leetcode_provenance.py",
+      "server/migrations/versions/0024_github_ownership.py",
+      "server/migrations/versions/0025_student_target_companies.py",
+      "server/migrations/versions/0026_learning_task_origin.py",
+      "server/migrations/versions/0027_policy_versions.py",
+      "server/migrations/versions/0028_mock_registration_windows.py"
+    ],
+    "docs": [
+      "docs/CampusProof_IQ_Feature_Guide.pdf",
+      "docs/CampusProof_IQ_Implementation_Report.pdf",
+      "docs/CampusProof_IQ_Implementation_Summary.pdf",
+      "docs/CampusProof_IQ_Requirement_Analysis_and_Launch_Readiness.pdf",
+      "docs/CampusProof_IQ_TPO_Redesign_Detailed_Report.pdf",
+      "docs/CampusProof_IQ_TPO_Redesign_Report.pdf",
+      "docs/PATCH_NOTES.md",
+      "docs/generate_requirement_analysis.py"
+    ]
+  },
+  "stats": {
+    "totalProjectFiles": 510,
+    "totalPortals": 44,
+    "totalTnpModules": 12,
+    "totalBackendRouteFiles": 32,
+    "totalBackendEndpoints": 363,
+    "totalMigrations": 29
+  },
+  "files": [
+    {
+      "path": ".env.example",
+      "sizeBytes": 1831,
+      "ext": ".example"
+    },
+    {
+      "path": ".gitignore",
+      "sizeBytes": 893,
+      "ext": ""
+    },
+    {
+      "path": "README.md",
+      "sizeBytes": 9846,
+      "ext": ".md"
+    },
+    {
+      "path": "compose.yaml",
+      "sizeBytes": 2603,
+      "ext": ".yaml"
+    },
+    {
+      "path": "package.json",
+      "sizeBytes": 875,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.dockerignore",
+      "sizeBytes": 78,
+      "ext": ""
+    },
+    {
+      "path": "client/Dockerfile",
+      "sizeBytes": 578,
+      "ext": ""
+    },
+    {
+      "path": "client/next-env.d.ts",
+      "sizeBytes": 272,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/next.config.mjs",
+      "sizeBytes": 620,
+      "ext": ".mjs"
+    },
+    {
+      "path": "client/package-lock.json",
+      "sizeBytes": 75559,
+      "ext": ".json"
+    },
+    {
+      "path": "client/package.json",
+      "sizeBytes": 715,
+      "ext": ".json"
+    },
+    {
+      "path": "client/playwright.config.ts",
+      "sizeBytes": 2826,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/postcss.config.mjs",
+      "sizeBytes": 60,
+      "ext": ".mjs"
+    },
+    {
+      "path": "client/tsconfig.json",
+      "sizeBytes": 890,
+      "ext": ".json"
+    },
+    {
+      "path": "client/tsconfig.tsbuildinfo",
+      "sizeBytes": 189431,
+      "ext": ".tsbuildinfo"
+    },
+    {
+      "path": "client/.next-dev/app-build-manifest.json",
+      "sizeBytes": 17,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/build-manifest.json",
+      "sizeBytes": 321,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/package.json",
+      "sizeBytes": 20,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/prerender-manifest.json",
+      "sizeBytes": 354,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/react-loadable-manifest.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/routes-manifest.json",
+      "sizeBytes": 595,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/trace",
+      "sizeBytes": 17511,
+      "ext": ""
+    },
+    {
+      "path": "client/.next-dev/cache/.rscinfo",
+      "sizeBytes": 102,
+      "ext": ""
+    },
+    {
+      "path": "client/.next-dev/cache/next-devtools-config.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/0.pack.gz",
+      "sizeBytes": 44313,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/1.pack.gz",
+      "sizeBytes": 18092512,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/2.pack.gz",
+      "sizeBytes": 11570413,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/3.pack.gz",
+      "sizeBytes": 1507,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/4.pack.gz",
+      "sizeBytes": 19057529,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/5.pack.gz",
+      "sizeBytes": 8591,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/index.pack.gz",
+      "sizeBytes": 333276,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/client-development/index.pack.gz.old",
+      "sizeBytes": 317505,
+      "ext": ".old"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/0.pack.gz",
+      "sizeBytes": 8595,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/1.pack.gz",
+      "sizeBytes": 703832,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/2.pack.gz",
+      "sizeBytes": 19248266,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/3.pack.gz",
+      "sizeBytes": 1893,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/4.pack.gz",
+      "sizeBytes": 260871,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/5.pack.gz",
+      "sizeBytes": 13875108,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/6.pack.gz",
+      "sizeBytes": 6484,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/index.pack.gz",
+      "sizeBytes": 383555,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-dev/cache/webpack/server-development/index.pack.gz.old",
+      "sizeBytes": 365639,
+      "ext": ".old"
+    },
+    {
+      "path": "client/.next-dev/server/app-paths-manifest.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/server/interception-route-rewrite-manifest.js",
+      "sizeBytes": 47,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/server/middleware-build-manifest.js",
+      "sizeBytes": 446,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/server/middleware-manifest.json",
+      "sizeBytes": 83,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/server/middleware-react-loadable-manifest.js",
+      "sizeBytes": 35,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/server/next-font-manifest.js",
+      "sizeBytes": 113,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/server/next-font-manifest.json",
+      "sizeBytes": 77,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/server/pages-manifest.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/server/server-reference-manifest.js",
+      "sizeBytes": 140,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/server/server-reference-manifest.json",
+      "sizeBytes": 97,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/static/chunks/polyfills.js",
+      "sizeBytes": 112594,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/static/development/_buildManifest.js",
+      "sizeBytes": 347,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/static/development/_ssgManifest.js",
+      "sizeBytes": 76,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-dev/types/cache-life.d.ts",
+      "sizeBytes": 5863,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-dev/types/package.json",
+      "sizeBytes": 18,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-dev/types/routes.d.ts",
+      "sizeBytes": 1529,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-dev/types/validator.ts",
+      "sizeBytes": 2111,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-e2e/app-build-manifest.json",
+      "sizeBytes": 308,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/build-manifest.json",
+      "sizeBytes": 388,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/package.json",
+      "sizeBytes": 20,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/prerender-manifest.json",
+      "sizeBytes": 354,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/react-loadable-manifest.json",
+      "sizeBytes": 460,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/routes-manifest.json",
+      "sizeBytes": 595,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/trace",
+      "sizeBytes": 39626,
+      "ext": ""
+    },
+    {
+      "path": "client/.next-e2e/cache/.rscinfo",
+      "sizeBytes": 102,
+      "ext": ""
+    },
+    {
+      "path": "client/.next-e2e/cache/next-devtools-config.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/0.pack.gz",
+      "sizeBytes": 191362,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/1.pack.gz",
+      "sizeBytes": 279455,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/10.pack.gz",
+      "sizeBytes": 4465,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/11.pack.gz",
+      "sizeBytes": 149397,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/2.pack.gz",
+      "sizeBytes": 13925,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/3.pack.gz",
+      "sizeBytes": 14458,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/4.pack.gz",
+      "sizeBytes": 1509,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/5.pack.gz",
+      "sizeBytes": 131558,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/6.pack.gz",
+      "sizeBytes": 6820,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/7.pack.gz",
+      "sizeBytes": 2069276,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/8.pack.gz",
+      "sizeBytes": 14814255,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/9.pack.gz",
+      "sizeBytes": 18488696,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/index.pack.gz",
+      "sizeBytes": 290897,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/client-development/index.pack.gz.old",
+      "sizeBytes": 290529,
+      "ext": ".old"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/0.pack.gz",
+      "sizeBytes": 12798,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/1.pack.gz",
+      "sizeBytes": 6583305,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/2.pack.gz",
+      "sizeBytes": 11313,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/3.pack.gz",
+      "sizeBytes": 261236,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/4.pack.gz",
+      "sizeBytes": 8866949,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/5.pack.gz",
+      "sizeBytes": 1891,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/6.pack.gz",
+      "sizeBytes": 182211,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/7.pack.gz",
+      "sizeBytes": 14199646,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/8.pack.gz",
+      "sizeBytes": 2163956,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/9.pack.gz",
+      "sizeBytes": 6593154,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/index.pack.gz",
+      "sizeBytes": 362247,
+      "ext": ".gz"
+    },
+    {
+      "path": "client/.next-e2e/cache/webpack/server-development/index.pack.gz.old",
+      "sizeBytes": 361777,
+      "ext": ".old"
+    },
+    {
+      "path": "client/.next-e2e/server/app-paths-manifest.json",
+      "sizeBytes": 80,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/server/interception-route-rewrite-manifest.js",
+      "sizeBytes": 47,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/middleware-build-manifest.js",
+      "sizeBytes": 513,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/middleware-manifest.json",
+      "sizeBytes": 83,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/server/middleware-react-loadable-manifest.js",
+      "sizeBytes": 503,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/next-font-manifest.js",
+      "sizeBytes": 113,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/next-font-manifest.json",
+      "sizeBytes": 77,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/server/pages-manifest.json",
+      "sizeBytes": 2,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/server/server-reference-manifest.js",
+      "sizeBytes": 140,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/server-reference-manifest.json",
+      "sizeBytes": 97,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/server/webpack-runtime.js",
+      "sizeBytes": 20634,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/app/page.js",
+      "sizeBytes": 12025687,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/app/page_client-reference-manifest.js",
+      "sizeBytes": 12588,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/app/favicon.ico/route.js",
+      "sizeBytes": 92751,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/@babel.js",
+      "sizeBytes": 10308,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/@swc.js",
+      "sizeBytes": 15020,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/clsx.js",
+      "sizeBytes": 2896,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-array.js",
+      "sizeBytes": 107220,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-color.js",
+      "sizeBytes": 46730,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-format.js",
+      "sizeBytes": 33911,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-interpolate.js",
+      "sizeBytes": 44161,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-path.js",
+      "sizeBytes": 16865,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-scale.js",
+      "sizeBytes": 86413,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-shape.js",
+      "sizeBytes": 155449,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-time-format.js",
+      "sizeBytes": 57657,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/d3-time.js",
+      "sizeBytes": 37935,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/decimal.js-light.js",
+      "sizeBytes": 141498,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/eventemitter3.js",
+      "sizeBytes": 26178,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/fast-equals.js",
+      "sizeBytes": 89125,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/lodash.js",
+      "sizeBytes": 603272,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/lucide-react.js",
+      "sizeBytes": 674590,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/next.js",
+      "sizeBytes": 6264159,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/object-assign.js",
+      "sizeBytes": 7515,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/prop-types.js",
+      "sizeBytes": 97743,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/react-is.js",
+      "sizeBytes": 22245,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/react-smooth.js",
+      "sizeBytes": 155353,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/react-transition-group.js",
+      "sizeBytes": 102270,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/recharts-scale.js",
+      "sizeBytes": 60278,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/recharts.js",
+      "sizeBytes": 2639795,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/tiny-invariant.js",
+      "sizeBytes": 3080,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/server/vendor-chunks/victory-vendor.js",
+      "sizeBytes": 15225,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/_app-pages-browser_node_modules_next_dist_client_dev_noop-turbopack-hmr_js.js",
+      "sizeBytes": 6433,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/app-pages-internals.js",
+      "sizeBytes": 256655,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/main-app.js",
+      "sizeBytes": 7617332,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/polyfills.js",
+      "sizeBytes": 112594,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/webpack.js",
+      "sizeBytes": 140816,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/app/layout.js",
+      "sizeBytes": 5237,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/chunks/app/page.js",
+      "sizeBytes": 17601674,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/css/app/layout.css",
+      "sizeBytes": 105348,
+      "ext": ".css"
+    },
+    {
+      "path": "client/.next-e2e/static/development/_buildManifest.js",
+      "sizeBytes": 347,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/development/_ssgManifest.js",
+      "sizeBytes": 76,
+      "ext": ".js"
+    },
+    {
+      "path": "client/.next-e2e/static/webpack/633457081244afec._.hot-update.json",
+      "sizeBytes": 22,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/types/cache-life.d.ts",
+      "sizeBytes": 5863,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-e2e/types/package.json",
+      "sizeBytes": 18,
+      "ext": ".json"
+    },
+    {
+      "path": "client/.next-e2e/types/routes.d.ts",
+      "sizeBytes": 1529,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-e2e/types/validator.ts",
+      "sizeBytes": 2111,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-e2e/types/app/layout.ts",
+      "sizeBytes": 3748,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/.next-e2e/types/app/page.ts",
+      "sizeBytes": 3736,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/account-deletion.spec.ts",
+      "sizeBytes": 2167,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/auth.spec.ts",
+      "sizeBytes": 3691,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/branding.spec.ts",
+      "sizeBytes": 7694,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/browser-checks-reporter.ts",
+      "sizeBytes": 4260,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/charts.spec.ts",
+      "sizeBytes": 2647,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/console.spec.ts",
+      "sizeBytes": 1946,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/dashboard.spec.ts",
+      "sizeBytes": 1115,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/files.spec.ts",
+      "sizeBytes": 3603,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/fixtures.ts",
+      "sizeBytes": 7481,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/forms.spec.ts",
+      "sizeBytes": 3101,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/global-setup.ts",
+      "sizeBytes": 1335,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/mentor.spec.ts",
+      "sizeBytes": 9620,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/navigation.spec.ts",
+      "sizeBytes": 2668,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/e2e/responsive.spec.ts",
+      "sizeBytes": 2749,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/public/landing-hero-v2.mp4",
+      "sizeBytes": 622966,
+      "ext": ".mp4"
+    },
+    {
+      "path": "client/public/landing-poster.jpg",
+      "sizeBytes": 6157,
+      "ext": ".jpg"
+    },
+    {
+      "path": "client/public/pvppcoe-tpo-logo.png",
+      "sizeBytes": 29917,
+      "ext": ".png"
+    },
+    {
+      "path": "client/src/App.tsx",
+      "sizeBytes": 19764,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/index.css",
+      "sizeBytes": 19811,
+      "ext": ".css"
+    },
+    {
+      "path": "client/src/types.ts",
+      "sizeBytes": 1466,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/src/app/favicon.ico",
+      "sizeBytes": 9243,
+      "ext": ".ico"
+    },
+    {
+      "path": "client/src/app/layout.tsx",
+      "sizeBytes": 657,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/app/page.tsx",
+      "sizeBytes": 66,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AccountSettingsModal.tsx",
+      "sizeBytes": 5111,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AccreditationPanel.tsx",
+      "sizeBytes": 8028,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AgentLogPanel.tsx",
+      "sizeBytes": 4985,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AtRiskPanel.tsx",
+      "sizeBytes": 9521,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AtsResumeScorer.tsx",
+      "sizeBytes": 10275,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AuditTrailPanel.tsx",
+      "sizeBytes": 4921,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/AuthScreen.tsx",
+      "sizeBytes": 21081,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/BrandScope.tsx",
+      "sizeBytes": 3353,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/BrandingEditor.tsx",
+      "sizeBytes": 7247,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/CredentialsPanel.tsx",
+      "sizeBytes": 8707,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/FairnessPanel.tsx",
+      "sizeBytes": 7247,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/GitHubInspector.tsx",
+      "sizeBytes": 24278,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/GitHubOwnership.tsx",
+      "sizeBytes": 2171,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/IndustryProfilerPanel.tsx",
+      "sizeBytes": 7679,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/InterviewProctorCamera.tsx",
+      "sizeBytes": 14211,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/InvitationsPanel.tsx",
+      "sizeBytes": 18311,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/KpiReportPanel.tsx",
+      "sizeBytes": 5002,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/LandingPage.tsx",
+      "sizeBytes": 7653,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/LearningOutcomesPanel.tsx",
+      "sizeBytes": 1808,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/LeetCodeSync.tsx",
+      "sizeBytes": 2233,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/MailProposalsPanel.tsx",
+      "sizeBytes": 10568,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/MentorAllocationManager.tsx",
+      "sizeBytes": 39225,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/MockDriveBuilder.tsx",
+      "sizeBytes": 20099,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/MockRegistration.tsx",
+      "sizeBytes": 4207,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/PlacementOpsPanels.tsx",
+      "sizeBytes": 33028,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/PolicyVersionsPanel.tsx",
+      "sizeBytes": 9431,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/PrivacyPanels.tsx",
+      "sizeBytes": 13902,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/ProtectedFileLink.tsx",
+      "sizeBytes": 2072,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/QuestionReviewPanel.tsx",
+      "sizeBytes": 5201,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/RecruiterSearchPanel.tsx",
+      "sizeBytes": 3102,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/RequirementApprovalsPanel.tsx",
+      "sizeBytes": 2644,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/RolloutPanel.tsx",
+      "sizeBytes": 3248,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/StudentOverviewModal.tsx",
+      "sizeBytes": 27745,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/TargetCompaniesPanel.tsx",
+      "sizeBytes": 4129,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/TrainingImpactPanel.tsx",
+      "sizeBytes": 2910,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/VoiceCommandWidget.tsx",
+      "sizeBytes": 23762,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/WhyBox.tsx",
+      "sizeBytes": 1397,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/AuditPage.tsx",
+      "sizeBytes": 13020,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/BrowserChecksPage.tsx",
+      "sizeBytes": 18599,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/ConnectorsPage.tsx",
+      "sizeBytes": 12800,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/DeleteAccountButton.tsx",
+      "sizeBytes": 2084,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/HealthPage.tsx",
+      "sizeBytes": 9116,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/SecurityPage.tsx",
+      "sizeBytes": 4466,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/admin/ui.tsx",
+      "sizeBytes": 7193,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/support/SupportCenter.tsx",
+      "sizeBytes": 4490,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/support/TicketDetail.tsx",
+      "sizeBytes": 11931,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/support/TicketList.tsx",
+      "sizeBytes": 6480,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tasks/TaskParts.tsx",
+      "sizeBytes": 10288,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpAnalyticsReportsPage.tsx",
+      "sizeBytes": 6915,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpDashboardPage.tsx",
+      "sizeBytes": 19899,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpDirectoryPage.tsx",
+      "sizeBytes": 24471,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpDrivesAssessmentsPage.tsx",
+      "sizeBytes": 18260,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpGovernanceAuditPage.tsx",
+      "sizeBytes": 9781,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpRecruitersCommsPage.tsx",
+      "sizeBytes": 14692,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpReviewAppealsPage.tsx",
+      "sizeBytes": 6603,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpRolesEligibilityPage.tsx",
+      "sizeBytes": 17529,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpSettingsPoliciesPage.tsx",
+      "sizeBytes": 9290,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpSupportPage.tsx",
+      "sizeBytes": 5945,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/TnpVerificationPage.tsx",
+      "sizeBytes": 16572,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/components/tnp/types.ts",
+      "sizeBytes": 1594,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/src/lib/api.ts",
+      "sizeBytes": 5199,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/src/lib/brand.ts",
+      "sizeBytes": 5707,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/src/lib/telemetry.ts",
+      "sizeBytes": 3422,
+      "ext": ".ts"
+    },
+    {
+      "path": "client/src/portals/CollegeAdminPortal.tsx",
+      "sizeBytes": 71678,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/MainAdminPortal.tsx",
+      "sizeBytes": 16278,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/OtherPortals.tsx",
+      "sizeBytes": 30766,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/StudentPortal.tsx",
+      "sizeBytes": 124074,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/TnpOfficerPortal.tsx",
+      "sizeBytes": 6018,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/UniversityAdminPortal.tsx",
+      "sizeBytes": 29035,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/UniversityCollegeOverview.tsx",
+      "sizeBytes": 12802,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/DeptPortal.tsx",
+      "sizeBytes": 5355,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/StudentProfileDrawer.tsx",
+      "sizeBytes": 19484,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/actions.tsx",
+      "sizeBytes": 9762,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/shared.tsx",
+      "sizeBytes": 5928,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/batches.tsx",
+      "sizeBytes": 8262,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/drives.tsx",
+      "sizeBytes": 25693,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/mentors.tsx",
+      "sizeBytes": 13503,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/overview.tsx",
+      "sizeBytes": 20285,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/reports.tsx",
+      "sizeBytes": 8302,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/skills.tsx",
+      "sizeBytes": 19230,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/dept/pages/support.tsx",
+      "sizeBytes": 24792,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/MentorPortal.tsx",
+      "sizeBytes": 7957,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/StudentDrawer.tsx",
+      "sizeBytes": 41242,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/ui.tsx",
+      "sizeBytes": 27799,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/assessments.tsx",
+      "sizeBytes": 31216,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/attestation.tsx",
+      "sizeBytes": 40689,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/evidence.tsx",
+      "sizeBytes": 30686,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/github.tsx",
+      "sizeBytes": 20674,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/interviews.tsx",
+      "sizeBytes": 29070,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/meetings.tsx",
+      "sizeBytes": 24845,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/mentorship.tsx",
+      "sizeBytes": 24464,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/overview.tsx",
+      "sizeBytes": 21540,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/progress.tsx",
+      "sizeBytes": 39685,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/records.tsx",
+      "sizeBytes": 42864,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/tasks.tsx",
+      "sizeBytes": 32189,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/verification.tsx",
+      "sizeBytes": 8732,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/vivas.tsx",
+      "sizeBytes": 48457,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/mentor/pages/workspace.tsx",
+      "sizeBytes": 4750,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentAttestations.tsx",
+      "sizeBytes": 15765,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentCoding.tsx",
+      "sizeBytes": 26387,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentEvidence.tsx",
+      "sizeBytes": 16936,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentGrowth.tsx",
+      "sizeBytes": 19513,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentOverview.tsx",
+      "sizeBytes": 16912,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentPeople.tsx",
+      "sizeBytes": 24086,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentRecords.tsx",
+      "sizeBytes": 27379,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/StudentTasks.tsx",
+      "sizeBytes": 17938,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/src/portals/student/shared.tsx",
+      "sizeBytes": 5316,
+      "ext": ".tsx"
+    },
+    {
+      "path": "client/test-results/.last-run.json",
+      "sizeBytes": 45,
+      "ext": ".json"
+    },
+    {
+      "path": "client/test-results/browser-checks.json",
+      "sizeBytes": 470,
+      "ext": ".json"
+    },
+    {
+      "path": "docs/CampusProof_IQ_Feature_Guide.pdf",
+      "sizeBytes": 18034,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/CampusProof_IQ_Implementation_Report.pdf",
+      "sizeBytes": 7924,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/CampusProof_IQ_Implementation_Summary.pdf",
+      "sizeBytes": 6852,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/CampusProof_IQ_Requirement_Analysis_and_Launch_Readiness.pdf",
+      "sizeBytes": 25548,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/CampusProof_IQ_TPO_Redesign_Detailed_Report.pdf",
+      "sizeBytes": 20795,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/CampusProof_IQ_TPO_Redesign_Report.pdf",
+      "sizeBytes": 4888,
+      "ext": ".pdf"
+    },
+    {
+      "path": "docs/PATCH_NOTES.md",
+      "sizeBytes": 20296,
+      "ext": ".md"
+    },
+    {
+      "path": "docs/generate_requirement_analysis.py",
+      "sizeBytes": 31697,
+      "ext": ".py"
+    },
+    {
+      "path": "monitoring/prometheus.yml",
+      "sizeBytes": 127,
+      "ext": ".yml"
+    },
+    {
+      "path": "server/.dockerignore",
+      "sizeBytes": 110,
+      "ext": ""
+    },
+    {
+      "path": "server/Dockerfile",
+      "sizeBytes": 568,
+      "ext": ""
+    },
+    {
+      "path": "server/alembic.ini",
+      "sizeBytes": 68,
+      "ext": ".ini"
+    },
+    {
+      "path": "server/requirements.txt",
+      "sizeBytes": 285,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/app/__init__.py",
+      "sizeBytes": 40,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/auth.py",
+      "sizeBytes": 10495,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/db.py",
+      "sizeBytes": 17584,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/enroll_mfa.py",
+      "sizeBytes": 1543,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/fastpaths.py",
+      "sizeBytes": 13819,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/main.py",
+      "sizeBytes": 14232,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/mfa.py",
+      "sizeBytes": 2337,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/migration_head.py",
+      "sizeBytes": 1299,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/observability.py",
+      "sizeBytes": 5369,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/perf.py",
+      "sizeBytes": 4544,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/redis_store.py",
+      "sizeBytes": 878,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/schema.sql",
+      "sizeBytes": 52063,
+      "ext": ".sql"
+    },
+    {
+      "path": "server/app/security.py",
+      "sizeBytes": 7560,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/seed.py",
+      "sizeBytes": 58627,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/worker.py",
+      "sizeBytes": 1841,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/data/taxonomy_map.json",
+      "sizeBytes": 2904,
+      "ext": ".json"
+    },
+    {
+      "path": "server/app/routes/__init__.py",
+      "sizeBytes": 17,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/accreditation_routes.py",
+      "sizeBytes": 8000,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/admin_routes.py",
+      "sizeBytes": 21593,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/agent_routes.py",
+      "sizeBytes": 6891,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/ai_routes.py",
+      "sizeBytes": 25245,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/allocation_routes.py",
+      "sizeBytes": 33497,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/audit_routes.py",
+      "sizeBytes": 2334,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/auth_routes.py",
+      "sizeBytes": 19597,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/branding_routes.py",
+      "sizeBytes": 8443,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/browser_checks_routes.py",
+      "sizeBytes": 21333,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/credential_routes.py",
+      "sizeBytes": 16459,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/dept_routes.py",
+      "sizeBytes": 60567,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/fairness_routes.py",
+      "sizeBytes": 5515,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/files_routes.py",
+      "sizeBytes": 10241,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/invitation_routes.py",
+      "sizeBytes": 31341,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/jd_routes.py",
+      "sizeBytes": 6083,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/mail_proposal_routes.py",
+      "sizeBytes": 18978,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/mentor_records_routes.py",
+      "sizeBytes": 41231,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/mentor_routes.py",
+      "sizeBytes": 208258,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/perf_routes.py",
+      "sizeBytes": 410,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/placement_ops_routes.py",
+      "sizeBytes": 104861,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/policy_routes.py",
+      "sizeBytes": 2418,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/privacy_routes.py",
+      "sizeBytes": 20398,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/question_bank_routes.py",
+      "sizeBytes": 6214,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/recruiter_search_routes.py",
+      "sizeBytes": 7464,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/report_routes.py",
+      "sizeBytes": 6924,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/risk_routes.py",
+      "sizeBytes": 12312,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/roles_routes.py",
+      "sizeBytes": 133541,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/student_portal_routes.py",
+      "sizeBytes": 28026,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/student_routes.py",
+      "sizeBytes": 120507,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/support_routes.py",
+      "sizeBytes": 13164,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/routes/training_routes.py",
+      "sizeBytes": 1266,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/__init__.py",
+      "sizeBytes": 19,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/access.py",
+      "sizeBytes": 6441,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/accreditation.py",
+      "sizeBytes": 10413,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/agents.py",
+      "sizeBytes": 3602,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/ai.py",
+      "sizeBytes": 65355,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/appeal_flow.py",
+      "sizeBytes": 6810,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/attestations.py",
+      "sizeBytes": 8253,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/audit.py",
+      "sizeBytes": 16403,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/authz.py",
+      "sizeBytes": 4198,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/code_runner.py",
+      "sizeBytes": 5308,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/coding_assessments.py",
+      "sizeBytes": 26742,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/company_gaps.py",
+      "sizeBytes": 5743,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/consistency.py",
+      "sizeBytes": 20491,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/credentials.py",
+      "sizeBytes": 12568,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/department.py",
+      "sizeBytes": 58457,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/evaluations.py",
+      "sizeBytes": 16698,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/explain.py",
+      "sizeBytes": 4428,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/fairness.py",
+      "sizeBytes": 9884,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/github.py",
+      "sizeBytes": 20888,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/health.py",
+      "sizeBytes": 8769,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/inbound_mail.py",
+      "sizeBytes": 3208,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/integrations.py",
+      "sizeBytes": 22596,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/integrity.py",
+      "sizeBytes": 10220,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/jd_profile.py",
+      "sizeBytes": 11981,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/jd_scanner.py",
+      "sizeBytes": 3507,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/keysep.py",
+      "sizeBytes": 2782,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/kpis.py",
+      "sizeBytes": 11282,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/learning_path.py",
+      "sizeBytes": 6689,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/learning_tasks.py",
+      "sizeBytes": 13552,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/leetcode.py",
+      "sizeBytes": 3196,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/mail_parse.py",
+      "sizeBytes": 19040,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/mail_replies.py",
+      "sizeBytes": 3575,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/mailer.py",
+      "sizeBytes": 6866,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/mock_registration.py",
+      "sizeBytes": 2002,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/placement_outcomes.py",
+      "sizeBytes": 3724,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/policies.py",
+      "sizeBytes": 19119,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/privacy.py",
+      "sizeBytes": 16633,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/progress.py",
+      "sizeBytes": 10819,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/question_bank.py",
+      "sizeBytes": 6766,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/ratelimit.py",
+      "sizeBytes": 4225,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/reporting.py",
+      "sizeBytes": 10516,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/risk.py",
+      "sizeBytes": 10322,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/rollout.py",
+      "sizeBytes": 5505,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/skill_lifecycle.py",
+      "sizeBytes": 7288,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/stage.py",
+      "sizeBytes": 7032,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/student_portal.py",
+      "sizeBytes": 65916,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/tenancy.py",
+      "sizeBytes": 5062,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/training_impact.py",
+      "sizeBytes": 8644,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/university_overview.py",
+      "sizeBytes": 4976,
+      "ext": ".py"
+    },
+    {
+      "path": "server/app/services/university_policies.py",
+      "sizeBytes": 671,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/env.py",
+      "sizeBytes": 1154,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/script.py.mako",
+      "sizeBytes": 704,
+      "ext": ".mako"
+    },
+    {
+      "path": "server/migrations/versions/0001_baseline.py",
+      "sizeBytes": 1804,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0001_schema.sql",
+      "sizeBytes": 12046,
+      "ext": ".sql"
+    },
+    {
+      "path": "server/migrations/versions/0002_indexes.py",
+      "sizeBytes": 428,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0002_indexes.sql",
+      "sizeBytes": 1765,
+      "ext": ".sql"
+    },
+    {
+      "path": "server/migrations/versions/0003_mfa.py",
+      "sizeBytes": 506,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0004_admin_operations.py",
+      "sizeBytes": 2413,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0005_placement_enhancements.py",
+      "sizeBytes": 5238,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0006_company_mock_drives.py",
+      "sizeBytes": 865,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0007_recruiter_mock_drives.py",
+      "sizeBytes": 965,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0008_student_contact_parent_details.py",
+      "sizeBytes": 486,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0009_browser_checks.py",
+      "sizeBytes": 1840,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0010_college_admin_enhancements.py",
+      "sizeBytes": 2080,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0011_mentor_workspace.py",
+      "sizeBytes": 14867,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0012_department_coordinator.py",
+      "sizeBytes": 1774,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0013_student_portal.py",
+      "sizeBytes": 4673,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0014_invitation_campaigns.py",
+      "sizeBytes": 4215,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0015_credentials_taxonomy.py",
+      "sizeBytes": 2036,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0015_requirement_coverage_gaps.py",
+      "sizeBytes": 3630,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0016_job_postings.py",
+      "sizeBytes": 1190,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0017_agent_actions.py",
+      "sizeBytes": 1339,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0018_privacy_lifecycle.py",
+      "sizeBytes": 3173,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0019_fairness_reviews.py",
+      "sizeBytes": 956,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0020_viva_integrity.py",
+      "sizeBytes": 506,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0021_application_stage_events.py",
+      "sizeBytes": 1280,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0022_higher_studies.py",
+      "sizeBytes": 1201,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0023_leetcode_provenance.py",
+      "sizeBytes": 591,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0024_github_ownership.py",
+      "sizeBytes": 923,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0025_student_target_companies.py",
+      "sizeBytes": 781,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0026_learning_task_origin.py",
+      "sizeBytes": 775,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0027_policy_versions.py",
+      "sizeBytes": 1475,
+      "ext": ".py"
+    },
+    {
+      "path": "server/migrations/versions/0028_mock_registration_windows.py",
+      "sizeBytes": 879,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/bench_simulated.py",
+      "sizeBytes": 3208,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/conftest.py",
+      "sizeBytes": 2183,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_account_lifecycle.py",
+      "sizeBytes": 8246,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_accreditation.py",
+      "sizeBytes": 6768,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_admin_ops.py",
+      "sizeBytes": 38925,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_agent_actions.py",
+      "sizeBytes": 7331,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_appeal_flow.py",
+      "sizeBytes": 6373,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_at_risk.py",
+      "sizeBytes": 6165,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_audit.py",
+      "sizeBytes": 15740,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_audit_coverage.py",
+      "sizeBytes": 6167,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_browser_checks.py",
+      "sizeBytes": 8772,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_code_import_safety.py",
+      "sizeBytes": 7239,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_credentials.py",
+      "sizeBytes": 8513,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_dept_portal.py",
+      "sizeBytes": 18221,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_explanations.py",
+      "sizeBytes": 4456,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_fairness.py",
+      "sizeBytes": 8233,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_integrity.py",
+      "sizeBytes": 9305,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_invitations.py",
+      "sizeBytes": 16611,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_jd_profiler.py",
+      "sizeBytes": 8050,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_kpis.py",
+      "sizeBytes": 12877,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_learning_path_outcomes.py",
+      "sizeBytes": 5622,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_mail_proposals.py",
+      "sizeBytes": 10492,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_mentor_portal.py",
+      "sizeBytes": 69950,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_mentor_report_persistence.py",
+      "sizeBytes": 4620,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_mentor_security.py",
+      "sizeBytes": 19487,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_migration_head.py",
+      "sizeBytes": 1702,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_mock_drive_flow.py",
+      "sizeBytes": 6675,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_perf_misc.py",
+      "sizeBytes": 5410,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_perf_pg.py",
+      "sizeBytes": 21052,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_policy_versions.py",
+      "sizeBytes": 8503,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_privacy_lifecycle.py",
+      "sizeBytes": 11914,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_profile_provenance.py",
+      "sizeBytes": 7721,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_question_bank.py",
+      "sizeBytes": 6230,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_recruiter_flow.py",
+      "sizeBytes": 8767,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_recruiter_search.py",
+      "sizeBytes": 7288,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_requirements_fixes.py",
+      "sizeBytes": 5903,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_route.py",
+      "sizeBytes": 17813,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_security.py",
+      "sizeBytes": 12304,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_skill_lifecycle.py",
+      "sizeBytes": 8309,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_sqlite_schema.py",
+      "sizeBytes": 2550,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_stack_upgrade.py",
+      "sizeBytes": 3032,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_stage_transitions.py",
+      "sizeBytes": 7229,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_student_portal.py",
+      "sizeBytes": 28823,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_target_company_gaps.py",
+      "sizeBytes": 5955,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_tenancy.py",
+      "sizeBytes": 5308,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_tenant_isolation.py",
+      "sizeBytes": 16087,
+      "ext": ".py"
+    },
+    {
+      "path": "server/test/test_training_impact.py",
+      "sizeBytes": 7573,
+      "ext": ".py"
+    },
+    {
+      "path": "server/tools/__init__.py",
+      "sizeBytes": 0,
+      "ext": ".py"
+    },
+    {
+      "path": "server/tools/check_apis.py",
+      "sizeBytes": 4324,
+      "ext": ".py"
+    },
+    {
+      "path": "server/tools/db_latency.py",
+      "sizeBytes": 2054,
+      "ext": ".py"
+    },
+    {
+      "path": "server/uploads/02d681ec73604a36be3c701dd3ab62af.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/0d9de291fbef4d6cb52c4c04d51caa90.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/1a03f37bbfc74820a1cfba74ca4de138.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/1e6c793d4fd6463698642c69f604c18d.pdf",
+      "sizeBytes": 21,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/27fd833e2677491a8291a95bff9fc8dd.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/2a713a381bad47c0a3a9f9ac3c5024cd.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/32d0efc7cadd4a9c98d63e9d506c1573.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/3603fa2e2cf64e0f8f0daaae77a4c357.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/38fbbebe34244744bedea724c8a97349.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/3a75756232e2457086ae29db86de1914.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/521e20dc140a41919d805703054a0fdf.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/59e3480dc39641afb903024182c87fad.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/5a463da1e1ae4610b2e50d7a755d7c2f.pdf",
+      "sizeBytes": 21,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/5a89ad8434f14269b75a1a33dc953c5e.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/6027d9dfec2c44babfb269e7a7d8518f.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/6ed6597eee8c4bce8f95fcd45aa1ea0a.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/6fe105e0f105469b87873100f704a4bc.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/72bf8ee229344b21b53ade84c9e876f7.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/735bde2455b14c8dbaba90966cd2dc09.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/7d44ecb869424e3893a39eb7870a3eec.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/80391c82852f4353a722ac250b981552.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/8eb2febaa93d48d5a75ac05e15b72b1f.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/9561c99c54d343fb876191666caec1af.pdf",
+      "sizeBytes": 21,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/a13ffad14b8b41af962e433fd5ab4af8.pdf",
+      "sizeBytes": 21,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/a33d4e8073f5491eb1c3225ef1145930.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/a3edeb0818d9480fb61610ed8360d8b5.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/a42b4c268ef04da0976a129df92ddeb8.pdf",
+      "sizeBytes": 21,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/c9de363cf06a4e5cafe45639c0fe71c1.pdf",
+      "sizeBytes": 25,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/d745397fe6ab4ff19f0391af5c6fd739.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/de5410af38f14809ae4750b89fab2781.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/e27855c15c3a491fbdef4841a8503554.txt",
+      "sizeBytes": 14,
+      "ext": ".txt"
+    },
+    {
+      "path": "server/uploads/f19e209b34184932893a0e8523e27ebc.pdf",
+      "sizeBytes": 69103,
+      "ext": ".pdf"
+    },
+    {
+      "path": "server/uploads/f9ce5d2b5c3747cfb15283213075befa.txt",
+      "sizeBytes": 13,
+      "ext": ".txt"
+    }
+  ]
+}
