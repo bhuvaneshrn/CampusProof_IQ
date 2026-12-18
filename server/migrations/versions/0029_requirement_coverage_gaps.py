@@ -1,7 +1,7 @@
 """Fulfill requirement coverage gaps: Postgres RLS, per-tenant limits/keys, JD sources, minor camera guard."""
 
-revision = "0015"
-down_revision = "0014"
+revision = "0029"
+down_revision = "0028"
 branch_labels = None
 depends_on = None
 
