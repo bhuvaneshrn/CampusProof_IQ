@@ -25,7 +25,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { LandingPage } from './components/LandingPage';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { profileSetupPending } from './components/PrivacyPanels';
-import { STUDENT_NAV, STUDENT_HIDDEN_PAGES, PORTFOLIO_TABS, StudentPortal } from './portals/StudentPortal';
+import { STUDENT_NAV, STUDENT_HIDDEN_PAGES, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
 import { COLLEGE_ADMIN_NAV, CollegeAdminPortal } from './portals/CollegeAdminPortal';
 import { UNIV_ADMIN_NAV, UniversityAdminPortal } from './portals/UniversityAdminPortal';
@@ -412,10 +412,10 @@ export function App() {
         />
       )}
 
-      {!examLocked && (
+      {!examLocked && user.role !== 'student' && (
         <VoiceCommandWidget
           role={user.role}
-          navItems={user.role === 'student' ? [...navItems, ...Object.entries(STUDENT_HIDDEN_PAGES).map(([id, label]) => ({ id, label, icon: Bell })), ...PORTFOLIO_TABS.map((t) => ({ ...t, icon: Bell }))] : navItems}
+          navItems={navItems}
           onNavigate={(p) => setActivePage(p)}
           onSetDarkMode={(d) => setDarkMode(d)}
           onToggleDarkMode={() => setDarkMode((d) => !d)}
