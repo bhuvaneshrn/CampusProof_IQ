@@ -17,6 +17,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from ..auth import require_roles
 from ..services.mock_registration import registration_status, require_open
+from ..services import mock_flow
 from ..db import is_postgres, query, query_all, query_one, safe_json_parse, transaction, transactional
 from ..services.ai import (
     build_candidate_resume_pdf,
@@ -1031,6 +1032,7 @@ def get_mock_drives(current_user: dict = Depends(require_roles("student"))):
                                         "registeredAt": str(my_reg.get("registered_at") or "") or None, "qualified": bool(my_reg.get("qualified"))},
             "myAttempts": [{"id": a["id"], "date": str(a.get("created_at") or ""), **{k: v for k, v in machine_overall(a).items()}} for a in my_attempts],
             "registeredCount": sum(1 for r in regs if r["mock_drive_id"] == d["id"]),
+            "schedule": {k: v for k, v in mock_flow.start_info(d, now).items() if k in ("startsAt", "started")},
             "machineQuestions": [qb.public_question("machine", q) if isinstance(q, dict) else q for q in (safe_json_parse(d.get("machine_questions_json"), []) or [])],
             "codingQuestions": [qb.public_question("coding", q) for q in (safe_json_parse(d.get("coding_questions_json"), []) or []) if isinstance(q, dict)],
             "paragraphQuestions": safe_json_parse(d.get("paragraph_questions_json"), []),
@@ -1111,6 +1113,75 @@ def register_mock_drive(mock_drive_id: int, current_user: dict = Depends(require
     return {"registered": True, "message": f'Registered for "{mock_drive["title"]}" ({mock_drive.get("rounds_count") or 3} rounds).'}
 
 
+def _flow_context(mock_drive_id: int, current_user: dict):
+    """The drive, the student and the number of machine problems, for a student who may attend it."""
+    _, student, _ = _get_student_context(current_user["id"])
+    drive = query_one("""SELECT * FROM mock_drives WHERE id = $1 AND college_id = $2 AND COALESCE(approval_status, 'approved') = 'approved'
+                         AND COALESCE(status, 'published') NOT IN ('rejected', 'draft')""", [mock_drive_id, student["college_id"]])
+    if not drive:
+        raise HTTPException(status_code=404, detail="Mock drive not found.")
+    if not query_one("SELECT id FROM mock_registrations WHERE mock_drive_id = $1 AND student_id = $2", [mock_drive_id, student["id"]]):
+        raise HTTPException(status_code=409, detail="Register for this mock drive before attempting it.")
+    elig = _check_mock_drive_eligibility(student, drive)
+    if not elig["eligible"]:
+        failed = "; ".join(f"{r['rule']} (yours: {r['actual']})" for r in elig["reasons"] if not r["passed"])
+        raise HTTPException(status_code=403, detail=f"Not eligible to attend this mock drive: {failed}")
+    coding = [q for q in (safe_json_parse(drive.get("coding_questions_json"), []) or []) if isinstance(q, dict)]
+    return drive, student, len(coding)
+
+
+@router.get("/mock-drives/{mock_drive_id}/flow")
+def get_mock_drive_flow(mock_drive_id: int, current_user: dict = Depends(require_roles("student"))):
+    """Round order, server clocks and the scheduled-start gate for the drive the student registered for."""
+    drive, student, n_coding = _flow_context(mock_drive_id, current_user)
+    return mock_flow.flow_state(drive, student["id"], n_coding, datetime.now(timezone.utc))
+
+
+@router.post("/mock-drives/{mock_drive_id}/rounds/{round_key}/start")
+def start_mock_round(mock_drive_id: int, round_key: str, current_user: dict = Depends(require_roles("student"))):
+    drive, student, n_coding = _flow_context(mock_drive_id, current_user)
+    return mock_flow.start_round(drive, student["id"], n_coding, round_key, datetime.now(timezone.utc))
+
+
+@router.post("/mock-drives/{mock_drive_id}/rounds/{round_key}/finish")
+def finish_mock_round(mock_drive_id: int, round_key: str, body: Optional[Dict[str, Any]] = None, current_user: dict = Depends(require_roles("student"))):
+    """Close a round. The answers are kept on the server so a resumed attempt carries them over."""
+    drive, student, n_coding = _flow_context(mock_drive_id, current_user)
+    answers = body.get("answers") if isinstance(body, dict) else None
+    return mock_flow.finish_round(drive, student["id"], n_coding, round_key, datetime.now(timezone.utc), answers)
+
+
+@router.post("/mock-drives/{mock_drive_id}/coding/{problem_index}/run")
+def run_mock_coding(mock_drive_id: int, problem_index: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
+    """Run a machine-test solution against the problem's example tests, or against custom input. Not scored; the
+    hidden tests run once on submission."""
+    from ..services import code_runner
+    drive, student, n_coding = _flow_context(mock_drive_id, current_user)
+    problems = [q for q in (safe_json_parse(drive.get("coding_questions_json"), []) or []) if isinstance(q, dict)]
+    if not 0 <= problem_index < len(problems) or problem_index >= mock_flow.MAX_MACHINE_TESTS:
+        raise HTTPException(status_code=404, detail="Machine test not found.")
+    mock_flow.require_running(drive, student["id"], n_coding, f"machine_{problem_index + 1}", datetime.now(timezone.utc))
+    language = str(body.get("language") or "python")
+    code = str(body.get("code") or "")
+    if language not in code_runner.LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unsupported language.")
+    if not code.strip():
+        raise HTTPException(status_code=400, detail="Write some code first.")
+    if len(code) > 50000:
+        raise HTTPException(status_code=413, detail="Code is too long.")
+    if not code_runner.status()["configured"]:
+        raise HTTPException(status_code=503, detail="The code runner is not available right now. Your code is still saved and will be tested on submission.")
+    try:
+        if body.get("custom"):
+            return {"custom": code_runner.execute(language, code, str(body.get("stdin") or "")[:10000])}
+        tests = [t for t in (problems[problem_index].get("testCases") or []) if isinstance(t, dict)]
+        examples = [t for t in tests if not t.get("hidden")] or tests[:1]
+        rows = code_runner.run_tests(language, code, [{"input": t.get("input"), "expected": t.get("expected"), "hidden": False} for t in examples])
+        return {"tests": rows, "hiddenTestCount": max(0, len(tests) - len(examples))}
+    except code_runner.RunnerUnavailable:
+        raise HTTPException(status_code=503, detail="The code runner is not available right now.")
+
+
 @router.post("/mock-drives/{mock_drive_id}/submit", status_code=201)
 def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: dict = Depends(require_roles("student"))):
     user, student, _ = _get_student_context(current_user["id"])
@@ -1126,6 +1197,8 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     if not elig["eligible"]:
         failed = "; ".join(f"{r['rule']} (yours: {r['actual']})" for r in elig["reasons"] if not r["passed"])
         raise HTTPException(status_code=403, detail=f"Not eligible to submit this mock drive: {failed}")
+
+    mock_flow.require_started(mock_drive, datetime.now(timezone.utc))
 
     esc_count = int(body.get("escCount") or 0)
     proctoring_flagged = bool(body.get("proctoringFlagged")) or esc_count >= 2
@@ -1172,7 +1245,8 @@ def submit_mock_drive(mock_drive_id: int, body: Dict[str, Any], current_user: di
     lost_marks.extend(wrong)
 
     machine_qs = safe_json_parse(mock_drive.get("machine_questions_json"), []) or []
-    machine_total = 20 if (machine_qs or machine_code.strip()) else 0
+    # When the machine round is the timed coding problems, the old single free-text box is not part of it.
+    machine_total = 20 if (machine_code.strip() or (machine_qs and not coding_questions)) else 0
     machine_len = len(machine_code.strip())
     has_logic = any(kw in machine_code.lower() for kw in ("def ", "function ", "select ", "return ", "for ", "while ", "if "))
     if not machine_total or not machine_len:
@@ -1536,6 +1610,11 @@ def start_student_mock_interview(
         raise HTTPException(status_code=403, detail="This mock interview test is not assigned to you.")
 
     _require_drive_registration(test, student)
+    if test.get("mock_drive_id") and mock_flow.gating_enabled():
+        drive = query_one("SELECT * FROM mock_drives WHERE id = $1", [test["mock_drive_id"]])
+        n_coding = len([q for q in (safe_json_parse(drive.get("coding_questions_json"), []) or []) if isinstance(q, dict)])
+        mock_flow.require_started(drive, datetime.now(timezone.utc))
+        mock_flow.require_running(drive, student["id"], n_coding, "interview", datetime.now(timezone.utc))
     existing_sub = query_one("SELECT * FROM mock_interview_submissions WHERE test_id = $1 AND student_id = $2", [test_id, student["id"]])
     if test.get("registration_starts_at") and not existing_sub and not query_one(
         "SELECT test_id FROM mock_interview_registrations WHERE test_id = $1 AND student_id = $2",

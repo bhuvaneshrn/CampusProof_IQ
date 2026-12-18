@@ -42,7 +42,7 @@ def client(monkeypatch):
     pg_url, drop_pg = _fresh_pg_database()
     for key, value in {"APP_ENV": "development", "DATABASE_URL": pg_url or "", "REDIS_URL": "", "CELERY_BROKER_URL": "",
                        "DEMO_MODE": "false", "SEED_DEMO_DATA": "true", "AUTH_CACHE_TTL_SECONDS": "0",
-                       "DEMO_ACCOUNT_PASSWORD": secrets.token_urlsafe(24), "PUBLIC_DEMO_ACCESS": "false",
+                       "DEMO_ACCOUNT_PASSWORD": secrets.token_urlsafe(24), "PUBLIC_DEMO_ACCESS": "false", "MOCK_ENFORCE_START": "false",
                        "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode()}.items():
         monkeypatch.setenv(key, value)
     for key in ("GROQ_RESUME_API_KEY", "GROQ_CHAT_API_KEY", "GROQ_INTERVIEW_API_KEY", "DEEPGRAM_API_KEY", "GITHUB_TOKEN"):

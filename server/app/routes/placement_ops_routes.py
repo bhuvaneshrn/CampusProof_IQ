@@ -29,6 +29,7 @@ from .files_routes import UPLOAD_DIR, file_url_for
 from .student_routes import _extract_file_text
 
 from ..services import question_bank as qb
+from ..services import mock_flow
 
 router = APIRouter()
 
@@ -563,7 +564,76 @@ def mock_drive_report(
         ],
         "registrations": regs,
         "attempts": enriched_attempts,
+        "interrupted": _interrupted_attempts(md, attempts),
     }
+
+
+def _interrupted_attempts(md: dict, attempts: List[dict]) -> List[dict]:
+    """Students whose latest attempt was auto-submitted by a proctoring rule (ESC / fullscreen exit, camera) and who can be
+    let back in. Each shows the round they would restart from and the rounds they keep."""
+    coding_count = len([q for q in (safe_json_parse(md.get("coding_questions_json"), []) or []) if isinstance(q, dict)])
+    by_student: Dict[int, List[dict]] = {}
+    for a in attempts:
+        by_student.setdefault(a["student_id"], []).append(a)           # newest first
+    labels = {r["key"]: r["label"] for r in mock_flow.round_plan(coding_count)}
+    out = []
+    for sid, rows in by_student.items():
+        latest = rows[0]
+        if (latest.get("proctoring_status") or "CLEAN") not in ("COPY", "RED_FLAGGED"):
+            continue
+        info = mock_flow.interrupted_round(md["id"], sid, len(rows) - 1, coding_count)
+        out.append({"studentId": sid, "studentName": latest.get("student_name"), "rollNo": latest.get("roll_no"), "branch": latest.get("branch"),
+                    "attemptId": latest["id"], "proctoringStatus": latest.get("proctoring_status"),
+                    "resumeFrom": info["label"], "keeps": [labels.get(k, k) for k in info["finished"]]})
+    return out
+
+
+@router.post("/tnp/mock-drives/{mock_id}/students/{student_id}/resume")
+def resume_mock_attempt(
+    mock_id: int,
+    student_id: int,
+    body: Optional[Dict[str, Any]] = None,
+    current_user: dict = Depends(require_roles("tnp_officer", "college_admin")),
+):
+    """Let a student whose attempt was auto-submitted by a proctoring rule (a stray ESC, a camera warning) carry on. Rounds
+    they had already finished are kept with their answers; they restart from the round they were in, not from the start."""
+    md = get_tenant_row(current_user, "mock_drives", mock_id)
+    student = query_one(
+        "SELECT sp.id, sp.college_id, u.id AS user_id, u.name AS student_name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.id = $1 AND sp.college_id = $2",
+        [student_id, md["college_id"]])
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found in this college.")
+    attempts = query_all("SELECT * FROM mock_attempts WHERE mock_drive_id = $1 AND student_id = $2 ORDER BY id DESC", [mock_id, student_id])
+    last = attempts[0] if attempts else None
+    if not last or (last.get("proctoring_status") or "CLEAN") not in ("COPY", "RED_FLAGGED"):
+        raise HTTPException(status_code=409, detail="This student has no attempt that was auto-submitted by proctoring, so there is nothing to resume.")
+    coding_count = len([q for q in (safe_json_parse(md.get("coding_questions_json"), []) or []) if isinstance(q, dict)])
+    info = mock_flow.interrupted_round(mock_id, student_id, len(attempts) - 1, coding_count)
+    kept = mock_flow.carry_over(mock_id, student_id, len(attempts) - 1, len(attempts), info["key"], coding_count)
+    query("UPDATE mock_attempts SET proctoring_status = 'RESUMED' WHERE id = $1", [last["id"]])
+
+    if info["key"] == "interview":                       # the AI interview must be reopened too, or it would stay locked
+        sub = query_one(
+            """SELECT s.* FROM mock_interview_submissions s JOIN mock_interview_tests t ON t.id = s.test_id
+               WHERE t.mock_drive_id = $1 AND s.student_id = $2""", [mock_id, student_id])
+        if sub and sub.get("status") == "evaluated":
+            prev = safe_json_parse(sub.get("evaluation_json"), {}) or {}
+            meta = {"retakeGranted": True, "isRetest": True, "hadCopyCase": last.get("proctoring_status") == "COPY",
+                    "retakeGrantedBy": current_user["name"], "retakeCount": int(prev.get("retakeCount") or 0) + 1,
+                    "previousScore": int(sub.get("total_score") or 0), "previousProctoringStatus": last.get("proctoring_status")}
+            query("""UPDATE mock_interview_submissions SET status = 'retake_granted', questions_json = '[]', answers_json = '[]',
+                     evaluation_json = $1, total_score = 0, evaluated_at = NULL WHERE id = $2""", [json.dumps(meta), sub["id"]])
+
+    note = str((body or {}).get("reason") or "").strip()[:300]
+    from ..services import student_portal as sp
+    sp.notify_student_id(student_id, f"You can resume: {md['title']}",
+                         f"{current_user['name']} reopened your mock drive. Your finished rounds are kept; you continue from {info['label']}."
+                         + (f" Note: {note}" if note else ""), "info")
+    log_audit("MOCK_ATTEMPT_RESUMED", college_id=md["college_id"], actor_id=current_user["id"], actor_name=current_user["name"],
+              actor_role=current_user["role"], target_type="mock_drive", target_id=str(mock_id),
+              details={"studentId": student_id, "studentName": student["student_name"], "resumeFrom": info["label"], "keptRounds": kept,
+                       "previousProctoringStatus": last.get("proctoring_status"), "reason": note})
+    return {"message": f"{student['student_name']} can resume from {info['label']}.", "resumeFrom": info["label"], "keptRounds": kept}
 
 
 @router.get("/tnp/mock-drives/{mock_id}/report/pdf")

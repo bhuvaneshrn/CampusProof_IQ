@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { InterviewProctorCamera } from './InterviewProctorCamera';
+import { TimerPill, useCountdown } from './useCountdown';
+import { VoiceInputButton } from './VoiceInputButton';
 
 interface Props {
   /** The interview test (drive-linked `aiInterview`, or a standalone test) with its `submission`. */
@@ -13,13 +15,17 @@ interface Props {
   /** Reload the drive list / interview list after the server state changed. */
   onChanged: () => void | Promise<void>;
   onGoToProfile?: () => void;
+  /** Seconds left on the server's clock for this round (inside a mock drive). Without it the test's own duration applies. */
+  remainingSeconds?: number | null;
+  /** Called once the interview has been submitted (by the student or by the clock). */
+  onFinished?: () => void;
 }
 
 /**
  * AI interview round of a mock drive: starts from the resume on the profile, camera-proctored, evaluated on submit,
  * with the report shown inline in the drive.
  */
-export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAllowed, showToast, onChanged, onGoToProfile }) => {
+export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAllowed, showToast, onChanged, onGoToProfile, remainingSeconds, onFinished }) => {
   const sub = t.submission;
   const questions: any[] = sub?.questions || [];
   const evalData = sub?.evaluation;
@@ -28,6 +34,8 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
   const [busy, setBusy] = useState(false);
   const progressTimer = useRef<number>();
   const warnings = useRef({ count: 0, reason: '' });
+  const [interim, setInterim] = useState<{ index: number; text: string } | null>(null);
+  const submittedRef = useRef(false);
 
   useEffect(() => {
     const next = sub?.answers?.length ? sub.answers : Array(questions.length).fill('');
@@ -83,7 +91,9 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
           ? `3/3 proctoring warnings: interview auto-submitted (${res.totalScore}/${res.maxScore}) and marked as COPY.`
           : `Scored ${res.totalScore}/${res.maxScore}.`
       );
+      submittedRef.current = true;
       await onChanged();
+      onFinished?.();
     } catch (err: any) {
       showToast(err?.message || 'Could not submit the interview.');
     } finally {
@@ -94,6 +104,21 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
   const flagged = Boolean(evalData?.proctoringFlagged || evalData?.proctoringStatus === 'COPY');
   const ended = t.status === 'ended';
   const inProgress = !ended && questions.length > 0 && sub?.status !== 'evaluated';
+  // The clock: the server's remaining seconds inside a drive, otherwise the test's own duration from when it was opened.
+  const deadline = React.useMemo(() => {
+    if (!inProgress) return null;
+    if (typeof remainingSeconds === 'number') return Date.now() + remainingSeconds * 1000;
+    const key = `cp-interview-start-${t.id}-${sub?.id}`;
+    const started = Number(window.sessionStorage.getItem(key)) || Date.now();
+    window.sessionStorage.setItem(key, String(started));
+    return started + (Number(t.duration_minutes) || 25) * 60 * 1000;
+  }, [inProgress, remainingSeconds === null || remainingSeconds === undefined, t.id, sub?.id]);
+  const secondsLeft = useCountdown(deadline, () => {
+    if (!submittedRef.current && !busy) {
+      showToast('Time is up. Submitting your interview answers.');
+      void submit(answersRef.current);
+    }
+  });
   const canStart = !ended && sub?.status !== 'evaluated' && (questions.length === 0 || sub?.status === 'retake_granted');
 
   return (
@@ -162,7 +187,10 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
               Non-camera mode (under-18 protection: webcam monitoring is off until guardian consent is verified).
             </div>
           )}
-          <div className="text-[11px] font-semibold text-brand-ink">Strict mode: 1 attempt • camera proctored • copy/paste disabled</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-semibold text-brand-ink">Strict mode: 1 attempt • camera proctored • copy/paste disabled • speak or type</div>
+            <TimerPill seconds={secondsLeft} />
+          </div>
           {questions.map((q: any, i: number) => (
             <div key={q.id || i} className="p-3 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -171,9 +199,9 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
               </div>
               <div className="text-sm font-semibold text-[#17151B]">Q{i + 1}. {q.question}</div>
               <textarea
-                rows={3}
-                placeholder="Write your answer (paste is disabled)..."
-                value={answers[i] || ''}
+                rows={5}
+                placeholder="Type your answer in a paragraph, or press 'Speak your answer' (paste is disabled)..."
+                value={(answers[i] || '') + (interim?.index === i && interim.text ? ` ${interim.text}` : '')}
                 onPaste={(e) => { e.preventDefault(); showToast('Paste is disabled during the AI interview.'); }}
                 onCopy={(e) => e.preventDefault()}
                 onCut={(e) => e.preventDefault()}
@@ -184,8 +212,23 @@ export const DriveAiInterview: React.FC<Props> = ({ test: t, hasResume, cameraAl
                   answersRef.current = next;
                   pushProgress(next);
                 }}
-                className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
+                className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs leading-5 text-[#17151B]"
               />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <VoiceInputButton
+                  disabled={busy}
+                  onInterim={(text) => setInterim(text ? { index: i, text } : null)}
+                  onAppend={(text) => {
+                    if (!text) return;
+                    const next = [...answersRef.current];
+                    next[i] = `${next[i] ? `${next[i].trimEnd()} ` : ''}${text}`;
+                    setAnswers(next);
+                    answersRef.current = next;
+                    pushProgress(next);
+                  }}
+                />
+                <span className="text-[10.5px] text-[#7E746A]">{(answers[i] || '').trim().split(/\s+/).filter(Boolean).length} words</span>
+              </div>
             </div>
           ))}
           <div className="flex justify-end">

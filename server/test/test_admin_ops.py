@@ -25,7 +25,7 @@ def app_env(monkeypatch, tmp_path):
     for key, value in {"APP_ENV": "development", "DATABASE_URL": "", "REDIS_URL": "", "CELERY_BROKER_URL": "",
                        "DEMO_MODE": "false", "SEED_DEMO_DATA": "true", "AUTH_CACHE_TTL_SECONDS": "0",
                        "DEMO_ACCOUNT_PASSWORD": secrets.token_urlsafe(24),
-                       "PUBLIC_DEMO_ACCESS": "false",
+                       "PUBLIC_DEMO_ACCESS": "false", "MOCK_ENFORCE_START": "false",
                        "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode()}.items():
         monkeypatch.setenv(key, value)
     # Blank (not deleted): load_dotenv() in app.main must not pull real keys from server/.env into the tests.

@@ -42,7 +42,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
   const [aptCount, setAptCount] = useState('30');
   const [parCount, setParCount] = useState('2');
   const [codCount, setCodCount] = useState('2');
-  const [macCount, setMacCount] = useState('1');
+  const [macCount, setMacCount] = useState('0');
   const [itvCount, setItvCount] = useState('3');
   const [topics, setTopics] = useState('');
 
@@ -58,6 +58,12 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
   const [draftParPrompt, setDraftParPrompt] = useState('');
   const [draftCodTitle, setDraftCodTitle] = useState('');
   const [draftCodPrompt, setDraftCodPrompt] = useState('');
+  const [draftCodMarks, setDraftCodMarks] = useState('10');
+  const [draftTests, setDraftTests] = useState<{ input: string; expected: string; hidden: boolean }[]>([
+    { input: '', expected: '', hidden: false },
+    { input: '', expected: '', hidden: true },
+  ]);
+  const [codError, setCodError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -83,7 +89,7 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
       if (min12th.trim()) fd.append('minTwelfthPct', min12th.trim());
       fd.append('aptitudeCount', String(Math.max(0, Number(aptCount || 0))));
       fd.append('paragraphCount', String(Math.max(0, Number(parCount || 0))));
-      fd.append('codingCount', String(Math.max(0, Number(codCount || 0))));
+      fd.append('codingCount', String(Math.min(2, Math.max(0, Number(codCount || 0)))));
       fd.append('machineCount', String(Math.max(0, Number(macCount || 0))));
       fd.append('interviewCount', String(Math.max(0, Number(itvCount || 0))));
       if (topics.trim()) fd.append('manualTopics', topics.trim());
@@ -186,11 +192,11 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
           <input type="number" min="0" max="10" value={parCount} onChange={(e) => setParCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl text-xs border border-[#CFC4B2]" />
         </div>
         <div>
-          <label className="block text-[10px] text-[#6A6158] mb-1">Coding #</label>
-          <input type="number" min="0" max="10" value={codCount} onChange={(e) => setCodCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl text-xs border border-[#CFC4B2]" />
+          <label className="block text-[10px] text-[#6A6158] mb-1">Machine tests # (max 2)</label>
+          <input type="number" min="0" max="2" value={codCount} onChange={(e) => setCodCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl text-xs border border-[#CFC4B2]" />
         </div>
         <div>
-          <label className="block text-[10px] text-[#6A6158] mb-1">Machine #</label>
+          <label className="block text-[10px] text-[#6A6158] mb-1">Old-style text task #</label>
           <input type="number" min="0" max="5" value={macCount} onChange={(e) => setMacCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-xl text-xs border border-[#CFC4B2]" />
         </div>
         <div>
@@ -261,21 +267,53 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 items-center">
-            <input placeholder="Coding Problem Title" value={draftCodTitle} onChange={(e) => setDraftCodTitle(e.target.value)} className="px-2.5 py-1.5 rounded-lg text-xs border border-[#DFD7C8]" />
-            <input placeholder="Coding Problem Statement" value={draftCodPrompt} onChange={(e) => setDraftCodPrompt(e.target.value)} className="px-2.5 py-1.5 rounded-lg text-xs border border-[#DFD7C8]" />
-            <button
-              type="button"
-              onClick={() => {
-                if (!draftCodTitle.trim() || !draftCodPrompt.trim()) return;
-                setCodList([...codList, { id: codList.length + 1, title: draftCodTitle.trim(), difficulty: 'Medium', prompt: draftCodPrompt.trim(), starterCode: 'def solve():\n    pass\n', expectedKeywords: ['for', 'if', 'return'] }]);
-                setDraftCodTitle('');
-                setDraftCodPrompt('');
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer"
-            >
-              +Coding ({codList.length})
-            </button>
+          <div className="space-y-2 rounded-xl border border-[#DFD7C8] p-3">
+            <div className="text-xs font-bold text-[#17151B]">Machine test problems ({codList.length}/2) — each runs against its own test cases</div>
+            {codList.map((cq, i) => (
+              <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F3EFE7] p-2 text-xs">
+                <span><b>{cq.title}</b> • {cq.marks} marks • {cq.testCases.length} tests ({cq.testCases.filter((t: any) => t.hidden).length} hidden)</span>
+                <button type="button" onClick={() => setCodList(codList.filter((_, j) => j !== i))} className="cursor-pointer text-rose-700">Remove</button>
+              </div>
+            ))}
+            {codList.length < 2 && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
+                  <input placeholder="Problem title" value={draftCodTitle} onChange={(e) => setDraftCodTitle(e.target.value)} className="px-2.5 py-1.5 rounded-lg text-xs border border-[#DFD7C8] md:col-span-3" />
+                  <input type="number" min="1" max="50" placeholder="Marks" value={draftCodMarks} onChange={(e) => setDraftCodMarks(e.target.value)} className="px-2.5 py-1.5 rounded-lg text-xs border border-[#DFD7C8]" />
+                </div>
+                <textarea rows={3} placeholder="Problem statement, input format and output format" value={draftCodPrompt} onChange={(e) => setDraftCodPrompt(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg text-xs border border-[#DFD7C8]" />
+                <div className="text-[11px] font-semibold text-[#4A433C]">Test cases (input is fed to the program; the output must match the expected output). Visible tests are shown to students as examples; hidden tests are used for scoring.</div>
+                {draftTests.map((t, i) => (
+                  <div key={i} className="grid grid-cols-1 items-start gap-2 md:grid-cols-[1fr_1fr_auto_auto]">
+                    <textarea rows={2} placeholder="Input" value={t.input} onChange={(e) => setDraftTests(draftTests.map((x, j) => (j === i ? { ...x, input: e.target.value } : x)))} className="px-2.5 py-1.5 rounded-lg font-mono text-xs border border-[#DFD7C8]" />
+                    <textarea rows={2} placeholder="Expected output" value={t.expected} onChange={(e) => setDraftTests(draftTests.map((x, j) => (j === i ? { ...x, expected: e.target.value } : x)))} className="px-2.5 py-1.5 rounded-lg font-mono text-xs border border-[#DFD7C8]" />
+                    <label className="flex items-center gap-1 pt-2 text-[11px] text-[#4A433C]"><input type="checkbox" checked={t.hidden} onChange={(e) => setDraftTests(draftTests.map((x, j) => (j === i ? { ...x, hidden: e.target.checked } : x)))} /> Hidden</label>
+                    <button type="button" disabled={draftTests.length <= 2} onClick={() => setDraftTests(draftTests.filter((_, j) => j !== i))} className="cursor-pointer pt-2 text-[11px] text-rose-700 disabled:opacity-40">Remove</button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={draftTests.length >= 10} onClick={() => setDraftTests([...draftTests, { input: '', expected: '', hidden: true }])} className="px-2.5 py-1.5 rounded-lg glass-option text-xs font-semibold cursor-pointer disabled:opacity-50">+ Test case</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tests = draftTests.filter((t) => t.expected.trim() !== '');
+                      if (!draftCodTitle.trim() || !draftCodPrompt.trim()) return setCodError('Give the problem a title and a statement.');
+                      if (tests.length < 2) return setCodError('Add at least 2 test cases with an expected output.');
+                      if (!tests.some((t) => t.hidden)) return setCodError('Mark at least one test case as hidden, so scoring is not just the visible examples.');
+                      setCodError('');
+                      setCodList([...codList, { id: codList.length + 1, title: draftCodTitle.trim(), difficulty: 'Medium', prompt: draftCodPrompt.trim(), marks: Math.min(50, Math.max(1, Number(draftCodMarks) || 10)), sampleInput: (tests.find((t) => !t.hidden) || tests[0]).input, sampleOutput: (tests.find((t) => !t.hidden) || tests[0]).expected, starterCode: 'def solve():\n    pass\n\n\nsolve()\n', testCases: tests.map((t) => ({ input: t.input, expected: t.expected, hidden: t.hidden })) }]);
+                      setDraftCodTitle('');
+                      setDraftCodPrompt('');
+                      setDraftTests([{ input: '', expected: '', hidden: false }, { input: '', expected: '', hidden: true }]);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer"
+                  >
+                    Add machine test problem
+                  </button>
+                  {codError && <span role="alert" className="text-[11px] text-rose-700">{codError}</span>}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -300,8 +338,29 @@ export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = []
   );
 };
 
-export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }> = ({ report, onClose }) => {
+export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }> = ({ report: initial, onClose }) => {
+  const [fresh, setFresh] = useState<any>(null);
+  const [resuming, setResuming] = useState<number | null>(null);
+  const [notice, setNotice] = useState('');
+  const report = fresh || initial;
   if (!report) return null;
+
+  // A student auto-submitted by a stray ESC or a camera warning can be let back in. Finished rounds stay; they restart from the round they were in.
+  const resume = async (row: any) => {
+    const reason = window.prompt(`Let ${row.studentName} continue from ${row.resumeFrom}? ${row.keeps.length ? `Kept: ${row.keeps.join(', ')}. ` : ''}Add a short note (optional):`, '');
+    if (reason === null) return;
+    setResuming(row.studentId);
+    try {
+      const res = await apiRequest<any>(`/api/tnp/mock-drives/${report.mockDrive.id}/students/${row.studentId}/resume`, { method: 'POST', body: JSON.stringify({ reason }) });
+      setNotice(res.message);
+      setFresh(await apiRequest<any>(`/api/tnp/mock-drives/${report.mockDrive.id}/report`));
+    } catch (err: any) {
+      setNotice(err?.message || 'Could not resume this student.');
+    } finally {
+      setResuming(null);
+    }
+  };
+  const interrupted: any[] = report.interrupted || [];
   const md = report.mockDrive || {};
   const m = report.metrics || {};
   const top = report.topPerformers || [];
@@ -332,6 +391,30 @@ export const MockDriveReportModal: React.FC<{ report: any; onClose: () => void }
         <div className="p-3 rounded-xl glass-option">Qualified: <b className="text-brand-accent-ink">{m.qualifiedCount}</b></div>
         <div className="p-3 rounded-xl glass-option">Avg Score: <b>{m.avgScorePct}%</b></div>
       </div>
+
+      {(interrupted.length > 0 || notice) && (
+        <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+          <div className="text-xs font-bold text-[#17151B]">Auto-submitted by proctoring ({interrupted.length})</div>
+          <p className="text-[11px] text-[#4A433C]">
+            If the cause was accidental (for example pressing Esc), let the student continue. Rounds they already finished are kept with their answers; they restart only from the round they were in.
+          </p>
+          {notice && <div role="status" className="text-[11px] font-semibold text-brand-ink">{notice}</div>}
+          {interrupted.map((row: any) => (
+            <div key={row.studentId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FFFAF4] p-2 text-xs">
+              <div>
+                <b className="text-[#17151B]">{row.studentName}</b> <span className="text-[#6A6158]">({row.rollNo || '—'} • {row.branch || '—'})</span>
+                <div className="text-[11px] text-[#6A6158]">
+                  {row.proctoringStatus === 'RED_FLAGGED' ? 'Left fullscreen / pressed Esc' : 'Camera warnings'} • resumes from <b>{row.resumeFrom}</b>
+                  {row.keeps.length ? ` • keeps ${row.keeps.join(', ')}` : ' • nothing finished yet'}
+                </div>
+              </div>
+              <button type="button" disabled={resuming === row.studentId} onClick={() => void resume(row)} className="cursor-pointer rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-brand-on disabled:opacity-60">
+                {resuming === row.studentId ? 'Allowing…' : `Let ${row.studentName.split(' ')[0]} resume`}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-2">
         <div className="text-xs font-bold text-[#17151B] flex items-center gap-1.5">
