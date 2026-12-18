@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Code2, Cpu, Play, Save, Send, Sparkles, XCircle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { CodeEditor } from '../../components/CodeEditor';
 import { Btn, Card, Empty, Field, FormError, PageState, Pill, Segmented, StudentPageProps, Table, Td, Th, fmtDate, inputCls, pct, show, useStudentApi } from './shared';
 
 const STATUS_TONE: Record<string, any> = { pending: 'neutral', in_progress: 'info', submitted: 'warn', completed: 'good' };
@@ -325,28 +326,15 @@ const CodingWorkspace: React.FC<{ id: number; onBack: () => void; onToast: (m: s
                 ))}
               </div>
             )}
-            <textarea
-              aria-label={`Code for problem ${i + 1}`}
-              spellCheck={false}
+            <CodeEditor
+              ariaLabel={`Code for problem ${i + 1}`}
+              language={a.language || 'python'}
               readOnly={!editable}
               value={code[p.id] ?? ''}
-              onChange={(e) => {
-                setCode((c) => ({ ...c, [p.id]: e.target.value }));
+              onChange={(v) => {
+                setCode((c) => ({ ...c, [p.id]: v }));
                 setDirty(true);
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Tab' && editable) {
-                  e.preventDefault();
-                  const el = e.currentTarget;
-                  const s = el.selectionStart;
-                  const v = el.value.slice(0, s) + '    ' + el.value.slice(el.selectionEnd);
-                  setCode((c) => ({ ...c, [p.id]: v }));
-                  setDirty(true);
-                  requestAnimationFrame(() => el.setSelectionRange(s + 4, s + 4));
-                }
-              }}
-              rows={14}
-              className="w-full p-3 rounded-xl bg-[#17151B] text-[#F3EFE7] font-mono text-xs leading-5 border border-[#2D2824] focus:outline-none focus:border-brand"
             />
             {editable && (
               <div className="flex flex-wrap items-end gap-2">
