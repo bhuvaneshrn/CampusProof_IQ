@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Info, Scale, XCircle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { AppealModal } from './StudentEvidence';
+import { MockDriveHistory } from './StudentMockHistory';
 import { Btn, Card, Empty, PageState, Pill, Segmented, StudentPageProps, Table, Td, Th, Tone, fmtDate, pct, show, statusTone, useStudentApi } from './shared';
 
 const Delta: React.FC<{ c: any }> = ({ c }) =>
@@ -18,7 +19,7 @@ const Delta: React.FC<{ c: any }> = ({ c }) =>
 // ---------------------------------------------------------------------------------------------------------------------
 export const AssessmentHistoryPage: React.FC<StudentPageProps> = ({ onNavigate }) => {
   const { data: d, error, loading, reload } = useStudentApi<any>('/api/student/assessments');
-  const [tab, setTab] = useState('mock');
+  const [tab, setTab] = useState('history');
   const [open, setOpen] = useState<number | null>(null);
   if (!d) return <PageState loading={loading} error={error} onRetry={reload} label="your assessments" />;
   const mocks: any[] = d.mockAttempts || []; // newest first (server order)
@@ -44,11 +45,14 @@ export const AssessmentHistoryPage: React.FC<StudentPageProps> = ({ onNavigate }
         value={tab}
         onChange={setTab}
         options={[
-          { id: 'mock', label: 'Mock drives', count: mocks.length },
+          { id: 'history', label: 'Mock Drive History' },
+          { id: 'mock', label: 'Attempt details', count: mocks.length },
           { id: 'coding', label: 'Coding tests', count: (d.coding || []).length },
           { id: 'interviews', label: 'AI mock interviews', count: (d.interviews || []).length },
         ]}
       />
+
+      {tab === 'history' && <MockDriveHistory onNavigate={onNavigate} />}
 
       {tab === 'mock' &&
         (mocks.length === 0 ? (
@@ -157,7 +161,7 @@ export const AssessmentHistoryPage: React.FC<StudentPageProps> = ({ onNavigate }
 
       {tab === 'interviews' &&
         ((d.interviews || []).length === 0 ? (
-          <Empty action={<Btn onClick={() => onNavigate('mock_interview')}>Open AI mock interviews</Btn>}>No AI mock interviews yet.</Empty>
+          <Empty action={<Btn onClick={() => onNavigate('mock')}>Open mock drives</Btn>}>No AI mock interviews yet.</Empty>
         ) : (
           d.interviews.map((iv: any) => (
             <Card
@@ -198,13 +202,18 @@ export const AssessmentHistoryPage: React.FC<StudentPageProps> = ({ onNavigate }
 // ---------------------------------------------------------------------------------------------------------------------
 const STAGE_TONE: Record<string, Tone> = { Registered: 'info', Shortlisted: 'info', Interviewing: 'warn', Offered: 'good', Joined: 'good', Rejected: 'bad' };
 
-export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate }) => {
+export type DrivesView = 'available' | 'eligibility' | 'applications' | 'outcomes';
+const VIEW_FILTER: Record<DrivesView, string> = { available: 'all', eligibility: 'all', applications: 'applied', outcomes: 'applied' };
+
+export const PlacementsPage: React.FC<StudentPageProps & { view?: DrivesView }> = ({ onToast, onNavigate, view = 'available' }) => {
   const { data: d, error, loading, reload } = useStudentApi<any>('/api/student/placements');
-  const [filter, setFilter] = useState('all');
+  const [filterState, setFilter] = useState('');
+  const filter = filterState || VIEW_FILTER[view];
   const [busy, setBusy] = useState<number | null>(null);
   const [appeal, setAppeal] = useState<any>(null);
   const [openRules, setOpenRules] = useState<number | null>(null);
   if (!d) return <PageState loading={loading} error={error} onRetry={reload} label="recruitment drives" />;
+  const rulesOpen = (id: number) => view === 'eligibility' || openRules === id;
   const drives: any[] = d.drives || [];
   const shown = drives.filter((x) =>
     filter === 'all' ? true : filter === 'open' ? x.registrationOpen && !x.application : filter === 'applied' ? !!x.application : filter === 'eligible' ? x.eligible : !x.eligible
@@ -233,7 +242,7 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
+        {(view === 'available' || view === 'eligibility') ? <Segmented
           value={filter}
           onChange={setFilter}
           options={[
@@ -243,7 +252,7 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
             { id: 'eligible', label: 'Eligible', count: drives.filter((x) => x.eligible).length },
             { id: 'ineligible', label: 'Not eligible', count: drives.filter((x) => !x.eligible).length },
           ]}
-        />
+        /> : <div className="text-xs text-[#6A6158]">{view === 'applications' ? 'Drives you have registered for, with every update from the T&P Officer and recruiter.' : 'Shortlisting, interview, selection and offer updates for the drives you applied to.'}</div>}
         <div className="flex flex-wrap gap-1.5 text-[11px]">
           {Object.entries(s.stages || {}).map(([k, v]) => (
             <Pill key={k} tone={STAGE_TONE[k]}>
@@ -254,7 +263,7 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
       </div>
 
       {shown.length === 0 ? (
-        <Empty>{drives.length ? 'No drives match this filter.' : 'No recruitment drives have been published for your college yet.'}</Empty>
+        <Empty>{view === 'applications' || view === 'outcomes' ? 'You have not applied to any company drive yet. Open Available Drives to register.' : drives.length ? 'No drives match this filter.' : 'No recruitment drives have been published for your college yet.'}</Empty>
       ) : (
         shown.map((x) => {
           const app = x.application;
@@ -291,14 +300,14 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
                   </Btn>
                 )}
                 {!app && !x.registrationOpen && <Pill>Registration closed</Pill>}
-                <Btn onClick={() => setOpenRules(openRules === x.id ? null : x.id)}>{openRules === x.id ? 'Hide' : 'Why?'} eligibility rules</Btn>
+                <Btn disabled={view === 'eligibility'} onClick={() => setOpenRules(openRules === x.id ? null : x.id)}>{rulesOpen(x.id) ? 'Hide' : 'Why?'} eligibility rules</Btn>
                 {!x.eligible && (
                   <Btn onClick={() => setAppeal(x)}>
                     <Scale className="w-3.5 h-3.5" /> Appeal
                   </Btn>
                 )}
               </div>
-              {openRules === x.id && (
+              {rulesOpen(x.id) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {(x.rules || []).map((r: any, i: number) => (
                     <div key={i} className={`p-2.5 rounded-lg border text-xs ${r.passed ? 'bg-brand-accent/10 border-brand-accent/30' : 'bg-rose-600/10 border-rose-600/30'}`}>
@@ -345,7 +354,7 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
         })
       )}
 
-      <Card title="Eligibility decision history" subtitle="Recorded whenever your eligibility for a drive was evaluated and changed.">
+      {view === 'eligibility' && <Card title="Eligibility decision history" subtitle="Recorded whenever your eligibility for a drive was evaluated and changed.">
         {(d.decisions || []).length === 0 ? (
           <Empty>No decisions recorded yet.</Empty>
         ) : (
@@ -365,7 +374,7 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
             })}
           </Table>
         )}
-      </Card>
+      </Card>}
 
       {appeal && (
         <AppealModal
@@ -387,11 +396,12 @@ export const PlacementsPage: React.FC<StudentPageProps> = ({ onToast, onNavigate
 // ---------------------------------------------------------------------------------------------------------------------
 // college mock drives: grouped by academic year and month, with the eligibility basis explained
 // ---------------------------------------------------------------------------------------------------------------------
-export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) => void; onOpen: (id: number) => void; activeId: number | null }> = ({
+export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) => void; onOpen: (id: number) => void; activeId: number | null; renderInterview?: (drive: any) => React.ReactNode }> = ({
   mockData,
   onRegister,
   onOpen,
   activeId,
+  renderInterview,
 }) => {
   const drives: any[] = mockData?.mockDrives || [];
   const groups = useMemo(() => {
@@ -435,7 +445,8 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
               const reg = md.registration;
               const att = reg?.attendance;
               return (
-                <div key={md.id} className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${activeId === md.id ? 'border-brand bg-brand/5' : 'border-[#DFD7C8] bg-[#F3EFE7]'}`}>
+                <div key={md.id} className="space-y-2">
+                <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${activeId === md.id ? 'border-brand bg-brand/5' : 'border-[#DFD7C8] bg-[#F3EFE7]'}`}>
                   <div className="text-xs space-y-0.5">
                     <div className="text-sm font-semibold text-[#17151B]">{md.title}</div>
                     <div className="text-[11px] text-[#6A6158]">
@@ -466,6 +477,13 @@ export const MockDriveBoard: React.FC<{ mockData: any; onRegister: (id: number) 
                       <Btn onClick={() => onOpen(md.id)}>{activeId === md.id ? 'Selected' : 'Take mock'}</Btn>
                     )}
                   </div>
+                </div>
+                {reg && md.aiInterview && renderInterview && (
+                  <details className="ml-3 pl-3 border-l-2 border-brand/30" open={md.aiInterview.submission?.status === 'questions_generated'}>
+                    <summary className="text-xs font-semibold text-brand-ink cursor-pointer">AI interview round for this drive</summary>
+                    <div className="pt-2">{renderInterview(md)}</div>
+                  </details>
+                )}
                 </div>
               );
             })}

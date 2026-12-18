@@ -4,10 +4,10 @@ import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, XCircle } from 'lucid
 export type HealthStatus = 'healthy' | 'degraded' | 'unavailable' | 'unknown';
 
 const STATUS_STYLE: Record<HealthStatus, { label: string; className: string; Icon: React.FC<{ className?: string }> }> = {
-  healthy: { label: 'Healthy', className: 'bg-brand-accent/12 text-brand-accent-ink border-brand-accent/35', Icon: CheckCircle2 },
-  degraded: { label: 'Degraded', className: 'bg-amber-500/15 text-amber-800 border-amber-600/35', Icon: AlertTriangle },
-  unavailable: { label: 'Unavailable', className: 'bg-rose-600/12 text-rose-700 border-rose-600/35', Icon: XCircle },
-  unknown: { label: 'Unknown', className: 'bg-[#EAE3D5] text-[#4A433C] border-[#CFC4B2]', Icon: CircleHelp },
+  healthy: { label: 'Healthy', className: 'semantic-status-surface--success', Icon: CheckCircle2 },
+  degraded: { label: 'Degraded', className: 'semantic-status-surface--warning', Icon: AlertTriangle },
+  unavailable: { label: 'Unavailable', className: 'semantic-status-surface--error', Icon: XCircle },
+  unknown: { label: 'Unknown', className: 'semantic-status-surface--neutral', Icon: CircleHelp },
 };
 
 /** Health status pill. Status always comes from a measured check, never from configuration alone. */
@@ -15,7 +15,7 @@ export const StatusBadge: React.FC<{ status: HealthStatus | string; title?: stri
   const style = STATUS_STYLE[(status as HealthStatus)] || STATUS_STYLE.unknown;
   const { Icon } = style;
   return (
-    <span title={title} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${style.className}`}>
+    <span title={title} className={`semantic-status-label inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${style.className}`}>
       <Icon className="w-3.5 h-3.5" /> {style.label}
     </span>
   );
@@ -39,54 +39,60 @@ export const Panel: React.FC<{ title?: React.ReactNode; actions?: React.ReactNod
 );
 
 export const Loading: React.FC<{ label: string }> = ({ label }) => (
-  <div className="p-10 flex justify-center items-center text-xs text-[#6A6158]">
-    <Loader2 className="w-4 h-4 animate-spin mr-2" /> {label}
+  <div role="status" aria-live="polite" aria-busy="true" className="p-10 flex justify-center items-center text-xs text-[#6A6158]">
+    <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin mr-2" /> {label}
   </div>
 );
 
 export const ErrorNote: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
-  <div role="alert" className="p-3 rounded-xl bg-rose-600/10 border border-rose-600/30 text-xs text-rose-700 flex items-center justify-between gap-3">
+  <div role="alert" className="semantic-status-label p-3 rounded-xl border text-xs semantic-status-surface--error flex items-center justify-between gap-3">
     <span className="flex items-center gap-1.5">
       <AlertTriangle className="w-4 h-4 shrink-0" /> {message}
     </span>
     {onRetry && (
-      <button onClick={onRetry} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold cursor-pointer">
+      <Button type="button" onClick={onRetry} variant="danger" size="compact">
         Retry
-      </button>
+      </Button>
     )}
   </div>
 );
 
 export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="p-6 text-center text-xs text-[#6A6158] rounded-xl border border-dashed border-[#CFC4B2]">{children}</div>
+  <div role="status" className="p-6 text-center text-xs text-[#6A6158] rounded-xl border border-dashed border-[#CFC4B2]">{children}</div>
 );
 
-export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger'; busy?: boolean }> = ({
+export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'danger';
+  size?: 'default' | 'compact';
+  busy?: boolean;
+}> = ({
   variant = 'secondary',
+  size = 'default',
   busy,
   children,
   className = '',
   disabled,
   ...rest
 }) => {
-  const styles = {
-    primary: 'bg-brand-accent text-brand-accent-on hover:bg-brand-ink',
-    secondary: 'bg-transparent text-brand-accent border border-brand-accent hover:bg-brand hover:text-brand-ink',
-    danger: 'bg-brand-accent text-brand-accent-on hover:bg-brand-ink',
+  const variantClass = {
+    primary: 'ui-button--primary',
+    secondary: 'ui-button--secondary',
+    danger: 'ui-button--danger',
   }[variant];
   return (
     <button
       {...rest}
       disabled={disabled || busy}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${styles} ${className}`}
+      aria-busy={busy || undefined}
+      className={`ui-button inline-flex items-center gap-1.5 rounded-lg font-semibold cursor-pointer ui-button-size--${size} ${variantClass} ${className}`}
     >
-      {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+      {busy && <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />}
       {children}
     </button>
   );
 };
 
-export const inputClass = 'px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs text-[#17151B] focus:outline-none focus:border-brand';
+export const inputClass = 'px-3 py-2 rounded-xl border focus:outline-none';
 
 /** Timestamps from the API are UTC ("2026-12-08 10:00:00" or ISO). Show them in the viewer's local time. */
 export function formatTime(value?: string | null): string {

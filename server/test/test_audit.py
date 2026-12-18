@@ -30,7 +30,7 @@ def build_env(monkeypatch, tmp_path):
     db.query_all = db.query
     db.query_one = lambda sql, params=None: (run(sql, list(params or [])) or [None])[0]
     db.get_db_mode = lambda: "sqlite-test"
-    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn
+    db.transaction = contextlib.nullcontext; db.in_transaction = lambda: False; db.after_commit = lambda fn: fn(); db.transactional = lambda fn: fn; db.set_rls_college_id = lambda college_id: None
     pkg = types.ModuleType("app"); pkg.__path__ = [str(ROOT / "app")]; sys.modules["app"] = pkg; sys.modules["app.db"] = db
     for name, path, parent in (("app.services", None, None), ("app.routes", None, None)):
         m = types.ModuleType(name); m.__path__ = [str(ROOT / "app" / name.split(".")[1])]; sys.modules[name] = m

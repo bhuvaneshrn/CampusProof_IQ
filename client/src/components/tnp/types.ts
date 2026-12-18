@@ -38,6 +38,7 @@ export interface TnpWorkspace {
   };
   students: Array<Record<string, any>>;
   evidence: Array<Record<string, any>>;
+  resumeNameFlags?: Array<Record<string, any>>;
   aiApprovals: Array<Record<string, any>>;
   policies: Array<Record<string, any>>;
   drives: Array<Record<string, any>>;

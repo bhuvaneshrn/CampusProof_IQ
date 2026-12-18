@@ -109,3 +109,63 @@ def test_report_items_follow_the_students_own_set_and_carry_lost_marks(env):
     items = [i for i in ev.attempt_items(att, drive) if i["section"] == "aptitude"]
     assert len(items) == 30 and all(i["correct"] for i in items)
     assert [i["question"] for i in items] == [q["q"] for _, q in served]
+
+
+# ---- AI interview lives inside the drive; one resume upload; advisory resume-name check --------------------------------
+def _consent_ai(st):
+    from app.db import query
+    query("UPDATE student_profiles SET consent_json = $1 WHERE id = $2", [json.dumps({"aiProfiling": True, "dpdpAccepted": True}), st["id"]])
+
+
+def test_drive_carries_its_own_ai_interview_and_uses_the_profile_resume(env):
+    from app.db import query
+    c, st, make = env
+    did = make(40)
+    d = my_drive(c, did)
+    ai = d["aiInterview"]
+    assert ai["mock_drive_id"] == did and ai["submission"] is None
+    assert my_drive(c, did)["aiInterview"]["id"] == ai["id"]                        # created once, not per request
+    assert all(t["id"] != ai["id"] for t in c.get("/api/student/mock-interviews", headers=headers(STUDENT)).json()["tests"])   # not a separate module
+
+    query("UPDATE student_profiles SET resume_text = NULL, resume_file_url = NULL WHERE id = $1", [st["id"]])
+    r = c.post(f"/api/student/mock-interviews/{ai['id']}/start", headers=headers(STUDENT))
+    assert r.status_code == 400 and "profile" in r.text.lower()
+
+    query("UPDATE student_profiles SET resume_text = $1 WHERE id = $2", ["Backend developer. Built REST APIs with FastAPI, PostgreSQL and Docker. " * 3, st["id"]])
+    _consent_ai(st)
+    r = c.post(f"/api/student/mock-interviews/{ai['id']}/start", headers=headers(STUDENT))     # no upload in the request
+    assert r.status_code == 200, r.text
+    assert my_drive(c, did)["aiInterview"]["submission"]["questions"]
+
+
+def test_interview_requires_drive_registration(env):
+    from app.db import query
+    c, st, make = env
+    did = make(40)
+    ai = my_drive(c, did)["aiInterview"]
+    query("DELETE FROM mock_registrations WHERE mock_drive_id = $1", [did])
+    r = c.post(f"/api/student/mock-interviews/{ai['id']}/start", headers=headers(STUDENT))
+    assert r.status_code == 403
+    assert c.post(f"/api/student/mock-interviews/{ai['id']}/register", headers=headers(STUDENT)).status_code == 400
+
+
+def test_resume_name_check_is_advisory_and_ats_reuses_the_stored_resume(env):
+    from app.db import query_one
+    c, st, make = env
+    other = b"Rahul Verma\nrahul@example.com\nBackend developer. Built REST APIs with FastAPI, PostgreSQL and Docker for two internships.\n"
+    r = c.post("/api/student/resume/upload", headers=headers(STUDENT), files={"resume": ("cv.txt", other, "text/plain")}, data={"resumeText": ""})
+    assert r.status_code == 200, r.text
+    chk = r.json()["nameCheck"]
+    assert chk["status"] == "mismatch" and chk["needsAttention"] and chk["extractedName"] == "Rahul Verma"
+    assert r.json()["fileUrl"]                                                     # the upload was still accepted
+
+    s = c.get("/api/student/resume/status", headers=headers(STUDENT)).json()
+    assert s["hasResume"] and s["nameCheck"]["status"] == "mismatch"
+
+    ats = c.post("/api/student/resume/ats-score", headers=headers(STUDENT), json={"targetRole": "Backend Developer"})   # no file sent
+    assert ats.status_code == 200 and "atsScore" in ats.json()
+
+    res = c.post("/api/student/resume/name-check/resolve", headers=headers(STUDENT), json={"note": "short name"})
+    assert res.json()["nameCheck"]["needsAttention"] is False and res.json()["nameCheck"]["resolution"] == "student_confirmed"
+    flagged = query_one("SELECT resume_name_check_json FROM student_profiles WHERE id = $1", [st["id"]])
+    assert "short name" in flagged["resume_name_check_json"]

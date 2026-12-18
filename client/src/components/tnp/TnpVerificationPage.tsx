@@ -123,6 +123,31 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
 
       {subTab === 'inbox' && (
         <div className="space-y-4">
+          {(workspace.resumeNameFlags || []).length > 0 && (
+            <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+              <div className="text-sm font-bold text-[var(--status-warning)]">
+                Resumes to review ({(workspace.resumeNameFlags || []).length}): name on resume differs from the registered name
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Advisory only. Initials, name order and spelling differences are common. Check the resume before drawing any conclusion.
+              </p>
+              <div className="space-y-1.5">
+                {(workspace.resumeNameFlags || []).map((f: any) => (
+                  <div key={f.studentId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-main)]">
+                    <strong>{f.name}</strong>
+                    <span className="text-[var(--text-muted)]">{f.branch}{f.rollNo ? ` • ${f.rollNo}` : ''}</span>
+                    <span>Resume says: <strong>{f.extractedName || 'no name found'}</strong></span>
+                    <span className="semantic-status-label semantic-status-surface--warning rounded px-2 py-0.5 capitalize">{String(f.status).replace('_', ' ')}</span>
+                    {f.resolution ? (
+                      <span className="text-[var(--status-success)]">Student confirmed{f.resolutionNote ? `: "${f.resolutionNote}"` : ''}</span>
+                    ) : (
+                      <span className="text-[var(--status-error)]">Not yet reviewed by student</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={statusFilter}
@@ -226,6 +251,13 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                       Advisory
                     </span>
                   </div>
+                  {activeItem.resumeNameCheck && activeItem.resumeNameCheck.status !== 'match' && (
+                    <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-[var(--text-main)]">
+                      <strong>Name check ({String(activeItem.resumeNameCheck.status).replace('_', ' ')}):</strong> {activeItem.resumeNameCheck.message}
+                      {activeItem.resumeNameCheck.extractedName ? ` Resume: "${activeItem.resumeNameCheck.extractedName}" • Registered: "${activeItem.resumeNameCheck.registeredName}".` : ''}
+                      {activeItem.resumeNameCheck.resolution ? ' Student has confirmed it is their resume.' : ''}
+                    </div>
+                  )}
                   <p className="mt-2 text-[var(--text-muted)]">
                     {activeItem.ai_suggestion || 'Pending officer review of authenticity, issuer, and skill alignment.'}
                   </p>

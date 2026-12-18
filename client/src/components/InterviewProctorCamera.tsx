@@ -370,12 +370,12 @@ export const InterviewProctorCamera: React.FC<Props> = ({
 
       <div className="flex items-center gap-2">
         <span
-          className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
+          className={`semantic-status-label px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
             warnings >= 2
-              ? 'bg-rose-600 text-white'
+              ? 'semantic-status-surface--error'
               : warnings === 1
-              ? 'bg-amber-600 text-white'
-              : 'bg-emerald-700/15 dark:bg-emerald-500/20 text-brand-accent-ink dark:text-emerald-300'
+              ? 'semantic-status-surface--warning'
+              : 'semantic-status-surface--success'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />

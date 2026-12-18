@@ -12,6 +12,8 @@ import {
   ShieldAlert,
   Settings,
   Loader2,
+  FileSpreadsheet,
+  Flame,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { TnpWorkspace } from '../components/tnp/types';
@@ -26,6 +28,8 @@ import { TnpReviewAppealsPage } from '../components/tnp/TnpReviewAppealsPage';
 import { TnpAnalyticsReportsPage } from '../components/tnp/TnpAnalyticsReportsPage';
 import { TnpGovernanceAuditPage } from '../components/tnp/TnpGovernanceAuditPage';
 import { TnpSettingsPoliciesPage } from '../components/tnp/TnpSettingsPoliciesPage';
+import { MockResultsPanel } from '../components/MockResultsPanel';
+import { HeatmapPage } from '../components/HeatmapPage';
 
 export const TNP_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'OVERVIEW' },
@@ -37,6 +41,8 @@ export const TNP_NAV = [
   { id: 'recruiters_comms', label: 'Recruiters & Communications', icon: Building, group: 'PLACEMENT OPERATIONS' },
   { id: 'review_appeals', label: 'Review & Appeals', icon: Scale, group: 'DECISIONS' },
   { id: 'analytics', label: 'Analytics & Reports', icon: BarChart2, group: 'INSIGHTS & GOVERNANCE' },
+  { id: 'results', label: 'Mock Results', icon: FileSpreadsheet, group: 'INSIGHTS & GOVERNANCE' },
+  { id: 'heatmap', label: 'Skill Heatmap', icon: Flame, group: 'INSIGHTS & GOVERNANCE' },
   { id: 'governance', label: 'Governance & Audit', icon: ShieldAlert, group: 'INSIGHTS & GOVERNANCE' },
   { id: 'settings_policies', label: 'Settings & Policies', icon: Settings, group: 'CONFIGURATION' },
 ];
@@ -55,7 +61,6 @@ const PAGE_ALIAS: Record<string, string> = {
   mail: 'recruiters_comms',
   recruiters: 'recruiters_comms',
   leaderboards: 'analytics',
-  heatmap: 'analytics',
   fairness: 'analytics',
   reports: 'analytics',
   at_risk: 'support',
@@ -142,6 +147,10 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       {resolvedPage === 'recruiters_comms' && <TnpRecruitersCommsPage {...commonProps} />}
       {resolvedPage === 'review_appeals' && <TnpReviewAppealsPage {...commonProps} />}
       {resolvedPage === 'analytics' && <TnpAnalyticsReportsPage {...commonProps} />}
+      {resolvedPage === 'results' && <MockResultsPanel onMessage={(m) => showToast(m)} />}
+      {resolvedPage === 'heatmap' && (
+        <HeatmapPage onMessage={(m, kind) => showToast(m, kind === 'error')} />
+      )}
       {resolvedPage === 'governance' && <TnpGovernanceAuditPage {...commonProps} />}
       {resolvedPage === 'settings_policies' && <TnpSettingsPoliciesPage {...commonProps} />}
     </div>

@@ -1,7 +1,11 @@
-import { RegistrationWindowText } from '../components/MockRegistration';
+import { DriveAiInterview } from '../components/DriveAiInterview';
+import { ProfileResumeCard } from '../components/ProfileResumeCard';
 import React, { useEffect, useRef, useState } from 'react';
+import { StudentUpcoming, StudentEvents, StudentWorkshops, TargetRolesPage, CompanyFitPage } from './student/StudentExtras';
+import { TargetCompaniesPanel } from '../components/TargetCompaniesPanel';
 import { StudentCredentialsPanel } from '../components/CredentialsPanel';
-import { StudentPrivacyPanel } from '../components/PrivacyPanels';
+import { StudentPrivacyPanel, ProfileSetupCard } from '../components/PrivacyPanels';
+import { AccountSettingsPanel } from '../components/AccountSettingsModal';
 import {
   LayoutDashboard,
   User,
@@ -39,12 +43,27 @@ import {
   CalendarClock,
   LifeBuoy,
   Bell,
+  FileText,
+  Percent,
+  TrendingUp,
+  Lightbulb,
+  Calendar,
+  Ticket,
+  Briefcase,
+  ShieldCheck,
+  ClipboardList,
+  FileBarChart,
+  Route,
+  Video,
+  GraduationCap,
+  FileCheck2,
+  Eye,
+  GitBranch,
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { LeetCodeSync } from '../components/LeetCodeSync';
 import { GitHubOwnership } from '../components/GitHubOwnership';
 import { apiRequest, downloadFile } from '../lib/api';
-import { AtsResumeScorer } from '../components/AtsResumeScorer';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { InterviewProctorCamera } from '../components/InterviewProctorCamera';
@@ -59,30 +78,50 @@ import { SkillsGapPage, SkillInventory, ProgressPage } from './student/StudentGr
 import { MentorshipPage, EvaluationsPage, SupportPage, NotificationsPage } from './student/StudentPeople';
 import { AssessmentHistoryPage, PlacementsPage, MockDriveBoard } from './student/StudentRecords';
 
-export const STUDENT_NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'profile', label: 'My Profile & Resume', icon: User },
-  { id: 'evidence', label: 'Evidence Centre', icon: FolderCheck },
-  { id: 'skills', label: 'My Skills & Attestations', icon: Puzzle },
-  { id: 'gap', label: 'Target Role & Gap', icon: Target },
-  { id: 'learning', label: 'Learning Tasks', icon: BookOpen },
-  { id: 'mentorship', label: 'Mentorship', icon: Users },
-  { id: 'coding', label: 'Coding Tests', icon: Code2 },
-  { id: 'mock', label: 'College Mock Drives', icon: ClipboardCheck },
-  { id: 'mock_interview', label: 'AI Mock Interview', icon: Sparkles },
-  { id: 'evaluations', label: 'Walkthroughs & Vivas', icon: CalendarClock },
-  { id: 'assessments', label: 'Assessment History', icon: History },
-  { id: 'reports', label: 'My Progress', icon: BarChart3 },
-  { id: 'leaderboards', label: 'Annual Leaderboards', icon: Award },
-  { id: 'drives', label: 'Recruitment Drives', icon: Building2 },
-  { id: 'appeals', label: 'Appeals', icon: Scale },
-  { id: 'projects', label: 'My Projects (GitHub)', icon: Wrench },
-  { id: 'support', label: 'Support Plans', icon: LifeBuoy },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'privacy', label: 'Privacy & Consent', icon: Lock },
-  { id: 'chatbot', label: 'Ed Chat', icon: MessageSquare },
-  { id: 'consultant', label: 'Call Ed (Voice Mentor)', icon: Phone },
+/**
+ * Each sidebar entry below opens one page with a tab bar. The tab ids are the original page ids, so links, server
+ * "next actions" and voice commands that name them still land on the right tab.
+ */
+export const STUDENT_TAB_SETS: { label: string; icon: React.FC<any>; tabs: { id: string; label: string }[] }[] = [
+  { label: 'Career Portfolio', icon: FolderCheck, tabs: [
+    { id: 'skills', label: 'Skills & Attestations' }, { id: 'evidence', label: 'Evidence Centre' },
+    { id: 'projects', label: 'GitHub Projects' }, { id: 'resume', label: 'Resume' }] },
+  { label: 'Target & Gap', icon: Target, tabs: [
+    { id: 'target_roles', label: 'Target Roles' }, { id: 'target_companies', label: 'Target Companies' }, { id: 'company_fit', label: 'Company-wise Fit' },
+    { id: 'gap', label: 'Skill Gap' }, { id: 'recommendations', label: 'Recommendations' }] },
+  { label: 'Events', icon: Calendar, tabs: [
+    { id: 'events', label: 'View Events' }, { id: 'event_registrations', label: 'My Registrations' }, { id: 'event_history', label: 'Event History' }] },
+  { label: 'Company Drives', icon: Briefcase, tabs: [
+    { id: 'drives', label: 'Available Drives' }, { id: 'eligibility', label: 'Eligibility' }, { id: 'applications', label: 'Applications' },
+    { id: 'appeals', label: 'Appeals' }, { id: 'outcomes', label: 'Outcomes' }] },
+  { label: 'Mock Drives', icon: ClipboardCheck, tabs: [
+    { id: 'mock', label: 'Aptitude' }, { id: 'coding', label: 'Coding' }, { id: 'assessments', label: 'Reports & History' }] },
+  { label: 'Learning', icon: BookOpen, tabs: [
+    { id: 'learning_path', label: 'Learning Path' }, { id: 'learning', label: 'Learning Tasks' }, { id: 'mentorship', label: 'Mentorship' },
+    { id: 'evaluations', label: 'Walkthroughs & Vivas' }, { id: 'workshops', label: 'Assigned Workshops' }] },
+  { label: 'Privacy & Consent', icon: Lock, tabs: [
+    { id: 'privacy', label: 'Privacy Settings' }, { id: 'consent', label: 'Consent Management' }, { id: 'recruiter_access', label: 'Recruiter Access' }] },
 ];
+
+/** Every tab, flat: used for voice navigation. */
+export const PORTFOLIO_TABS = STUDENT_TAB_SETS.flatMap((g) => g.tabs);
+
+export const STUDENT_NAV: { id: string; label: string; icon: React.FC<any>; group: string; subgroup?: string; match?: string[] }[] = [
+  { id: 'dashboard', label: 'Home', icon: LayoutDashboard, group: '' },
+  { id: 'profile', label: 'Profile', icon: User, group: '' },   // pinned above Help & Support by the shell, not listed in the scrolling nav
+  ...STUDENT_TAB_SETS.map((g) => ({ id: g.tabs[0].id, label: g.label, icon: g.icon, group: '', match: g.tabs.map((t) => t.id) })),
+];
+
+/** Pages that have no sidebar entry but stay reachable: the bell links to notifications, the floating Ed button to chat/voice. */
+export const STUDENT_HIDDEN_PAGES: Record<string, string> = {
+  upcoming: 'Upcoming Activities',
+  reports: 'Progress',
+  notifications: 'Notifications',
+  support: 'Support Plans',
+  leaderboards: 'Annual Leaderboards',
+  chatbot: 'Ed Chat',
+  consultant: 'Call Ed (Voice Mentor)',
+};
 
 export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: string) => void }> = ({
   activePage,
@@ -96,8 +135,6 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
   // Profile / Resume state
   const [resumeDraft, setResumeDraft] = useState('');
-  const [resumeFile, setResumeFile] = useState<File | null>(null);
-  const [resumeGdriveUrl, setResumeGdriveUrl] = useState('');
   const [profCgpa, setProfCgpa] = useState('');
   const [prof12th, setProf12th] = useState('');
   const [profBacklogs, setProfBacklogs] = useState('');
@@ -146,16 +183,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const lastEscTsRef = React.useRef(0);
   const [interviewAns, setInterviewAns] = useState<string[]>(['', '', '']);
 
-  // Resume-Based AI Mock Interview Tests (Scheduled by T&P Officer)
+  // AI interviews that are not part of any mock drive (older, officer-scheduled ones). Drive interviews arrive on each drive.
   const [mockInterviewTests, setMockInterviewTests] = useState<any[]>([]);
-  const [miResumeFiles, setMiResumeFiles] = useState<Record<number, File | null>>({});
-  const [miResumeText, setMiResumeText] = useState('');
-  const [miAnswers, setMiAnswers] = useState<Record<number, string[]>>({});
-  const miAnswersRef = useRef<Record<number, string[]>>({});
-  miAnswersRef.current = miAnswers;
-  const miProgressTimerRef = useRef<Record<number, number>>({});
-  const miWarningsRef = useRef<Record<number, { count: number; reason: string }>>({});
-  const [miBusyId, setMiBusyId] = useState<number | null>(null);
 
   // Appeals
   const [appealReason, setAppealReason] = useState('');
@@ -244,105 +273,11 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     try {
       const res = await apiRequest('/api/student/mock-interviews');
       setMockInterviewTests(res.tests || []);
-      if (!miResumeText && res.studentResumeText) {
-        setMiResumeText(res.studentResumeText);
-      }
-      const initAns: Record<number, string[]> = {};
-      for (const t of res.tests || []) {
-        if (t.submission?.answers?.length) {
-          initAns[t.id] = t.submission.answers;
-        } else if (t.submission?.questions?.length) {
-          initAns[t.id] = Array(t.submission.questions.length).fill('');
-        }
-      }
-      if (Object.keys(initAns).length) {
-        setMiAnswers((prev) => ({ ...initAns, ...prev }));
-      }
     } catch {}
   };
 
-  const pushMockProgress = (
-    testId: number,
-    answers: string[],
-    totalQuestions: number,
-    warningsCount?: number,
-    warningReason?: string
-  ) => {
-    const answeredCount = answers.filter((a) => String(a || '').trim().length > 0).length;
-    const prevWarn = miWarningsRef.current[testId] || { count: 0, reason: '' };
-    const wCount = warningsCount !== undefined ? warningsCount : prevWarn.count;
-    const wReason = warningReason !== undefined ? warningReason : prevWarn.reason;
-    if (warningsCount !== undefined) {
-      miWarningsRef.current[testId] = { count: wCount, reason: wReason };
-    }
-    if (miProgressTimerRef.current[testId]) {
-      window.clearTimeout(miProgressTimerRef.current[testId]);
-    }
-    miProgressTimerRef.current[testId] = window.setTimeout(() => {
-      void apiRequest(`/api/student/mock-interviews/${testId}/progress`, {
-        method: 'POST',
-        body: JSON.stringify({
-          answeredCount,
-          totalQuestions,
-          proctoringWarnings: wCount,
-          lastWarningReason: wReason,
-          cameraActive: true,
-        }),
-      }).catch(() => {});
-    }, warningsCount !== undefined ? 50 : 1200);
-  };
-
-  const submitMockInterviewTest = async (
-    testId: number,
-    answers: string[],
-    proctoring?: { flagged: boolean; warnings: number; reason: string; events: string[] }
-  ) => {
-    setMiBusyId(testId);
-    try {
-      const res = await apiRequest<{
-        evaluation: any;
-        totalScore: number;
-        maxScore: number;
-      }>(`/api/student/mock-interviews/${testId}/submit`, {
-        method: 'POST',
-        body: JSON.stringify({
-          answers,
-          proctoringFlagged: Boolean(proctoring?.flagged),
-          proctoringWarnings: proctoring?.warnings || 0,
-          proctoringReason: proctoring?.reason || '',
-          proctoringEvents: proctoring?.events || [],
-        }),
-      });
-      setMockInterviewTests((prev) =>
-        prev.map((item) =>
-          item.id === testId
-            ? {
-                ...item,
-                submission: {
-                  ...(item.submission || {}),
-                  status: 'evaluated',
-                  total_score: res.totalScore,
-                  max_score: res.maxScore,
-                  evaluation: res.evaluation,
-                  answers,
-                },
-              }
-            : item
-        )
-      );
-      if (proctoring?.flagged) {
-        showToast(
-          `3/3 Proctoring warnings! Interview auto-submitted (${res.totalScore}/${res.maxScore}) and MARKED AS COPY.`
-        );
-      } else {
-        showToast(`Scored ${res.totalScore}/${res.maxScore} on-the-spot by Groq AI!`);
-      }
-      void loadMockInterviews();
-    } catch (err: any) {
-      showToast(err.message);
-    } finally {
-      setMiBusyId(null);
-    }
+  const reloadInterviews = async () => {
+    await Promise.all([loadMockDrives(), loadMockInterviews()]);
   };
 
   useEffect(() => {
@@ -430,6 +365,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     };
   }, [mockExamActive]);
 
+  // Ed is off limits during a mock exam: hang up any call in progress (the orb is also hidden below).
+  const endCallRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (mockExamActive && callActiveRef.current) endCallRef.current();
+  }, [mockExamActive]);
+
   if (loading || !data) {
     return (
       <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
@@ -445,10 +386,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     e.preventDefault();
     const fd = new FormData();
     fd.append('resumeText', resumeDraft);
-    if (resumeFile) fd.append('resume', resumeFile);
     const res = await apiRequest('/api/student/resume/upload', { method: 'POST', body: fd });
     setResumeDraft(res.resumeText || resumeDraft);
-    showToast('Resume uploaded & saved!');
+    showToast('Notes saved!');
     loadDashboard();
   };
 
@@ -483,6 +423,14 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       setResumeProvider(res.provider);
       showToast('Your evidence-backed ATS resume is ready!');
       await loadDashboard();
+    } catch (err: any) {
+      const msg = err?.message || 'Could not generate the resume.';
+      if (/consent|AI profiling/i.test(msg)) {
+        showToast('Generating an AI resume needs your consent. Opening Privacy settings: turn on "AI profiling".');
+        onNavigate('consent');
+      } else {
+        showToast(msg);
+      }
     } finally {
       setGeneratingResume(false);
     }
@@ -703,6 +651,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     callMutedRef.current = false;
   };
 
+  endCallRef.current = endCallWithEd;
+
   const playEdAudioAndListen = (audioDataUrl: string | null, replyText: string) => {
     if (!callActiveRef.current) return;
     setLastEdAudio(audioDataUrl);
@@ -911,12 +861,33 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
+      {(() => {
+        const set = STUDENT_TAB_SETS.find((g) => g.tabs.some((t) => t.id === activePage));
+        if (!set || mockExamActive) return null;   // no way out of a running exam through the tabs
+        return (
+          <div role="tablist" aria-label={set.label} className="flex gap-1 overflow-x-auto p-1 rounded-2xl bg-[#F3EFE7] border border-[#DFD7C8]">
+            {set.tabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={activePage === t.id}
+                onClick={() => onNavigate(t.id)}
+                className={`min-h-10 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer ${activePage === t.id ? 'bg-brand text-brand-on shadow-sm' : 'text-[#4A433C] hover:bg-[#EAE3D5]'}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* S1. DASHBOARD */}
       {activePage === 'dashboard' && <StudentOverview onToast={showToast} onNavigate={onNavigate} />}
 
       {/* S2. MY PROFILE & RESUME */}
-      {activePage === 'profile' && (
+      {(activePage === 'profile' || activePage === 'resume') && (
         <div className="space-y-6">
+          {activePage === 'profile' && <ProfileSetupCard onMessage={showToast} />}
           <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-bold text-[#17151B]">{data.user.name}</h2>
@@ -935,14 +906,18 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               >
                 <Download className="w-4 h-4" /> Download Resume PDF
               </button>
+              <button
+                onClick={() => downloadFile('/api/student/resume/latex', `${data.user.name.replace(/\s+/g, '_')}_Resume.tex`)}
+                className="px-4 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                title="LaTeX source of the same ATS-friendly resume. Compile it on Overleaf or with pdflatex."
+              >
+                <Download className="w-4 h-4" /> LaTeX (.tex)
+              </button>
             </div>
           </div>
 
-          <GitHubOwnership username={profile.github_username} verifiedUsername={profile.github_verified_username} onMessage={showToast} onDone={loadDashboard} />
-          <LeetCodeSync initialUsername={profile.leetcode_username || ''} solved={profile.leetcode_solved} source={profile.leetcode_source} syncedAt={profile.leetcode_synced_at} onMessage={showToast} onDone={loadDashboard} />
-
           {/* Academic & Interested Role Profile Settings (Synced with Recruiter Search & Drive Eligibility) */}
-          <form
+          {activePage === 'profile' && (<form
             onSubmit={async (e) => {
               e.preventDefault();
               setProfSaving(true);
@@ -1102,9 +1077,16 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 {profSaving ? 'Saving...' : 'Save & Sync Profile'}
               </button>
             </div>
-          </form>
+          </form>)}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {activePage === 'profile' && (
+            <section aria-labelledby="account-portal-title" className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+              <h3 id="account-portal-title" className="text-sm font-semibold text-[#17151B]">My Account &amp; Portal Settings</h3>
+              <AccountSettingsPanel user={{ name: data.user.name, email: data.user.email, roleLabel: 'student', collegeCode: data.college?.code, department: profile.branch }} />
+            </section>
+          )}
+
+          {activePage === 'resume' && (<div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* One-Click Evidence-Backed Resume Builder (with Optional Import) */}
             <form onSubmit={handleUploadResume} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1128,15 +1110,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
               <details className="pt-2 border-t border-[#DFD7C8] space-y-3">
                 <summary className="text-xs font-semibold text-[#4A433C] cursor-pointer select-none">
-                  Import Existing Resume / Evidence Notes (Optional)
+                  Add Evidence Notes (Optional, text only)
                 </summary>
                 <div className="pt-2 space-y-3">
-                  <input
-                    type="file"
-                    accept=".pdf,.txt,.md"
-                    onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
-                    className="text-xs text-[#4A433C] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
-                  />
                   <textarea
                     rows={5}
                     value={resumeDraft}
@@ -1148,40 +1124,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DFD7C8] text-[#17151B] text-xs font-semibold cursor-pointer"
                   >
-                    Save / Import Draft
+                    Save Notes
                   </button>
-                  <div className="pt-2 border-t border-[#DFD7C8] space-y-2">
-                    <div className="text-xs font-semibold text-[#17151B]">Or Import Google Drive Resume Link (for T&amp;P Verification)</div>
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        placeholder="https://drive.google.com/file/d/..."
-                        value={resumeGdriveUrl}
-                        onChange={(e) => setResumeGdriveUrl(e.target.value)}
-                        className="flex-1 px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!resumeGdriveUrl.trim()) return;
-                          try {
-                            const res = await apiRequest<any>('/api/student/resume/gdrive', {
-                              method: 'POST',
-                              body: JSON.stringify({ gdriveUrl: resumeGdriveUrl.trim() }),
-                            });
-                            showToast(res.message || 'Google Drive resume link submitted!');
-                            setResumeGdriveUrl('');
-                            loadDashboard();
-                          } catch (err: any) {
-                            showToast(err.message);
-                          }
-                        }}
-                        className="px-3 py-2 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold cursor-pointer shrink-0"
-                      >
-                        Import Link
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </details>
             </form>
@@ -1191,7 +1135,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[#17151B]">AI-Generated Evidence-Backed Resume Preview</h3>
                 {profile.generatedResume?.atsScore && (
-                  <span className="px-2.5 py-1 rounded-full bg-brand-accent/12 text-brand-accent-ink text-xs font-semibold">
+                  <span className="px-2.5 py-1 rounded-full bg-brand/12 text-brand-ink text-xs font-semibold">
                     ATS Score: {profile.generatedResume.atsScore}/100
                   </span>
                 )}
@@ -1234,13 +1178,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 </div>
               )}
             </div>
-          </div>
+          </div>)}
 
-          <AtsResumeScorer
-            title="ATS Score Any Resume"
-            subtitle="Upload any PDF/TXT/MD resume or paste any resume text to get an instant ATS score — independent of your logged-in profile."
-            showToast={showToast}
-          />
+          {activePage === 'resume' && <ProfileResumeCard showToast={showToast} onChanged={loadDashboard} />}
         </div>
       )}
 
@@ -1259,7 +1199,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
           <form onSubmit={handleSubmitEvidence} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
             <h3 className="text-sm font-semibold text-[#17151B]">
-              Upload Certificate, Resume, Marksheet or Any Document (Verified by College Admin & T&P)
+              Upload Certificate, Marksheet, Lab Work or Any Document (Verified by College Admin & T&P)
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <select
@@ -1268,7 +1208,6 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 className="px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
               >
                 <option value="certificate">Certificate (PDF / Image / URL)</option>
-                <option value="resume">Resume (PDF / DOCX / TXT)</option>
                 <option value="marksheet">Marksheet / Academic Transcript</option>
                 <option value="other_document">Any Other Document (Offer Letter, ID, NOC)</option>
                 <option value="github_repo">GitHub Repository (Read-only)</option>
@@ -1368,14 +1307,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <div className="flex items-center justify-between">
                     <span className="text-base font-bold text-[#17151B]">{s.name}</span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      className={`semantic-status-label px-2.5 py-0.5 rounded-full font-semibold ${
                         s.state === 'Verified'
-                          ? 'bg-brand-accent/12 text-brand-accent-ink'
+                          ? 'semantic-status-surface--success'
                           : s.state === 'Expired'
-                          ? 'bg-rose-600/12 text-rose-700'
-                          : s.state === 'Claimed'
-                          ? 'bg-[#DFD7C8] text-[#4A433C]'
-                          : 'bg-brand/12 text-brand-ink'
+                          ? 'semantic-status-surface--error'
+                          : 'semantic-status-surface--neutral'
                       }`}
                     >
                       {s.state}
@@ -1420,16 +1357,30 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 
       {/* S5. TARGET ROLE & SKILL GAP (server-computed; same definition as every other view) */}
       {activePage === 'skills' && <div className="px-1"><StudentCredentialsPanel onMessage={showToast} /></div>}
-      {activePage === 'gap' && <SkillsGapPage onToast={showToast} onNavigate={onNavigate} onGenerateTasks={handleGenerateTasks} />}
+      {activePage === 'target_roles' && <TargetRolesPage onToast={showToast} onNavigate={onNavigate} onChanged={loadDashboard} />}
+      {activePage === 'target_companies' && <div className="px-1"><TargetCompaniesPanel onMessage={showToast} /></div>}
+      {activePage === 'company_fit' && <CompanyFitPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'gap' && <SkillsGapPage view="gap" onToast={showToast} onNavigate={onNavigate} onGenerateTasks={handleGenerateTasks} />}
+      {activePage === 'recommendations' && <SkillsGapPage view="recommendations" onToast={showToast} onNavigate={onNavigate} onGenerateTasks={handleGenerateTasks} />}
+
+      {/* HOME extras */}
+      {activePage === 'upcoming' && <StudentUpcoming onToast={showToast} onNavigate={onNavigate} />}
+
+      {/* EVENTS (no backend yet: shows the missing integration instead of invented data) */}
+      {['events', 'event_registrations', 'event_history'].includes(activePage) && <StudentEvents view={activePage} onToast={showToast} onNavigate={onNavigate} />}
+
+      {/* LEARNING extras */}
+      {activePage === 'workshops' && <StudentWorkshops onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'learning_path' && <StudentTasksPage mode="path" onToast={showToast} onChanged={loadDashboard} onGenerate={handleGenerateTasks} />}
 
       {/* S6. LEARNING TASKS (mentor-assigned + learning path) */}
-      {activePage === 'learning' && <StudentTasksPage onToast={showToast} onChanged={loadDashboard} onGenerate={handleGenerateTasks} />}
+      {activePage === 'learning' && <StudentTasksPage mode="tasks" onToast={showToast} onChanged={loadDashboard} onGenerate={handleGenerateTasks} />}
 
       {/* S7. MOCK DRIVE */}
-      {activePage === 'mock' && mockData && (
+      {(activePage === 'mock' || activePage === 'mock_ai') && mockData && (
         <div className="space-y-5">
           {/* Mock drives grouped by academic year / month, with eligibility basis, registration and attendance */}
-          {!mockExamActive && (
+          {!mockExamActive && activePage === 'mock' && (
             <MockDriveBoard
               mockData={mockData}
               activeId={activeMockId}
@@ -1439,6 +1390,57 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 setMockExamActive(true);
               }}
             />
+          )}
+
+          {!mockExamActive && activePage === 'mock_ai' && (
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[#17151B]">AI interviews in your mock drives</h3>
+                <p className="text-xs text-[#6A6158]">Each AI mock interview belongs to a college mock drive. Register for the drive on the Aptitude page, then attempt its interview here. Feedback and reports are under Reports &amp; History.</p>
+              </div>
+              {(mockData.mockDrives || []).filter((md: any) => md.aiInterview).length === 0 && mockInterviewTests.length === 0 && (
+                <div className="p-6 rounded-xl border border-dashed border-[#CFC4B2] text-center text-xs text-[#6A6158]">No AI mock interviews have been scheduled for you yet.</div>
+              )}
+              {(mockData.mockDrives || []).filter((md: any) => md.aiInterview).map((md: any) => (
+                <details key={md.id} className="rounded-xl border border-[#DFD7C8] bg-[#F3EFE7] p-3">
+                  <summary className="text-xs font-semibold text-[#17151B] cursor-pointer">{md.title} • {md.scheduledDate}</summary>
+                  <div className="pt-3">
+                    <DriveAiInterview
+                      test={md.aiInterview}
+                      hasResume={Boolean(profile?.resume_text || profile?.resume_file_url)}
+                      cameraAllowed={profile?.cameraProctoringAllowed !== false}
+                      showToast={showToast}
+                      onChanged={reloadInterviews}
+                      onGoToProfile={() => onNavigate('resume')}
+                    />
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
+
+          {!mockExamActive && activePage === 'mock_ai' && mockInterviewTests.length > 0 && (
+            <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[#17151B]">Other AI interviews scheduled by your T&amp;P Officer</h3>
+                <p className="text-xs text-[#6A6158]">Not tied to a mock drive. New AI interviews appear inside the drive they belong to.</p>
+              </div>
+              {mockInterviewTests.map((t: any) => (
+                <details key={t.id} className="rounded-xl border border-[#DFD7C8] bg-[#F3EFE7] p-3">
+                  <summary className="text-xs font-semibold text-[#17151B] cursor-pointer">{t.title} • {t.scheduled_at}</summary>
+                  <div className="pt-3">
+                    <DriveAiInterview
+                      test={t}
+                      hasResume={Boolean(profile?.resume_text || profile?.resume_file_url)}
+                      cameraAllowed={profile?.cameraProctoringAllowed !== false}
+                      showToast={showToast}
+                      onChanged={reloadInterviews}
+                      onGoToProfile={() => onNavigate('resume')}
+                    />
+                  </div>
+                </details>
+              ))}
+            </div>
           )}
 
           {mockExamActive && mockEscBanner && (
@@ -1625,321 +1627,21 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
         </div>
       )}
 
-      {/* S7B. RESUME-BASED AI MOCK INTERVIEW TEST */}
-      {activePage === 'mock_interview' && (
+      {/* S8. MY PROGRESS */}
+      {activePage === 'reports' && (
         <div className="space-y-5">
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-1">
-            <h3 className="text-base font-bold text-[#17151B] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-brand-ink" /> Resume-Based Mock Interview Tests
-            </h3>
-            <p className="text-xs text-[#6A6158]">
-              Upload your resume for any scheduled test below. Personalized interview questions are generated directly from your resume, and your answers are automatically checked and scored out of 100.
-            </p>
-          </div>
-
-          {mockInterviewTests.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] text-center text-xs text-[#6A6158]">
-              No mock interview tests have been scheduled for you yet. Check back once your T&amp;P Officer schedules one.
-            </div>
-          ) : (
-            mockInterviewTests.map((t: any) => {
-              const sub = t.submission;
-              const questions = sub?.questions || [];
-              const evalData = sub?.evaluation;
-              const currentAnswers = miAnswers[t.id] || Array(questions.length).fill('');
-              return (
-                <div key={t.id} className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
-                  <div className="flex flex-wrap justify-between items-start gap-3">
-                    <div>
-                      <div className="text-base font-bold text-[#17151B]">{t.title}</div>
-                      <div className="text-xs text-[#6A6158] mt-0.5">
-                        Role: <strong className="text-brand-ink">{t.target_role}</strong> • Scheduled: {t.scheduled_at} •{' '}
-                        {t.question_count} Questions • {t.duration_minutes} mins
-                      </div>
-                      <RegistrationWindowText start={t.registration_starts_at} end={t.registration_ends_at} />
-                      {t.isRegistered && <p className="text-xs font-semibold text-brand-ink">Registered</p>}
-                      {t.instructions && <div className="text-xs text-[#4A433C] mt-1">{t.instructions}</div>}
-                    </div>
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        sub?.status === 'evaluated'
-                          ? 'bg-brand-accent/12 text-brand-accent-ink'
-                          : questions.length > 0
-                          ? 'bg-brand/12 text-brand-ink'
-                          : 'bg-[#EAE3D5] text-[#4A433C]'
-                      }`}
-                    >
-                      {t.status === 'ended' && sub?.status !== 'evaluated'
-                        ? 'Exam Ended by T&P Officer'
-                        : sub?.status === 'evaluated'
-                        ? evalData?.proctoringFlagged || evalData?.proctoringStatus === 'COPY'
-                          ? `MARKED AS COPY • Score: ${sub.total_score}/${sub.max_score}`
-                          : `Scored: ${sub.total_score}/${sub.max_score}`
-                        : sub?.status === 'retake_granted'
-                        ? 'Retest Granted — 1 Strict Attempt'
-                        : questions.length > 0
-                        ? 'Strict Attempt In Progress'
-                        : t.registrationRequired && !t.isRegistered
-                        ? 'Registration required'
-                        : 'Pending Resume Upload (1 Attempt Only)'}
-                    </span>
-                  </div>
-
-                  {t.status === 'ended' && sub?.status !== 'evaluated' && (
-                    <div className="p-3 rounded-xl bg-[#17151B]/10 border border-[#17151B]/30 text-xs text-[#17151B] font-semibold">
-                      This exam has been ended by your T&amp;P Officer. Submissions are closed.
-                    </div>
-                  )}
-
-                  {t.status !== 'ended' && sub?.status === 'retake_granted' && (
-                    <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-900 font-semibold">
-                      Retest Authorized by {evalData?.retakeGrantedBy || 'T&P Officer'} — You have been granted 1 new strict attempt. Upload/confirm your resume below to begin.
-                    </div>
-                  )}
-
-                  {t.registrationRequired && !t.isRegistered && (
-                    t.registrationStatus === 'open' ? (
-                      <button type="button" disabled={miBusyId === t.id} onClick={async () => {
-                        setMiBusyId(t.id);
-                        try {
-                          const res = await apiRequest(`/api/student/mock-interviews/${t.id}/register`, { method: 'POST' });
-                          showToast(res.message);
-                          await loadMockInterviews();
-                        } catch (err) {
-                          showToast(err instanceof Error ? err.message : 'Could not register.');
-                        } finally {
-                          setMiBusyId(null);
-                        }
-                      }} className="rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-brand-on">Register</button>
-                    ) : (
-                      <p className="text-xs font-semibold">{t.registrationStatus === 'upcoming' ? 'Registration opens soon' : 'Registration closed'}</p>
-                    )
-                  )}
-
-                  {/* Step 1: Upload / Confirm Resume & Generate Questions (Locked once questions are generated) */}
-                  {t.status !== 'ended' && (!t.registrationRequired || t.isRegistered) && sub?.status !== 'evaluated' && (questions.length === 0 || sub?.status === 'retake_granted') && (
-                    <div className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-3">
-                      <div className="text-xs font-bold text-[#17151B]">
-                        Step 1: Upload Your Resume (PDF / TXT) or Paste Resume Summary
-                      </div>
-                      <input
-                        type="file"
-                        accept=".pdf,.txt,.md,.doc,.docx"
-                        onChange={(e) => setMiResumeFiles((p) => ({ ...p, [t.id]: e.target.files?.[0] || null }))}
-                        className="text-xs text-[#4A433C] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-brand file:text-white cursor-pointer"
-                      />
-                      <textarea
-                        rows={3}
-                        value={miResumeText}
-                        onChange={(e) => setMiResumeText(e.target.value)}
-                        placeholder="Paste or edit your resume text / projects / skills here (or upload a PDF above)..."
-                        className="w-full p-2.5 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
-                      />
-                      <button
-                        type="button"
-                        disabled={miBusyId === t.id}
-                        onClick={async () => {
-                          setMiBusyId(t.id);
-                          try {
-                            const fd = new FormData();
-                            fd.append('resumeText', miResumeText);
-                            if (miResumeFiles[t.id]) fd.append('resume', miResumeFiles[t.id] as File);
-                            const res = await apiRequest(`/api/student/mock-interviews/${t.id}/start`, {
-                              method: 'POST',
-                              body: fd,
-                            });
-                            setMiAnswers((prev) => ({
-                              ...prev,
-                              [t.id]: Array((res.submission?.questions || []).length).fill(''),
-                            }));
-                            showToast('Personalized interview questions generated from your resume!');
-                            await loadMockInterviews();
-                          } catch (err: any) {
-                            showToast(err.message);
-                          } finally {
-                            setMiBusyId(null);
-                          }
-                        }}
-                        className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-xs font-semibold flex items-center gap-2 cursor-pointer"
-                      >
-                        {miBusyId === t.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                        Upload Resume &amp; Start Strict Mock Interview (1 Attempt)
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Step 2: Answer Generated Questions (Camera Proctored) */}
-                  {t.status !== 'ended' && questions.length > 0 && sub?.status !== 'evaluated' && (
-                    <div className="space-y-3">
-                      {profile?.cameraProctoringAllowed !== false ? (
-                        <InterviewProctorCamera
-                          active={activePage === 'mock_interview' && t.status !== 'ended' && questions.length > 0 && sub?.status !== 'evaluated'}
-                          testId={t.id}
-                          onWarning={(count, reason) => {
-                            showToast(`Proctoring Warning ${count}/3: ${reason}`);
-                            const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
-                            pushMockProgress(t.id, latestAns, questions.length, count, reason);
-                          }}
-                          onAutoSubmitCopy={(count, reason, events) => {
-                            const latestAns = miAnswersRef.current[t.id] || Array(questions.length).fill('');
-                            void submitMockInterviewTest(t.id, latestAns, {
-                              flagged: true,
-                              warnings: count,
-                              reason,
-                              events,
-                            });
-                          }}
-                        />
-                      ) : (
-                        <div className="p-3 rounded-xl bg-emerald-600/10 border border-emerald-600/30 text-xs text-emerald-700 font-semibold">
-                          Non-Camera Mock Interview Mode (Under-18 / Minor Protection — webcam monitoring disabled without verified guardian consent).
-                        </div>
-                      )}
-                      <div className="text-xs font-bold text-[#17151B] flex flex-wrap items-center justify-between gap-2">
-                        <span>Step 2: Answer All {questions.length} Resume-Tailored Questions</span>
-                        <span className="text-[11px] font-semibold text-brand-ink">
-                          Strict Mode: 1 Attempt • Camera Proctored • Copy/Paste Disabled
-                        </span>
-                      </div>
-                      {questions.map((q: any, qIdx: number) => (
-                        <div key={q.id || qIdx} className="p-4 rounded-xl bg-[#F3EFE7] border border-[#DFD7C8] space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="px-2 py-0.5 rounded bg-brand/12 text-brand-ink text-[10px] font-bold uppercase">
-                              {q.category || 'Technical'}
-                            </span>
-                            <span className="text-[11px] font-semibold text-[#6A6158]">{q.maxMarks || 20} Marks</span>
-                          </div>
-                          <div className="text-sm font-semibold text-[#17151B]">
-                            Q{qIdx + 1}. {q.question}
-                          </div>
-                          <textarea
-                            rows={3}
-                            placeholder="Write your detailed answer with architecture, trade-offs, and metrics (paste disabled)..."
-                            value={currentAnswers[qIdx] || ''}
-                            onPaste={(e) => {
-                              e.preventDefault();
-                              showToast('Paste is disabled during strict AI Mock Interview.');
-                            }}
-                            onCopy={(e) => e.preventDefault()}
-                            onCut={(e) => e.preventDefault()}
-                            onChange={(e) => {
-                              const nextArr = [...currentAnswers];
-                              nextArr[qIdx] = e.target.value;
-                              setMiAnswers((prev) => ({ ...prev, [t.id]: nextArr }));
-                              pushMockProgress(t.id, nextArr, questions.length);
-                            }}
-                            className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] text-xs text-[#17151B]"
-                          />
-                        </div>
-                      ))}
-
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          disabled={miBusyId === t.id}
-                          onClick={() => void submitMockInterviewTest(t.id, currentAnswers)}
-                          className="px-5 py-2.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-bold flex items-center gap-2 cursor-pointer"
-                        >
-                          {miBusyId === t.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                          Submit Answers for AI Evaluation &amp; Score
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step 3: Evaluation & Score Report */}
-                  {sub?.status === 'evaluated' && evalData && (
-                    <div
-                      className={`p-4 rounded-xl border space-y-3 ${
-                        evalData.proctoringFlagged || evalData.proctoringStatus === 'COPY'
-                          ? 'bg-rose-500/10 border-rose-500/40'
-                          : 'bg-brand-accent/10 border-brand-accent/35'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-bold uppercase tracking-wider text-brand-accent-ink">
-                            Mock Interview Result — {evalData.readinessVerdict}
-                          </div>
-                          <div className="text-2xl font-extrabold text-[#17151B]">
-                            {sub.total_score} / {sub.max_score}
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {evalData.hadCopyCase && (evalData.isRetest || (evalData.retakeCount || 0) > 0) && (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-600 text-white text-[11px] font-bold">
-                              COPY CASE RETEST{evalData.retakeCount ? ` (#${evalData.retakeCount})` : ''}
-                            </span>
-                          )}
-                          {(evalData.proctoringFlagged || evalData.proctoringStatus === 'COPY') && (
-                            <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold">
-                              MARKED AS COPY ({evalData.proctoringWarnings || 3}/3 Warnings)
-                            </span>
-                          )}
-                          <span className="px-2.5 py-1 rounded-full bg-brand-accent/15 text-brand-accent-ink text-[11px] font-semibold">
-                            {String(evalData.provider || '').startsWith('groq')
-                              ? 'Scored On-the-Spot by Groq AI'
-                              : 'Instant AI Evaluation'}
-                          </span>
-                        </div>
-                      </div>
-                      {(evalData.proctoringFlagged || evalData.proctoringStatus === 'COPY') && (
-                        <div className="p-2.5 rounded-lg bg-rose-600/10 border border-rose-600/30 text-xs text-rose-800 font-medium">
-                          Auto-submitted after 3/3 camera proctoring warnings: {evalData.proctoringReason || 'Face turned away or looking down detected.'}
-                        </div>
-                      )}
-                      <div className="text-[11px] text-[#6A6158] font-medium">
-                        Attempt Locked (1/1 Used) — Only your T&amp;P Officer can authorize a retest.
-                      </div>
-                      <p className="text-xs text-[#17151B] leading-relaxed">{evalData.overallFeedback}</p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                        <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
-                          <div className="font-bold text-brand-accent-ink mb-1">Strengths</div>
-                          <ul className="space-y-1 text-[#2D2824]">
-                            {(evalData.strengths || []).map((s: string, i: number) => (
-                              <li key={i}>• {s}</li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8]">
-                          <div className="font-bold text-brand-ink mb-1">Areas to Improve</div>
-                          <ul className="space-y-1 text-[#2D2824]">
-                            {(evalData.improvements || []).map((s: string, i: number) => (
-                              <li key={i}>• {s}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 pt-1">
-                        <div className="text-xs font-bold text-[#17151B]">Per-Question Breakdown</div>
-                        {(evalData.questionEvaluations || []).map((qe: any, idx: number) => (
-                          <div key={idx} className="p-3 rounded-lg bg-[#FFFAF4] border border-[#DFD7C8] text-xs space-y-1">
-                            <div className="flex justify-between font-semibold text-[#17151B]">
-                              <span>Q{idx + 1}. {questions[idx]?.question}</span>
-                              <span className="text-brand-accent-ink shrink-0 ml-2">{qe.score}/{qe.maxMarks}</span>
-                            </div>
-                            <div className="text-[#6A6158]">Your Answer: {sub.answers?.[idx] || '(blank)'}</div>
-                            <div className="text-brand-ink">Feedback: {qe.feedback}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+          <ProgressPage onToast={showToast} onNavigate={onNavigate} />
+          <LeaderboardsPanel />
         </div>
       )}
-
-      {/* S8. MY PROGRESS */}
-      {activePage === 'reports' && <ProgressPage onToast={showToast} onNavigate={onNavigate} />}
 
       {activePage === 'leaderboards' && <LeaderboardsPanel />}
 
       {/* S9. RECRUITMENT DRIVES & ELIGIBILITY */}
-      {activePage === 'drives' && <PlacementsPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'drives' && <PlacementsPage view="available" onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'eligibility' && <PlacementsPage view="eligibility" onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'applications' && <PlacementsPage view="applications" onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'outcomes' && <PlacementsPage view="outcomes" onToast={showToast} onNavigate={onNavigate} />}
 
       {/* S10. APPEALS */}
       {activePage === 'appeals' && (
@@ -1987,7 +1689,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       {/* New student workspace pages */}
       {activePage === 'coding' && <StudentCoding onToast={showToast} onNavigate={onNavigate} />}
       {activePage === 'assessments' && <AssessmentHistoryPage onToast={showToast} onNavigate={onNavigate} />}
-      {activePage === 'mentorship' && <MentorshipPage onToast={showToast} onNavigate={onNavigate} />}
+      {activePage === 'mentorship' && (
+        <div className="space-y-5">
+          <MentorshipPage onToast={showToast} onNavigate={onNavigate} />
+          <SupportPage onToast={showToast} onNavigate={onNavigate} />
+        </div>
+      )}
       {activePage === 'evaluations' && <EvaluationsPage onToast={showToast} onNavigate={onNavigate} />}
       {activePage === 'support' && <SupportPage onToast={showToast} onNavigate={onNavigate} />}
       {activePage === 'notifications' && <NotificationsPage onToast={showToast} onNavigate={onNavigate} />}
@@ -1995,6 +1702,8 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       {/* S11. MY PROJECTS (GITHUB LIVE VERIFICATION) */}
       {activePage === 'projects' && (
         <div className="space-y-6">
+          <GitHubOwnership username={profile.github_username} verifiedUsername={profile.github_verified_username} onMessage={showToast} onDone={loadDashboard} />
+          <LeetCodeSync initialUsername={profile.leetcode_username || ''} solved={profile.leetcode_solved} source={profile.leetcode_source} syncedAt={profile.leetcode_synced_at} onMessage={showToast} onDone={loadDashboard} />
           <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2103,7 +1812,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 <div key={p.id} className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-2">
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-bold text-[#17151B]">{p.title}</span>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-brand-accent/12 text-brand-accent-ink">{p.security_scan_status}</span>
+                    <span className="semantic-status-label semantic-status-surface--neutral text-[11px] px-2 py-0.5 rounded">{p.security_scan_status}</span>
                   </div>
                   <div className="text-xs text-[#6A6158]">NDA Declared: {p.nda_declared ? 'Yes (Protected from Recruiter code view)' : 'Public / Open'}</div>
                   <button
@@ -2125,7 +1834,9 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )}
 
       {/* S12. PRIVACY & CONSENT CENTRE */}
-      {activePage === 'privacy' && <StudentPrivacyPanel onMessage={showToast} />}
+      {activePage === 'privacy' && <StudentPrivacyPanel view="settings" onMessage={showToast} />}
+      {activePage === 'consent' && <StudentPrivacyPanel view="consent" onMessage={showToast} />}
+      {activePage === 'recruiter_access' && <StudentPrivacyPanel view="recruiter" onMessage={showToast} />}
 
       {/* S13. ED CHAT (CONVERSATIONAL MENTOR) */}
       {activePage === 'chatbot' && (
@@ -2369,7 +2080,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   className={`px-4 py-3 rounded-full text-xs font-semibold flex items-center gap-2 border transition cursor-pointer ${
                     callMuted
                       ? 'bg-brand border-brand text-brand-on'
-                      : 'bg-[#24202B] hover:bg-[#322D3B] border-[#3D3747] text-[#FFFAF4]'
+                      : 'bg-[#24202B] hover:bg-[var(--primary)] border-[#3D3747] text-[#FFFAF4]'
                   }`}
                 >
                   {callMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-brand-accent-ink" />}
@@ -2400,7 +2111,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   type="button"
                   onClick={toggleSpeakerMute}
                   title={speakerMuted ? 'Turn Speaker On' : 'Mute Speaker'}
-                  className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[var(--primary)] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold flex items-center gap-2 cursor-pointer"
                 >
                   {speakerMuted ? <VolumeX className="w-4 h-4 text-brand" /> : <Volume2 className="w-4 h-4 text-brand-accent-ink" />}
                   {speakerMuted ? 'Speaker Off' : 'Speaker On'}
@@ -2410,7 +2121,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                   <button
                     type="button"
                     onClick={() => new Audio(lastEdAudio).play().catch(() => {})}
-                    className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[#322D3B] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold cursor-pointer"
+                    className="px-4 py-3 rounded-full bg-[#24202B] hover:bg-[var(--primary)] border border-[#3D3747] text-[#FFFAF4] text-xs font-semibold cursor-pointer"
                   >
                     Replay
                   </button>
@@ -2459,12 +2170,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       )}
 
       {/* Floating Persistent Revolving Ed Voice Orb (visible across all student pages when on call or quick-launch) */}
-      {activePage !== 'consultant' && (
+      {activePage !== 'consultant' && !mockExamActive && (
         <div className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-3 py-2 rounded-full bg-[#17151B]/95 border border-[#363040] text-[#FFFAF4] shadow-2xl backdrop-blur">
           <button
             type="button"
             onClick={() => (callStatus === 'idle' ? (onNavigate('consultant'), startCallWithEd()) : onNavigate('consultant'))}
-            className="flex items-center gap-2.5 cursor-pointer group"
+            className="min-h-11 flex items-center gap-2.5 cursor-pointer group"
             title={callStatus === 'idle' ? 'Call Ed (Voice Mentor)' : 'Open Ed Voice Call'}
           >
             <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
@@ -2501,13 +2212,23 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
             </div>
           </button>
 
+          <button
+            type="button"
+            onClick={() => onNavigate('chatbot')}
+            aria-label="Chat with Ed"
+            title="Chat with Ed"
+            className="p-2 rounded-full bg-[#24202B] hover:bg-[var(--primary)] text-brand-accent-ink cursor-pointer min-h-9 min-w-9 flex items-center justify-center"
+          >
+            <MessageSquare className="w-4 h-4" />
+          </button>
+
           {callStatus !== 'idle' && (
             <>
               <button
                 type="button"
                 onClick={toggleCallMicMute}
                 className={`p-2 rounded-full cursor-pointer ${
-                  callMuted ? 'bg-brand text-brand-on' : 'bg-[#24202B] hover:bg-[#322D3B] text-brand-accent-ink'
+                  callMuted ? 'bg-brand text-brand-on' : 'bg-[#24202B] hover:bg-[var(--primary)] text-brand-accent-ink'
                 }`}
                 title={callMuted ? 'Unmute' : 'Mute'}
               >

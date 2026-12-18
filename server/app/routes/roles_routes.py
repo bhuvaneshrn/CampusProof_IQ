@@ -170,6 +170,13 @@ def tnp_workspace(
             }
         )
 
+    from ..services.resume_identity import public_check
+    _name_checks = {}
+    for _s in student_list:
+        _chk = public_check(safe_json_parse(_s.get("resume_name_check_json"), None))
+        if _chk:
+            _name_checks[_s["id"]] = _chk
+
     # Measured from ingested job descriptions and the college's own drives; no built-in demand figures.
     from ..services.jd_profile import build_profile
     _profile = build_profile(college_id)
@@ -343,8 +350,13 @@ def tnp_workspace(
                 "fileAvailable": file_available(e.get("file_url")),
                 "linkedSkills": safe_json_parse(e.get("linked_skills_json"), []),
                 "githubAnalysis": safe_json_parse(e.get("github_analysis_json"), None),
+                "resumeNameCheck": _name_checks.get(e["student_id"]) if e.get("type") == "resume" else None,
             }
             for e in evidence
+        ],
+        "resumeNameFlags": [
+            {"studentId": s["id"], "name": s["name"], "branch": s.get("branch"), "rollNo": s.get("roll_no"), **_name_checks[s["id"]]}
+            for s in student_list if s["id"] in _name_checks and _name_checks[s["id"]].get("needsReview")
         ],
         "aiApprovals": ai_approvals,
         "policies": [{**p, "allowedBranches": safe_json_parse(p.get("allowed_branches_json"), [])} for p in policies],

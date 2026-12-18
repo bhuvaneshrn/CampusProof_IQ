@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   Flame,
   GitBranch,
+  ClipboardCheck,
   GraduationCap,
   HeartHandshake,
   Layers,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Filter, MentorContext } from '../mentor/ui';
 import { GitHubInspector } from '../../components/GitHubInspector';
-import { DeptContext } from './shared';
+import { DeptContext, useDept } from './shared';
 import { DashboardPage, StudentsPage } from './pages/overview';
 import { SupportPage } from './pages/support';
 import { SkillsPage } from './pages/skills';
@@ -24,16 +25,20 @@ import { BatchesPage } from './pages/batches';
 import { MentorsPage } from './pages/mentors';
 import { ReportsPage } from './pages/reports';
 import { StudentProfileDrawer } from './StudentProfileDrawer';
+import { MockResultsPanel } from '../../components/MockResultsPanel';
+import { CohortHeatmapPanel } from '../../components/CohortHeatmapPanel';
 
 export const DEPT_NAV: { id: string; label: string; icon: React.FC<any>; group: string }[] = [
   { id: 'dashboard', label: 'Department Dashboard', icon: LayoutDashboard, group: 'Overview' },
   { id: 'students', label: 'Student Directory & Progress', icon: Users, group: 'Overview' },
   { id: 'support', label: 'Student Support & Interventions', icon: HeartHandshake, group: 'Student Support' },
   { id: 'mentors', label: 'Mentor Coordination', icon: UserPlus, group: 'Student Support' },
+  { id: 'cohort_heatmap', label: 'Cohort Skill Heatmap', icon: Flame, group: 'Skills' },
   { id: 'skills', label: 'Skill Heatmap & Gap Analysis', icon: Flame, group: 'Skills' },
   { id: 'git_verify', label: 'GitHub Project Verification', icon: GitBranch, group: 'Skills' },
   { id: 'drives_mock', label: 'College Mock Drives', icon: GraduationCap, group: 'Placement Drives' },
   { id: 'drives_company', label: 'Company Recruitment Drives', icon: Briefcase, group: 'Placement Drives' },
+  { id: 'results', label: 'Results', icon: ClipboardCheck, group: 'Placement Drives' },
   { id: 'drive_analytics', label: 'Drive Analytics', icon: BarChart3, group: 'Placement Drives' },
   { id: 'leaderboards', label: 'Annual Leaderboards', icon: Trophy, group: 'Placement Drives' },
   { id: 'batches', label: 'Batches & Associations', icon: Layers, group: 'Administration' },
@@ -56,6 +61,14 @@ const PAGES: Record<string, React.FC<{ filter: Filter }>> = {
   ),
   drives_mock: MockDrivesPage,
   drives_company: CompanyDrivesPage,
+  cohort_heatmap: () => {
+    const { notify, openStudent } = useDept();
+    return <CohortHeatmapPanel onMessage={notify} onOpenStudent={openStudent} />;
+  },
+  results: () => {
+    const { notify } = useDept();
+    return <MockResultsPanel onMessage={notify} />;
+  },
   drive_analytics: AnalyticsPage,
   leaderboards: LeaderboardPage,
   batches: BatchesPage,

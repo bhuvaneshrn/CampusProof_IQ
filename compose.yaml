@@ -17,6 +17,7 @@ x-backend: &backend
     GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-}
     GROQ_INTERVIEW_MODEL: ${GROQ_INTERVIEW_MODEL:-}
     DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+    CODE_RUNNER_URL: ${CODE_RUNNER_URL:-}
 
 services:
   redis:
@@ -76,6 +77,19 @@ services:
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
 
+  # Sandbox that runs students' code (Piston). Opt-in: `docker compose --profile coderunner up -d`, then set
+  # CODE_RUNNER_URL=http://coderunner:2000 in .env and install runtimes with scripts/install_code_runtimes.py.
+  # It runs arbitrary code, so it is never published beyond loopback and only the API reaches it over the Compose network.
+  coderunner:
+    image: ghcr.io/engineer-man/piston
+    profiles: ["coderunner"]
+    privileged: true
+    volumes:
+      - piston-data:/piston
+    ports:
+      - "127.0.0.1:2000:2000"
+    restart: unless-stopped
+
   prometheus:
     image: prom/prometheus:v3.5.0
     profiles: ["monitoring"]
@@ -90,3 +104,4 @@ volumes:
   redis-data:
   uploads:
   monitoring-data:
+  piston-data:

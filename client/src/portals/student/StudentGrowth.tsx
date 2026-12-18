@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { WhyBox } from '../../components/WhyBox';
-import { TargetCompaniesPanel } from '../../components/TargetCompaniesPanel';
 import { LearningOutcomesPanel } from '../../components/LearningOutcomesPanel';
 import { Info, Table2, LineChart as LineIcon } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -10,7 +9,7 @@ const GAP_TONE: Record<string, Tone> = { verified: 'good', awaiting_verification
 const SKILL_TONE: Record<string, Tone> = { verified: 'good', pending: 'info', self_declared: 'neutral', ai_inferred: 'neutral', expired: 'bad' };
 
 /** Target-role gap analysis. One definition of "open gap", computed by the server and shared with every portal. */
-export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (role: string) => void }> = ({ onNavigate, onGenerateTasks }) => {
+export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (role: string) => void; view?: 'gap' | 'recommendations' }> = ({ onNavigate, onGenerateTasks, view = 'gap' }) => {
   const [role, setRole] = useState('');
   const { data, error, loading, reload } = useStudentApi<any>(`/api/student/skills/analysis${role ? `?role=${encodeURIComponent(role)}` : ''}`, [role]);
   if (!data) return <PageState loading={loading} error={error} onRetry={reload} label="your skill analysis" />;
@@ -21,8 +20,7 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
 
   return (
     <div className="space-y-5">
-      <TargetCompaniesPanel />
-      <LearningOutcomesPanel />
+      {view === 'recommendations' && <LearningOutcomesPanel />}
       <Card
         title="Target role"
         actions={
@@ -58,7 +56,7 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
         {role && role !== data.roles?.[0] && <div className="text-[11px] text-[#7E746A]">Viewing a different role does not change your saved target role (edit it in your profile).</div>}
       </Card>
 
-      <Card title={`Skill-by-skill for ${show(g.targetRole)}`} subtitle="Every required skill appears once, with the reason for its category.">
+      {view === 'gap' && (<Card title={`Skill-by-skill for ${show(g.targetRole)}`} subtitle="Every required skill appears once, with the reason for its category.">
         {items.length === 0 ? (
           <Empty>No skill requirements are defined for this role.</Empty>
         ) : (
@@ -78,9 +76,14 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
               ))}
           </Table>
         )}
-      </Card>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Btn onClick={() => onNavigate('learning_path')}>Open my learning path</Btn>
+          <Btn onClick={() => onNavigate('learning')}>Learning tasks</Btn>
+          <Btn onClick={() => onNavigate('workshops')}>Assigned workshops</Btn>
+        </div>
+      </Card>)}
 
-      <Card title="Recommended next steps">
+      {view === 'recommendations' && (<Card title="Recommended next steps">
         {(data.recommendations || []).length === 0 ? (
           <Empty>No recommendations — every required skill is verified.</Empty>
         ) : (
@@ -99,7 +102,12 @@ export const SkillsGapPage: React.FC<StudentPageProps & { onGenerateTasks?: (rol
             ))}
           </ul>
         )}
-      </Card>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Btn onClick={() => onNavigate('workshops')}>Relevant workshops</Btn>
+          <Btn onClick={() => onNavigate('learning_path')}>Learning path</Btn>
+          <Btn onClick={() => onNavigate('drives')}>Relevant opportunities</Btn>
+        </div>
+      </Card>)}
     </div>
   );
 };

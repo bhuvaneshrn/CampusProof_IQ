@@ -173,7 +173,7 @@ export const LandingPage: React.FC<Props> = ({ onComplete }) => {
             onClick={toggleMute}
             aria-label={muted ? 'Unmute' : 'Mute'}
             title={muted ? 'Unmute' : 'Mute'}
-            className="p-2.5 rounded-full bg-white/70 hover:bg-white backdrop-blur border border-[#DFD7C8] text-[#17151B] shadow-sm transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
+            className="p-2.5 rounded-full bg-white/70 hover:bg-[var(--surface-elevated)] backdrop-blur border border-[#DFD7C8] text-[#17151B] shadow-sm transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-4 h-4" />

@@ -334,6 +334,9 @@ def register(
                        VALUES ($1,$2,'resume','Uploaded Student Resume',$3,'Pending','Ready for Groq AI Resume Enhancement & Skill Extraction')""",
                     [student_id, college["id"], file_url],
                 )
+                from ..services.resume_identity import check_resume_name
+                name_check = check_resume_name(name, combined_resume, readable=bool(combined_resume))
+                query("UPDATE student_profiles SET resume_name_check_json = $1 WHERE id = $2", [json.dumps(name_check), student_id])
 
             log_audit(
                 "STUDENT_SELF_REGISTERED",
