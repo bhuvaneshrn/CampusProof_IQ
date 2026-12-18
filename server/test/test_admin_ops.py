@@ -605,3 +605,8 @@ def test_account_management_stays_inside_the_callers_tenant(app_env):
     assert made.status_code == 201, made.text
     assert query_one("SELECT university_id FROM users WHERE email = 'newmentor@example.test'")["university_id"] == uni2
     assert app_env.post("/api/admin/users", headers=headers(MAIN), json={**create, "email": "rejected@example.test", "role": "superuser"}).status_code == 400
+
+
+def test_root_answers_head_probes_as_well_as_get(app_env):
+    assert app_env.get("/").status_code == 200
+    assert app_env.head("/").status_code == 200

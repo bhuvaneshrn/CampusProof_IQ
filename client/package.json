@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev -p 5173",
     "build": "next build",
-    "start": "next start -p 5173",
+    "start": "node scripts/start-standalone.mjs",
     "test:e2e": "playwright test --project=chrome",
     "test:browsers": "playwright test"
   },

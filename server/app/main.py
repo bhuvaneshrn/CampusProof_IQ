@@ -332,7 +332,7 @@ async def http_exception_handler(
 # HEALTH CHECK
 # --------------------------------------------------
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)   # HEAD: port probes and health checks
 def root():
     return {
         "status": "running",
