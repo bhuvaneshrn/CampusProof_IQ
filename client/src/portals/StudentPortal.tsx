@@ -1,3 +1,4 @@
+import { CodeEditor } from '../components/CodeEditor';
 import { DriveAiInterview } from '../components/DriveAiInterview';
 import { ProfileResumeCard } from '../components/ProfileResumeCard';
 import React, { useEffect, useRef, useState } from 'react';
@@ -1541,11 +1542,18 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                         <div className="text-[#6A6158] mt-1">{mq.prompt}</div>
                       </div>
                     ))}
-                    <textarea
-                      rows={8}
+                    <CodeEditor
+                      ariaLabel="Machine round code"
+                      height={300}
+                      language={
+                        /\b(sql|select|query|postgres)/i.test(
+                          (activeMock.machineQuestions || []).map((mq: any) => `${mq.title} ${mq.prompt}`).join(' ') + ' ' + machineCode,
+                        )
+                          ? 'sql'
+                          : 'python'
+                      }
                       value={machineCode}
-                      onChange={(e) => setMachineCode(e.target.value)}
-                      className="w-full p-3.5 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] font-mono text-xs text-brand-accent-ink"
+                      onChange={setMachineCode}
                     />
                     {(activeMock.codingQuestions || []).length > 0 && (
                       <div className="space-y-3 pt-2 border-t border-[#DFD7C8]">
@@ -1557,11 +1565,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                             {cq.sampleInput && (
                               <div className="text-[11px] font-mono text-[#6A6158]">Sample: {cq.sampleInput} → {cq.sampleOutput}</div>
                             )}
-                            <textarea
-                              rows={5}
+                            <CodeEditor
+                              ariaLabel={`Code for coding question ${idx + 1}`}
+                              height={220}
+                              language="python"
                               value={codingAnswers[idx] ?? cq.starterCode ?? ''}
-                              onChange={(e) => setCodingAnswers({ ...codingAnswers, [idx]: e.target.value })}
-                              className="w-full p-2.5 rounded-lg bg-[#FFFAF4] border border-[#CFC4B2] font-mono text-xs text-[#17151B]"
+                              onChange={(v) => setCodingAnswers((prev) => ({ ...prev, [idx]: v }))}
                             />
                           </div>
                         ))}
