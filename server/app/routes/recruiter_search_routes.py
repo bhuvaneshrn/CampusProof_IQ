@@ -70,7 +70,7 @@ def search(skills: str = "", require: str = "verified", mode: str = "all", minCg
     today = datetime.now(timezone.utc).date()
 
     students = query_all(
-        """SELECT sp.id, sp.branch, sp.batch_year, sp.cgpa, sp.backlogs, sp.readiness_score, sp.consent_json, u.name
+        """SELECT sp.id, sp.branch, sp.batch_year, sp.cgpa, sp.backlogs, sp.readiness_score, sp.consent_json, sp.resume_file_url, u.name
            FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status = 'active'""", [cid])
     students = [s for s in students if (safe_json_parse(s.get("consent_json"), {}) or {}).get("recruiterVisible") is True]
     by_student: Dict[int, Dict[str, List[dict]]] = {}
@@ -109,7 +109,7 @@ def search(skills: str = "", require: str = "verified", mode: str = "all", minCg
         if maxBacklogs is not None:
             reasons.append({"code": "BACKLOGS_OK", "detail": f"{s.get('backlogs') or 0} backlog(s), within the limit of {maxBacklogs}."})
         results.append({"studentId": s["id"], "name": s["name"], "branch": s.get("branch"), "batchYear": s.get("batch_year"), "cgpa": s.get("cgpa"),
-                        "readinessScore": s.get("readiness_score"), "verifiedMatches": verified_n, "evidenceLinkedMatches": evid_n,
+                        "readinessScore": s.get("readiness_score"), "hasResume": bool(s.get("resume_file_url")), "verifiedMatches": verified_n, "evidenceLinkedMatches": evid_n,
                         "reasons": reasons})
     results.sort(key=lambda r: (-r["verifiedMatches"], -r["evidenceLinkedMatches"], -(r["readinessScore"] or 0), -(r["cgpa"] or 0), r["studentId"]))
     page = results[:limit]

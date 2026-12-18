@@ -42,6 +42,8 @@ export const RecruiterSearchPanel: React.FC = () => {
           <b>{c.name}</b> <span className="text-[#7E746A]">{c.branch} · {c.batchYear} · CGPA {c.cgpa} · readiness {c.readinessScore ?? 'n/a'}</span>
           <span className="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">{c.verifiedMatches ?? 0} verified</span>
           <span className="ml-1 px-2 py-0.5 rounded-full bg-[#EAE3D5] text-[#4A433C]">{c.evidenceLinkedMatches ?? 0} evidence-linked</span>
+          {c.hasResume && <span className="ml-1 px-2 py-0.5 rounded-full bg-[#EAE3D5] text-[#4A433C]">Resume uploaded</span>}
+          <span className="ml-1 text-[#7E746A]">Contact details are released only through the Dashboard, for consenting students.</span>
           <div className="flex flex-wrap gap-1 mt-1">
             {c.reasons.map((r: any, i: number) => <span key={i} className={`px-2 py-0.5 rounded-full ${TONE[r.code] || 'bg-[#EAE3D5] text-[#4A433C]'}`} title={r.code}>{r.detail}</span>)}
           </div>

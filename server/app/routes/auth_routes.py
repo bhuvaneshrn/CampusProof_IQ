@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from pypdf import PdfReader
 
 from ..auth import APP_ENV, decode_token, get_current_user, invalidate_user, sign_token
-from ..db import get_db_mode, query, query_all, query_one, transaction
+from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transaction
 from ..redis_store import cache_get, cache_set
 from ..security import RESUME_TYPES, demo_mode, login_throttle, read_validated_upload, store_upload
 from ..services.audit import log_audit
@@ -165,6 +165,17 @@ def login(body: LoginBody, request: Request):
                     ],
                 )
 
+    elif user["role"] == "student":
+        # No link typed at sign-in: show the analysis already saved for the student's own repository (no GitHub call is made).
+        profile = query_one("SELECT id FROM student_profiles WHERE user_id = $1", [user["id"]])
+        saved = query_one(
+            "SELECT github_analysis_json FROM evidence_items WHERE student_id = $1 AND type = 'github_repo' AND github_analysis_json IS NOT NULL ORDER BY id DESC LIMIT 1",
+            [profile["id"]],
+        ) if profile else None
+        cached = safe_json_parse((saved or {}).get("github_analysis_json"), None)
+        if isinstance(cached, dict) and cached.get("fullName"):
+            github_analysis = cached
+
     token = sign_token(user)
     college = query_one("SELECT id, name, code, city FROM colleges WHERE id = $1", [user["college_id"]]) if user.get("college_id") else None
 
@@ -205,6 +216,8 @@ def register(
     collegeCode: str = Form(""),
     branch: str = Form("CSE"),
     batchYear: str = Form("2026"),
+    division: str = Form(""),
+    twelfthPct: str = Form(""),
     cgpa: str = Form("7.5"),
     backlogs: str = Form("0"),
     rollNo: str = Form(""),
@@ -229,6 +242,16 @@ def register(
         raise HTTPException(status_code=400, detail="CGPA and backlogs must be valid numbers.") from exc
     if not 0 <= cgpa_val <= 10 or backlogs_val < 0:
         raise HTTPException(status_code=400, detail="CGPA must be between 0 and 10 and backlogs cannot be negative.")
+
+    division = division.strip()[:10] or None
+    twelfth_val = None
+    if twelfthPct.strip():
+        try:
+            twelfth_val = float(twelfthPct)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="12th marks must be a valid number.") from exc
+        if not 0 <= twelfth_val <= 100:
+            raise HTTPException(status_code=400, detail="12th marks must be a percentage between 0 and 100.")
 
     existing = query_one("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", [email])
     if existing:
@@ -278,8 +301,8 @@ def register(
                 """INSERT INTO student_profiles
                    (user_id, college_id, roll_no, branch, batch_year, cgpa, backlogs, target_roles_json,
                     github_username, github_project_url, github_connected, resume_text, resume_file_url,
-                    placement_status, readiness_score, profile_completeness)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',62,$14) RETURNING id""",
+                    placement_status, readiness_score, profile_completeness, division, twelfth_pct)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',62,$14,COALESCE($15,'A'),COALESCE($16,78.0)) RETURNING id""",
                 [
                     user["id"],
                     college["id"],
@@ -295,6 +318,8 @@ def register(
                     combined_resume,
                     file_url,
                     80 if (combined_resume or githubProjectUrl.strip()) else 60,
+                    division,
+                    twelfth_val,
                 ],
             )
             student_id = sp_row["id"]

@@ -51,6 +51,8 @@ export const AuthScreen: React.FC<Props> = ({
   const [regCgpa, setRegCgpa] = useState('8.2');
   const [regBacklogs, setRegBacklogs] = useState('0');
   const [regBatchYear, setRegBatchYear] = useState('2026');
+  const [regDivision, setRegDivision] = useState('');
+  const [regTwelfth, setRegTwelfth] = useState('');
   const [regTargetRole, setRegTargetRole] = useState('Backend Developer');
   const [regGithubUsername, setRegGithubUsername] = useState('');
   const [regGithubUrl, setRegGithubUrl] = useState('');
@@ -116,6 +118,8 @@ export const AuthScreen: React.FC<Props> = ({
       fd.append('cgpa', regCgpa);
       fd.append('backlogs', regBacklogs);
       fd.append('batchYear', regBatchYear);
+      fd.append('division', regDivision);
+      fd.append('twelfthPct', regTwelfth);
       fd.append('targetRole', regTargetRole);
       fd.append('githubUsername', regGithubUsername);
       fd.append('githubProjectUrl', regGithubUrl);
@@ -414,6 +418,26 @@ export const AuthScreen: React.FC<Props> = ({
                   placeholder="Batch year (e.g. 2026)"
                   value={regBatchYear}
                   onChange={(e) => setRegBatchYear(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+                />
+                <input
+                  type="text"
+                  maxLength={10}
+                  aria-label="Division"
+                  placeholder="Division (e.g. A)"
+                  value={regDivision}
+                  onChange={(e) => setRegDivision(e.target.value)}
+                  className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  aria-label="12th marks percentage"
+                  placeholder="12th marks % (e.g. 78)"
+                  value={regTwelfth}
+                  onChange={(e) => setRegTwelfth(e.target.value)}
                   className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
                 />
               </div>

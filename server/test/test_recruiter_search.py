@@ -125,3 +125,29 @@ def test_workspace_shows_recruiter_only_their_own_shortlist_and_consented_applic
     assert all(r["student_id"] == me["id"] and r["recruiter_id"] != 999 for r in w["shortlist"])   # not the other recruiter's, not the non-consenting student's
     assert all(iv["student_id"] == me["id"] for iv in w["interviews"])
     assert {r["recruiter_id"] for r in c.get("/api/recruiter/workspace", headers=headers(VPP_TNP)).json()["shortlist"]} >= {999}   # officers still see all
+
+
+def test_search_result_flags_an_uploaded_resume_without_exposing_it(env):
+    c, me = env
+    from app.db import query
+    query("UPDATE student_profiles SET resume_file_url = '/api/files/x.pdf' WHERE id = $1", [me["id"]])
+    r = c.get(f"{S}?skills=Python", headers=headers(RECRUITER)).json()["candidates"][0]
+    assert r["hasResume"] is True and "/api/files" not in json.dumps(r) and "email" not in r
+    query("UPDATE student_profiles SET resume_file_url = NULL WHERE id = $1", [me["id"]])
+    assert c.get(f"{S}?skills=Python", headers=headers(RECRUITER)).json()["candidates"][0]["hasResume"] is False
+
+
+def test_register_stores_division_and_twelfth_marks_and_login_replays_saved_github_analysis(env):
+    c, _ = env
+    from app.db import query, query_one
+    college = query_one("SELECT id FROM colleges ORDER BY id LIMIT 1")
+    data = {"name": "Aarav Mehta", "email": "aarav.demo@example.test", "password": "registration-test-password", "collegeId": str(college["id"]),
+            "division": "A", "twelfthPct": "78", "batchYear": "2026"}
+    assert c.post("/api/auth/register", data={**data, "email": "bad@example.test", "twelfthPct": "180"}).status_code == 400
+    assert c.post("/api/auth/register", data=data).status_code == 201
+    sp = query_one("SELECT sp.id, sp.division, sp.twelfth_pct, sp.batch_year FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE u.email = $1", [data["email"]])
+    assert sp["division"] == "A" and float(sp["twelfth_pct"]) == 78.0 and str(sp["batch_year"]) == "2026"
+    assert c.post("/api/auth/login", json={"email": data["email"], "password": data["password"]}).json()["githubAnalysis"] is None
+    query("INSERT INTO evidence_items (student_id, college_id, type, title, source_url, status, github_analysis_json) VALUES ($1, (SELECT college_id FROM student_profiles WHERE id = $1), 'github_repo', 't', 'https://github.com/expressjs/express', 'Pending', $2)",
+          [sp["id"], json.dumps({"fullName": "expressjs/express", "totalMembers": 3})])
+    assert c.post("/api/auth/login", json={"email": data["email"], "password": data["password"]}).json()["githubAnalysis"]["fullName"] == "expressjs/express"
