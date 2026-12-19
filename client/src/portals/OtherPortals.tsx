@@ -134,33 +134,33 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
       {activePage === 'dashboard' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="cp-panel p-4">
               <div className="text-xs text-[#6A6158]">Consented Verified Pool</div>
               <div className="dashboard-metric text-brand-ink mt-1">{candidates.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Authorized candidates</div>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="cp-panel p-4">
               <div className="text-xs text-[#6A6158]">Placement Drives</div>
               <div className="dashboard-metric text-[#17151B] mt-1">{drives.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">
                 Upcoming: {drives.filter((d: any) => d.computedStatus === 'Upcoming').length} • Ongoing: {drives.filter((d: any) => d.computedStatus === 'Ongoing').length} • Completed: {drives.filter((d: any) => d.computedStatus === 'Completed').length}
               </div>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="cp-panel p-4">
               <div className="text-xs text-[#6A6158]">Shortlisted Candidates</div>
               <div className="dashboard-metric text-brand-accent-ink mt-1">{data.shortlist.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Active shortlist</div>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8]">
+            <div className="cp-panel p-4">
               <div className="text-xs text-[#6A6158]">Interviews &amp; Offers</div>
               <div className="dashboard-metric text-brand-ink mt-1">{data.interviews.length}</div>
               <div className="text-[11px] text-[#6A6158] mt-0.5">Pipeline outcomes</div>
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3">
+          <div className="cp-panel space-y-3">
             <h3 className="text-sm font-bold text-[#17151B]">Placement Drives &amp; Schedule Accuracy</h3>
-            <div className="overflow-x-auto">
+            <div className="cp-table-wrap">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F3EFE7] text-[#6A6158]">
                   <tr>
@@ -216,26 +216,28 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
         <div className="space-y-4">
           <div className="glass-card p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
             <input
+              aria-label="Search name, roll, skill, project or technology"
               placeholder="Search name, roll, skill, project, tech..."
               value={searchText}
               onChange={(e) => { setSearchText(e.target.value); setPage(1); }}
               className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]"
             />
             <input
+              aria-label="Filter by verified skill"
               placeholder="Filter verified skill (e.g. Python, SQL)..."
               value={skillFilter}
               onChange={(e) => { setSkillFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]"
             />
-            <select value={deptFilter} onChange={(e) => { setDeptFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
+            <select aria-label="Department" value={deptFilter} onChange={(e) => { setDeptFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
               <option value="All">All Departments</option>
               {depts.map((d: any) => <option key={d} value={d}>{d}</option>)}
             </select>
-            <select value={batchFilter} onChange={(e) => { setBatchFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
+            <select aria-label="Batch or graduation year" value={batchFilter} onChange={(e) => { setBatchFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
               <option value="All">All Batches / Years</option>
               {batches.map((b: any) => <option key={b} value={b}>Batch {b}</option>)}
             </select>
-            <select value={placementFilter} onChange={(e) => { setPlacementFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
+            <select aria-label="Placement status" value={placementFilter} onChange={(e) => { setPlacementFilter(e.target.value); setPage(1); }} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
               <option value="All">All Placement Statuses</option>
               <option value="unplaced">Unplaced</option>
               <option value="interviewing">Interviewing</option>
@@ -243,6 +245,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
             </select>
             <input
               type="number"
+              aria-label="Minimum readiness percentage"
               placeholder="Min Readiness % (e.g. 70)"
               value={minReadiness}
               onChange={(e) => { setMinReadiness(e.target.value); setPage(1); }}
@@ -251,12 +254,13 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
             <input
               type="number"
               step="0.1"
+              aria-label="Minimum CGPA"
               placeholder="Min CGPA (e.g. 7.5)"
               value={minCgpaFilter}
               onChange={(e) => { setMinCgpaFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]"
             />
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
+            <select aria-label="Sort candidates" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="px-3 py-2 rounded-xl bg-[#FFFAF4] border border-[#CFC4B2]">
               <option value="readiness">Sort: Readiness (High → Low)</option>
               <option value="cgpa">Sort: CGPA (High → Low)</option>
               <option value="name">Sort: Name (A → Z)</option>

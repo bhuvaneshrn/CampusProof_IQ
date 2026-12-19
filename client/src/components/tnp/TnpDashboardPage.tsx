@@ -25,6 +25,7 @@ import {
   Legend,
 } from 'recharts';
 import { TnpCommonProps } from './types';
+import { SharedPanel } from '../SharedUi';
 
 export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
   workspace,
@@ -166,63 +167,64 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
   return (
     <div className="space-y-6">
       {/* Header + Global Cohort Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-            <Building2 className="h-3.5 w-3.5" />
-            <span>{workspace.college?.name || 'College T&P Cell'}</span>
-            {workspace.college?.code && <span>• {workspace.college.code}</span>}
-          </div>
-          <h2 className="mt-1 text-xl font-bold text-[var(--text-main)]">
+      <SharedPanel
+        title={
+          <span className="flex items-center gap-2">
             T&amp;P Operations Command Dashboard
-          </h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            Academic Year {academicYear} • Season: Campus Hiring • Metrics computed live from database records
-          </p>
+          </span>
+        }
+        description={`Academic Year ${academicYear} • Season: Campus Hiring • Metrics computed live from database records`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={academicYear}
+              onChange={(e) => setAcademicYear(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
+              aria-label="Academic Year"
+            >
+              <option value="2026-27">AY 2026-27</option>
+              <option value="2025-26">AY 2025-26</option>
+            </select>
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
+              aria-label="Department Filter"
+            >
+              {branches.map((b) => (
+                <option key={b} value={b}>
+                  {b === 'ALL' ? 'All Departments' : b}
+                </option>
+              ))}
+            </select>
+            <select
+              value={driveStatusFilter}
+              onChange={(e) => setDriveStatusFilter(e.target.value)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
+              aria-label="Drive Status Filter"
+            >
+              <option value="ALL">All Drive Statuses</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="ongoing">Ongoing</option>
+              <option value="completed">Completed</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => onRefresh()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-elevated)]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </div>
+        }
+      >
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
+          <Building2 className="h-3.5 w-3.5" />
+          <span>{workspace.college?.name || 'College T&P Cell'}</span>
+          {workspace.college?.code && <span>• {workspace.college.code}</span>}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            aria-label="Academic Year"
-          >
-            <option value="2026-27">AY 2026-27</option>
-            <option value="2025-26">AY 2025-26</option>
-          </select>
-          <select
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            aria-label="Department Filter"
-          >
-            {branches.map((b) => (
-              <option key={b} value={b}>
-                {b === 'ALL' ? 'All Departments' : b}
-              </option>
-            ))}
-          </select>
-          <select
-            value={driveStatusFilter}
-            onChange={(e) => setDriveStatusFilter(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            aria-label="Drive Status Filter"
-          >
-            <option value="ALL">All Drive Statuses</option>
-            <option value="upcoming">Upcoming</option>
-            <option value="ongoing">Ongoing</option>
-            <option value="completed">Completed</option>
-          </select>
-          <button
-            onClick={() => onRefresh()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-elevated)]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
-        </div>
-      </div>
-
+      </SharedPanel>
       {/* 8 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((card) => {
@@ -231,7 +233,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
             <button
               key={card.label}
               onClick={() => onNavigate(card.target)}
-              className="group rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-left transition hover:border-[var(--accent)]"
+              className="group cp-panel p-4 text-left transition hover:border-[var(--accent)]"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-[var(--text-muted)]">{card.label}</span>
@@ -250,7 +252,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
       {/* 4 Visualizations Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* 1. Department-wise Placement & Readiness */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+        <div className="cp-panel">
           <h3 className="text-sm font-semibold text-[var(--text-main)]">
             Department-wise Placement &amp; Readiness (%)
           </h3>
@@ -265,7 +267,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
                 <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="PlacementPct" name="Placement %" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="PlacementPct" name="Placement %" fill="var(--accent)" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="AvgReadiness" name="Avg Readiness %" fill="#10b981" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -273,7 +275,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
         </div>
 
         {/* 2. Placement Funnel */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+        <div className="cp-panel">
           <h3 className="text-sm font-semibold text-[var(--text-main)]">Placement Conversion Funnel</h3>
           <p className="mb-4 text-xs text-[var(--text-muted)]">
             Eligible → Applied → Shortlisted → Interviewed → Offered → Joined
@@ -297,7 +299,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
         </div>
 
         {/* 3. Cohort Skill-Gap Snapshot */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+        <div className="cp-panel">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-main)]">
@@ -346,7 +348,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
 
         {/* 4. AI Intelligence Alerts & Quick Actions */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+          <div className="cp-panel">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-amber-400" />
@@ -405,7 +407,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
             </p>
           </div>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+          <div className="cp-panel">
             <h3 className="mb-3 text-sm font-semibold text-[var(--text-main)]">Quick Actions</h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button
@@ -438,7 +440,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
       </div>
 
       {/* Recent Activity Feed */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+      <div className="cp-panel">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-[var(--text-main)]">Recent T&amp;P Activity</h3>
           <button

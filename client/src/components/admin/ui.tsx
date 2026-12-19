@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, CircleHelp, Loader2, XCircle } from 'lucide-react';
+import { SharedEmpty, SharedError, SharedLoading, SharedPanel } from '../SharedUi';
 
 export type HealthStatus = 'healthy' | 'degraded' | 'unavailable' | 'unknown';
 
@@ -27,42 +28,25 @@ export const Panel: React.FC<{ title?: React.ReactNode; actions?: React.ReactNod
   children,
   className = '',
 }) => (
-  <section className={`p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3 ${className}`}>
-    {(title || actions) && (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {title && <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">{title}</h3>}
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-    )}
+  <SharedPanel title={title} actions={actions} className={className}>
     {children}
-  </section>
+  </SharedPanel>
 );
 
 export const Loading: React.FC<{ label: string }> = ({ label }) => (
-  <div role="status" aria-live="polite" aria-busy="true" className="p-10 flex justify-center items-center text-xs text-[#6A6158]">
-    <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin mr-2" /> {label}
-  </div>
+  <SharedLoading label={label} />
 );
 
 export const ErrorNote: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
-  <div role="alert" className="semantic-status-label p-3 rounded-xl border text-xs semantic-status-surface--error flex items-center justify-between gap-3">
-    <span className="flex items-center gap-1.5">
-      <AlertTriangle className="w-4 h-4 shrink-0" /> {message}
-    </span>
-    {onRetry && (
-      <Button type="button" onClick={onRetry} variant="danger" size="compact">
-        Retry
-      </Button>
-    )}
-  </div>
+  <SharedError message={message} onRetry={onRetry} />
 );
 
 export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div role="status" className="p-6 text-center text-xs text-[#6A6158] rounded-xl border border-dashed border-[#CFC4B2]">{children}</div>
+  <SharedEmpty title={typeof children === 'string' ? children : 'Nothing to show'} />
 );
 
 export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'success' | 'danger' | 'warning' | 'ghost';
   size?: 'default' | 'compact';
   busy?: boolean;
 }> = ({
@@ -77,7 +61,10 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & {
   const variantClass = {
     primary: 'ui-button--primary',
     secondary: 'ui-button--secondary',
+    success: 'ui-button--success',
     danger: 'ui-button--danger',
+    warning: 'ui-button--warning',
+    ghost: 'ui-button--ghost',
   }[variant];
   return (
     <button

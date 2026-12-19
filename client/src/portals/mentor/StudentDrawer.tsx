@@ -6,6 +6,7 @@ import { Button, ErrorNote, Loading, useApi } from '../../components/admin/ui';
 import { ProtectedFileLink } from '../../components/ProtectedFileLink';
 import { AttemptCard, STAGE_LABEL, STAGE_TONE, TaskStageBadge, TaskTimeline } from '../../components/tasks/TaskParts';
 import { Meter, Pill, StatusPill, Tone, fmtDate, relative, todayIso, useMentor } from './ui';
+import { useDialogAccessibility } from '../../components/SharedUi';
 
 const attTone = (status: string): Tone =>
   ({ completed: 'good', rejected: 'bad', resubmission_requested: 'warn', scheduled: 'info' } as Record<string, Tone>)[status] || 'warn';
@@ -56,6 +57,7 @@ const Link: React.FC<{ href?: string | null; children?: React.ReactNode }> = ({ 
 
 /** One page with everything about a student, so the mentor never has to piece it together across modules. */
 export const StudentDrawer: React.FC<{ studentId: number; onClose: () => void }> = ({ studentId, onClose }) => {
+  const drawerRef = useDialogAccessibility<HTMLElement>(true, onClose);
   const { navigate, can } = useMentor();
   const { data, error, loading, reload } = useApi<any>(() => apiRequest(`/api/mentor/students/${studentId}`), [studentId]);
   const body = useRef<HTMLDivElement>(null);
@@ -82,6 +84,7 @@ export const StudentDrawer: React.FC<{ studentId: number; onClose: () => void }>
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={onClose}>
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Student profile"

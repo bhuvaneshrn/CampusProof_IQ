@@ -15,6 +15,7 @@ import {
 import { TnpCommonProps } from './types';
 import { StudentOverviewModal } from '../StudentOverviewModal';
 import { apiRequest } from '../../lib/api';
+import { SharedEmpty } from '../SharedUi';
 
 const SKILL_STATES = ['Claimed', 'Observed', 'Evidence-linked', 'Verified', 'Expired'] as const;
 
@@ -107,7 +108,7 @@ export const TnpDirectoryPage: React.FC<TnpCommonProps> = ({
   return (
     <div className="space-y-5">
       {/* Filter Toolbar */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+      <div className="cp-panel p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-[var(--text-main)]">Student Directory</h2>
@@ -176,7 +177,7 @@ export const TnpDirectoryPage: React.FC<TnpCommonProps> = ({
       </div>
 
       {/* Directory Table */}
-      <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+      <div className="cp-table-wrap">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-[var(--border)] bg-[var(--bg-main)] text-[var(--text-muted)]">
             <tr>
@@ -193,6 +194,18 @@ export const TnpDirectoryPage: React.FC<TnpCommonProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={10} className="p-0">
+                  <div className="m-3">
+                    <SharedEmpty
+                      title="No students match these filters"
+                      description="Try clearing one or more directory filters to broaden the results."
+                    />
+                  </div>
+                </td>
+              </tr>
+            )}
             {filtered.map((s) => {
               const evStatus = evidenceStatusForStudent(s.id);
               return (

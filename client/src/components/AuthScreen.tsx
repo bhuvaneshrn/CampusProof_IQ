@@ -157,7 +157,7 @@ export const AuthScreen: React.FC<Props> = ({
           <h1 className="text-[28px] font-bold tracking-tight text-[#FFFAF4]">
             CampusProof <span className="text-brand">IQ</span>
           </h1>
-          <p className="text-[#D8D1C7] mt-3 text-sm leading-relaxed">
+          <p className="text-[var(--text-secondary)] mt-3 text-sm leading-relaxed">
             Evidence-based Verified Skill Graphs, AI Gap-Bridging Paths, Declarative Eligibility Rules, and Auditable Campus Hiring Workflows.
           </p>
 
@@ -176,9 +176,9 @@ export const AuthScreen: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-[#2E2A34] text-xs text-[#A8A096] flex items-center justify-between">
+        <div className="mt-8 pt-6 border-t border-[#2E2A34] text-xs text-[var(--text-secondary)] flex items-center justify-between">
           <span>India DPDP Act 2023 Compliant</span>
-          <span className="text-brand-accent-ink font-semibold">ESCO • O*NET • NSQF</span>
+          <span className="text-[var(--text-secondary)] font-semibold">ESCO • O*NET • NSQF</span>
         </div>
       </div>
 
@@ -195,9 +195,12 @@ export const AuthScreen: React.FC<Props> = ({
             </button>
           )}
           {/* Tabs */}
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8]">
+          <div role="tablist" aria-label="Authentication options" className="grid grid-cols-2 p-1 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8]">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              aria-controls="authentication-panel"
               onClick={() => {
                 setMode('login');
                 setError('');
@@ -210,6 +213,9 @@ export const AuthScreen: React.FC<Props> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
+              aria-controls="authentication-panel"
               onClick={() => {
                 setMode('register');
                 setError('');
@@ -223,7 +229,7 @@ export const AuthScreen: React.FC<Props> = ({
           </div>
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-rose-600/10 border border-rose-600/35 text-rose-700 text-sm flex items-center gap-2">
+            <div id="authentication-error" role="alert" aria-live="assertive" className="p-3.5 rounded-xl bg-rose-600/10 border border-rose-600/35 text-rose-700 text-sm flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
             </div>
@@ -231,13 +237,16 @@ export const AuthScreen: React.FC<Props> = ({
 
           {mode === 'login' ? (
             <div className="space-y-5">
-              <form onSubmit={handleLogin} className="p-6 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+              <form id="authentication-panel" role="tabpanel" aria-label="Sign in" onSubmit={handleLogin} className="cp-panel p-6 space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#4A433C] mb-1.5">Email Address</label>
+                  <label htmlFor="login-email" className="block text-xs font-medium text-[#4A433C] mb-1.5">Email Address</label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#7E746A] absolute left-3.5 top-3" />
                     <input
+                      id="login-email"
                       type="email"
+                      autoComplete="email"
+                      aria-describedby={error ? 'authentication-error' : undefined}
                       required
                       value={email}
                       onChange={(e) => {
@@ -249,11 +258,13 @@ export const AuthScreen: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#4A433C] mb-1.5">Password</label>
+                  <label htmlFor="login-password" className="block text-xs font-medium text-[#4A433C] mb-1.5">Password</label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#7E746A] absolute left-3.5 top-3" />
                     <input
+                      id="login-password"
                       type="password"
+                      autoComplete="current-password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -264,11 +275,12 @@ export const AuthScreen: React.FC<Props> = ({
 
                 {/* Optional GitHub Project Link during Login for Students */}
                 <div>
-                  <label className="block text-xs font-medium text-[#4A433C] mb-1.5 flex items-center gap-1.5">
+                  <label htmlFor="login-github" className="block text-xs font-medium text-[#4A433C] mb-1.5 flex items-center gap-1.5">
                     <GitBranch className="w-3.5 h-3.5 text-brand-ink" />
                     GitHub Project Link (Optional — Students can link & auto-verify on login)
                   </label>
                   <input
+                    id="login-github"
                     type="text"
                     value={loginGithubUrl}
                     onChange={(e) => setLoginGithubUrl(e.target.value)}
@@ -280,6 +292,7 @@ export const AuthScreen: React.FC<Props> = ({
                 <button
                   type="submit"
                   disabled={loading}
+                  aria-busy={loading}
                   className="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-strong text-brand-on text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -321,15 +334,17 @@ export const AuthScreen: React.FC<Props> = ({
               )}
             </div>
           ) : (
-            <form onSubmit={handleRegister} className="p-6 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-3.5">
+            <form id="authentication-panel" role="tabpanel" aria-label="Student registration" onSubmit={handleRegister} className="cp-panel p-6 space-y-3.5">
               <div className="text-xs text-brand-ink flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4" />
                 Students can create their own account, attach GitHub project link, and upload their resume.
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="cp-form-grid">
                 <input
                   type="text"
                   required
+                  aria-label="Full name"
+                  autoComplete="name"
                   placeholder="Full Name"
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
@@ -338,6 +353,8 @@ export const AuthScreen: React.FC<Props> = ({
                 <input
                   type="email"
                   required
+                  aria-label="College email"
+                  autoComplete="email"
                   placeholder="College Email"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
@@ -346,6 +363,8 @@ export const AuthScreen: React.FC<Props> = ({
                 <input
                   type="password"
                   required
+                  aria-label="Registration password"
+                  autoComplete="new-password"
                   minLength={6}
                   placeholder="Password (min 6 chars)"
                   value={regPassword}
@@ -354,6 +373,7 @@ export const AuthScreen: React.FC<Props> = ({
                 />
                 {colleges.length > 0 ? (
                   <select
+                    aria-label="College"
                     value={regCollegeId}
                     onChange={(e) => setRegCollegeId(e.target.value)}
                     className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
@@ -368,6 +388,7 @@ export const AuthScreen: React.FC<Props> = ({
                   <input
                     type="text"
                     required
+                    aria-label="College code"
                     placeholder="College code (ask your placement cell)"
                     value={regCollegeCode}
                     onChange={(e) => setRegCollegeCode(e.target.value)}
@@ -375,6 +396,7 @@ export const AuthScreen: React.FC<Props> = ({
                   />
                 )}
                 <select
+                  aria-label="Department or branch"
                   value={regBranch}
                   onChange={(e) => setRegBranch(e.target.value)}
                   className="px-3.5 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-sm text-[#17151B]"
@@ -387,6 +409,7 @@ export const AuthScreen: React.FC<Props> = ({
                 </select>
                 <input
                   type="text"
+                  aria-label="Target role"
                   placeholder="Target Role (e.g. Backend Developer)"
                   value={regTargetRole}
                   onChange={(e) => setRegTargetRole(e.target.value)}
@@ -394,6 +417,7 @@ export const AuthScreen: React.FC<Props> = ({
                 />
                 <input
                   type="number"
+                  aria-label="CGPA"
                   step="0.01"
                   min="0"
                   max="10"
@@ -404,6 +428,7 @@ export const AuthScreen: React.FC<Props> = ({
                 />
                 <input
                   type="number"
+                  aria-label="Active backlogs"
                   min="0"
                   placeholder="Active Backlogs (0)"
                   value={regBacklogs}
@@ -445,6 +470,7 @@ export const AuthScreen: React.FC<Props> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
+                  aria-label="GitHub username"
                   placeholder="GitHub Username (optional)"
                   value={regGithubUsername}
                   onChange={(e) => setRegGithubUsername(e.target.value)}
@@ -452,6 +478,7 @@ export const AuthScreen: React.FC<Props> = ({
                 />
                 <input
                   type="text"
+                  aria-label="GitHub project link"
                   placeholder="GitHub Project Link (optional)"
                   value={regGithubUrl}
                   onChange={(e) => setRegGithubUrl(e.target.value)}
@@ -466,6 +493,7 @@ export const AuthScreen: React.FC<Props> = ({
               <button
                 type="submit"
                 disabled={loading}
+                aria-busy={loading}
                 className="w-full py-2.5 rounded-xl bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}

@@ -892,7 +892,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       {(activePage === 'profile' || activePage === 'resume') && (
         <div className="space-y-6">
           {activePage === 'profile' && <ProfileSetupCard onMessage={showToast} />}
-          <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] flex flex-wrap items-center justify-between gap-4">
+          <div className="cp-panel flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-bold text-[#17151B]">{data.user.name}</h2>
               <p className="text-xs text-[#6A6158]">
@@ -952,12 +952,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                 setProfSaving(false);
               }
             }}
-            className="glass-card p-5 rounded-2xl space-y-3"
+            className="cp-panel space-y-3"
           >
             <div className="text-sm font-semibold text-[#17151B]">
               Academic &amp; Interested Role Settings (Synced with Recruiter Search &amp; Eligibility)
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div className="cp-form-grid cp-form-grid--four gap-3 items-end">
               <div>
                 <label className="block text-[11px] text-[#6A6158] mb-1">Department / Branch</label>
                 <select value={profBranch} onChange={(e) => setProfBranch(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F3EFE7] border border-[#CFC4B2] text-xs">
@@ -1312,11 +1312,15 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
                     <span className="text-base font-bold text-[#17151B]">{s.name}</span>
                     <span
                       className={`semantic-status-label px-2.5 py-0.5 rounded-full font-semibold ${
-                        s.state === 'Verified'
-                          ? 'semantic-status-surface--success'
-                          : s.state === 'Expired'
-                          ? 'semantic-status-surface--error'
-                          : 'semantic-status-surface--neutral'
+                          s.state === 'Verified'
+                            ? 'cp-skill--verified'
+                            : s.state === 'Evidence-linked'
+                            ? 'cp-skill--evidence'
+                            : s.state === 'Observed'
+                            ? 'cp-skill--observed'
+                            : s.state === 'Expired'
+                            ? 'cp-skill--expired'
+                            : 'cp-skill--claimed'
                       }`}
                     >
                       {s.state}

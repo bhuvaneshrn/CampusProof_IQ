@@ -206,7 +206,7 @@ const IntegrityPanel: React.FC = () => {
     <Panel
       title={<><ShieldCheck className="w-4 h-4 text-brand-ink" /> Audit integrity (tamper detection)</>}
       actions={
-        <Button variant="primary" onClick={verify} busy={busy}>
+        <Button variant="success" onClick={verify} busy={busy}>
           Verify all chains
         </Button>
       }

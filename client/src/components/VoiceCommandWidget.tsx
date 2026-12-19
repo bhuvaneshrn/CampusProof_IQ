@@ -71,10 +71,10 @@ async function triggerReportDownload(url: string, filename: string) {
 
 const NeonTpoLogo: React.FC<{ active?: boolean }> = ({ active }) => (
   <span
-    className={`relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-[#070B14] border ${
+    className={`relative w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-[var(--surface-elevated)] border ${
       active
-        ? 'border-cyan-400 shadow-[0_0_16px_rgba(91,155,243,0.85),0_0_28px_color-mix(in_srgb,var(--brand)_55%,transparent)]'
-        : 'border-cyan-400/70 shadow-[0_0_10px_rgba(91,155,243,0.55)]'
+        ? 'border-[var(--focus-color)] shadow-[0_0_16px_color-mix(in_srgb,var(--primary)_55%,transparent)]'
+        : 'border-[var(--control-border)]'
     }`}
   >
     <svg viewBox="0 0 36 36" className="w-6 h-6">
@@ -529,7 +529,7 @@ export const VoiceCommandWidget: React.FC<Props> = ({
   return (
     <div className={`fixed ${posClass} z-50 flex flex-col items-end gap-2`}>
       {open && (
-        <div className="w-80 rounded-2xl glass-card p-3.5 shadow-2xl space-y-2.5 border border-cyan-400/30">
+        <div className="w-80 rounded-2xl glass-card p-3.5 shadow-2xl space-y-2.5 border border-[var(--border-color)]">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-[#17151B] flex items-center gap-2">
               <NeonTpoLogo active={listening && awake} />
@@ -603,13 +603,13 @@ export const VoiceCommandWidget: React.FC<Props> = ({
         title='Click to open TPO Assistant (or say "Hey TP" / "Bye TP")'
         className={`px-3.5 py-2 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-bold cursor-pointer transition border ${
           listening && awake
-            ? 'bg-[#090F1D] text-cyan-200 border-cyan-400 shadow-[0_0_20px_rgba(91,155,243,0.45)]'
-            : 'bg-[#17151B] dark:bg-[#0B1221] text-white border-cyan-400/40 hover:scale-105'
+            ? 'bg-[var(--primary)] text-[var(--brand-on)] border-[var(--primary)] shadow-[0_0_20px_color-mix(in_srgb,var(--primary)_35%,transparent)]'
+            : 'bg-[var(--surface-elevated)] text-[var(--text-main)] border-[var(--control-border)] hover:border-[var(--brand)] hover:scale-105'
         }`}
       >
         <NeonTpoLogo active={listening && awake} />
         <span>{listening && awake ? 'Listening...' : 'TPO Assistant'}</span>
-        {listening && awake ? <Mic className="w-3.5 h-3.5 text-cyan-400 animate-pulse" /> : <MicOff className="w-3.5 h-3.5 opacity-70" />}
+        {listening && awake ? <Mic className="w-3.5 h-3.5 text-[var(--brand-on)] animate-pulse" /> : <MicOff className="w-3.5 h-3.5 opacity-70" />}
       </button>
     </div>
   );

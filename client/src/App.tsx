@@ -35,6 +35,7 @@ import { MENTOR_NAV, MentorPortal, mentorNavFor } from './portals/mentor/MentorP
 import { MAIN_ADMIN_NAV, MainAdminPortal } from './portals/MainAdminPortal';
 import { SupportCenter } from './components/support/SupportCenter';
 import { VoiceCommandWidget } from './components/VoiceCommandWidget';
+import { SharedLoading } from './components/SharedUi';
 
 type Branding = { collegeId: number; name: string; code: string; primaryColor: string; accentColor: string; logoUrl: string | null };
 
@@ -277,6 +278,44 @@ export function App() {
     return () => window.removeEventListener('cp-exam-lock', onLock);
   }, []);
 
+  useEffect(() => {
+    const labelCharts = () => {
+      document.querySelectorAll<SVGElement>('svg.recharts-surface').forEach((chart, index) => {
+        if (!chart.hasAttribute('role')) chart.setAttribute('role', 'img');
+        if (!chart.hasAttribute('aria-label')) chart.setAttribute('aria-label', `Data chart ${index + 1}`);
+      });
+      document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea').forEach((control) => {
+        if (control.getAttribute('aria-label') || control.getAttribute('aria-labelledby')) return;
+        if (control.id) {
+          const linkedLabel = document.querySelector(`label[for="${CSS.escape(control.id)}"]`);
+          if (linkedLabel?.textContent?.trim()) return;
+        }
+        if (control.closest('label')?.textContent?.trim()) return;
+
+        const placeholder = control.getAttribute('placeholder')?.trim();
+        if (placeholder) {
+          control.setAttribute('aria-label', placeholder);
+          return;
+        }
+        if (control instanceof HTMLSelectElement) {
+          const selected = control.options[control.selectedIndex]?.textContent?.trim();
+          if (selected) control.setAttribute('aria-label', selected);
+          return;
+        }
+
+        const parentLabel = control.closest('.cp-panel, section, div')?.querySelector('label')?.textContent?.trim();
+        if (parentLabel) control.setAttribute('aria-label', parentLabel);
+        else if (control instanceof HTMLInputElement && control.type === 'checkbox') control.setAttribute('aria-label', 'Checkbox');
+        else if (control instanceof HTMLInputElement && control.type === 'radio') control.setAttribute('aria-label', 'Radio option');
+        else control.setAttribute('aria-label', 'Form control');
+      });
+    };
+    labelCharts();
+    const observer = new MutationObserver(labelCharts);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [user?.id, activePage]);
+
   // Browser and error reporting for the Main Admin's Browser Compatibility page. Production builds only: the dev
   // server's own warnings are not real users' problems.
   useEffect(() => {
@@ -370,8 +409,8 @@ export function App() {
 
   if (booting) {
     return (
-      <div role="status" aria-live="polite" aria-busy="true" className="min-h-screen bg-[var(--page-background)] flex items-center justify-center text-[var(--text-secondary)] text-sm">
-        Initializing CampusProof IQ...
+      <div className="min-h-screen bg-[var(--page-background)] p-4">
+        <SharedLoading label="Initializing CampusProof IQ..." />
       </div>
     );
   }
@@ -402,6 +441,12 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--page-background)] text-[var(--text-main)] flex">
+      <a
+        href="#main-content"
+        className="cp-skip-link"
+      >
+        Skip to main content
+      </a>
       {!examLocked && user.role !== 'main_admin' && <SupportCenter open={supportOpen} onClose={() => setSupportOpen(false)} />}
       {!examLocked && (
         <AccountSettingsModal
@@ -594,16 +639,16 @@ export function App() {
               setSettingsOpen(true);
               setMobileMenu(false);
             }}
-            onMouseEnter={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onMouseEnter={(event) => showSidebarTooltip(event, 'settings', 'Account Settings')}
             onMouseLeave={(event) => hideSidebarTooltip(event, 'settings')}
-            onFocus={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onFocus={(event) => showSidebarTooltip(event, 'settings', 'Account Settings')}
             onBlur={(event) => hideSidebarTooltip(event, 'settings')}
-            aria-label="Portal Settings (Password)"
+            aria-label="Account Settings"
             aria-describedby={settingsTooltip ? 'sidebar-tooltip' : undefined}
             className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[var(--text-secondary)] hover:bg-[var(--primary)] cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
           >
             <Settings className="w-4 h-4 text-brand-ink" />
-            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Portal Settings (Password)</span>
+            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Account Settings</span>
             {isSidebarCollapsed && settingsTooltip && (
               <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: settingsTooltip.left, top: settingsTooltip.top }} onClick={(event) => event.stopPropagation()}>
                 {settingsTooltip.label}
@@ -636,8 +681,8 @@ export function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar (Common to all 8 roles) */}
         {!examLocked && (
-        <header className="sticky top-0 z-30 h-16 px-4 lg:px-8 bg-[#FFFAF4]/95 backdrop-blur border-b-2 border-brand/40 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 min-h-16 px-4 lg:px-8 bg-[#FFFAF4]/95 backdrop-blur border-b-2 border-brand/40 flex items-center justify-between gap-4 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               onClick={() => setMobileMenu(true)}
               aria-label="Open menu"
@@ -648,11 +693,11 @@ export function App() {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <div className="page-heading text-sm font-bold text-[#17151B] capitalize">
+            <div className="min-w-0">
+              <div className="page-heading text-sm font-bold text-[#17151B] capitalize truncate">
                 {navItems.find((n: any) => n.id === activePage || n.match?.includes(activePage))?.label || (user.role === 'student' ? STUDENT_HIDDEN_PAGES[activePage] : '') || 'Dashboard'}
               </div>
-              <div className="text-[11px] text-[#6A6158]">
+              <div className="text-[11px] text-[#6A6158] truncate">
                 {user.college
                   ? `${user.college.code} — ${branding?.name || user.college.name} • Tenant #${user.college.id}`
                   : user.role === 'main_admin'
@@ -662,7 +707,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             {user.role === 'student' && (
               <button
                 onClick={() => setActivePage('upcoming')}
@@ -734,7 +779,7 @@ export function App() {
         </header>
         )}
 
-        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-[1600px] mx-auto p-4 sm:p-5 lg:p-8 space-y-5 lg:space-y-6">
           {/* Login-time GitHub Verification Banner if Student provided link at login */}
           {loginGhAnalysis && (
             <div className="p-4 rounded-2xl bg-brand-accent/10 border border-brand-accent/40 flex flex-wrap justify-between items-center gap-3 text-xs">

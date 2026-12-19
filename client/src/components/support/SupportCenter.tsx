@@ -3,6 +3,7 @@ import { LifeBuoy, Plus, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { Button, ErrorNote, inputClass } from '../admin/ui';
 import { TicketList } from './TicketList';
+import { useDialogAccessibility } from '../SharedUi';
 
 /** Help & Support for every signed-in role: raise a ticket and follow the conversation with the support team. */
 export const SupportCenter: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
@@ -14,34 +15,18 @@ export const SupportCenter: React.FC<{ open: boolean; onClose: () => void }> = (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const dialogRef = useDialogAccessibility<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="support-center-title"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
-        if (event.key !== 'Tab') return;
-        const focusable = event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }}
+      tabIndex={-1}
     >
       <div className="w-full max-w-4xl my-8 rounded-2xl bg-[#F3EFE7] border border-[#CFC4B2] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
@@ -75,7 +60,7 @@ export const SupportCenter: React.FC<{ open: boolean; onClose: () => void }> = (
           >
             <div className="text-xs font-bold text-[#17151B]">New support ticket</div>
             {error && <ErrorNote message={error} />}
-            <input required minLength={3} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" className={`${inputClass} w-full`} />
+            <input required minLength={3} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" aria-invalid={!subject.trim() && subject.length > 0 ? 'true' : undefined} className={`${inputClass} w-full`} />
             <textarea
               required
               minLength={10}

@@ -271,7 +271,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <button
               type="button"
               onClick={() => onNavigate?.('analytics')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+              className="cp-panel p-4 hover:border-brand text-left cursor-pointer transition"
             >
               <div className="text-xs text-[#6A6158]">College Students &amp; Placement</div>
               <div className="dashboard-metric text-[#17151B] mt-1">
@@ -285,7 +285,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <button
               type="button"
               onClick={() => onNavigate?.('documents')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+              className="cp-panel p-4 hover:border-brand text-left cursor-pointer transition"
             >
               <div className="text-xs text-[#6A6158]">Verified Skill Coverage</div>
               <div className="dashboard-metric text-brand-ink mt-1">{skillCoverage.verifiedCoveragePct ?? 0}%</div>
@@ -297,7 +297,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <button
               type="button"
               onClick={() => onNavigate?.('drives')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+              className="cp-panel p-4 hover:border-brand text-left cursor-pointer transition"
             >
               <div className="text-xs text-[#6A6158]">Recruitment &amp; Mock Drives</div>
               <div className="dashboard-metric text-brand-ink mt-1">
@@ -311,7 +311,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
             <button
               type="button"
               onClick={() => onNavigate?.('mentors')}
-              className="p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand text-left cursor-pointer transition"
+              className="cp-panel p-4 hover:border-brand text-left cursor-pointer transition"
             >
               <div className="text-xs text-[#6A6158]">Mentorship &amp; Support</div>
               <div className="dashboard-metric text-brand-accent-ink mt-1">{mentorshipSummary.assignedMentors ?? 0} Mentors</div>
@@ -419,13 +419,13 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => handleVerifyDoc(doc.id, 'Verified')}
-                          className="px-2.5 py-1 rounded bg-brand-accent text-brand-accent-on cursor-pointer"
+                          className="cp-button cp-button--success px-2.5 py-1 rounded cursor-pointer"
                         >
                           Verify
                         </button>
                         <button
                           onClick={() => handleVerifyDoc(doc.id, 'Rejected')}
-                          className="px-2.5 py-1 rounded bg-rose-600 text-white cursor-pointer"
+                          className="cp-button cp-button--danger px-2.5 py-1 rounded cursor-pointer"
                         >
                           Reject
                         </button>
@@ -1390,13 +1390,13 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                     />
                     <button
                       onClick={() => handleVerifyDoc(doc.id, 'Verified')}
-                      className="px-3 py-1.5 rounded-lg bg-brand-accent hover:bg-brand-accent-strong text-brand-accent-on text-xs font-semibold cursor-pointer"
+                      className="cp-button cp-button--success px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
                     >
                       Verify
                     </button>
                     <button
                       onClick={() => handleVerifyDoc(doc.id, 'Rejected')}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                      className="cp-button cp-button--danger px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
                     >
                       Reject
                     </button>

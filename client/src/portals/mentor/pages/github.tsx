@@ -106,7 +106,7 @@ export const GitHubPage: React.FC<{ filter: Filter }> = ({ filter }) => {
                             {s.active && (
                               <>
                                 <Button onClick={() => setQuick(e)}>Quick decision</Button>
-                                <Button variant="primary" onClick={() => setVerifying({ student: s, evidence: e })}>
+                                <Button variant="success" onClick={() => setVerifying({ student: s, evidence: e })}>
                                   <ShieldCheck className="w-3 h-3" /> Verify
                                 </Button>
                               </>
@@ -124,7 +124,7 @@ export const GitHubPage: React.FC<{ filter: Filter }> = ({ filter }) => {
                       </Button>
                     )}
                     {s.active && s.githubProjectUrl && !s.evidence.some((e: any) => (e.source_url || '').toLowerCase() === s.githubProjectUrl.toLowerCase()) && (
-                      <Button variant="primary" onClick={() => setVerifying({ student: s })}>
+                      <Button variant="success" onClick={() => setVerifying({ student: s })}>
                         <ShieldCheck className="w-3.5 h-3.5" /> Verify profile project
                       </Button>
                     )}

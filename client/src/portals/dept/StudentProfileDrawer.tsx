@@ -7,6 +7,7 @@ import { Button, Empty, ErrorNote, Loading, useApi } from '../../components/admi
 import { Meter, Pill, Segmented, StatusPill, Table, Td, Th, fmtDate } from '../mentor/ui';
 import { AssignMentorModal, InterventionModal } from './actions';
 import { BandPill, CATEGORY_LABEL, CATEGORY_TONE, ExportButtons, FLAG_TONE, Note, SERIES, Stat, fmt, fmtPct, useDept } from './shared';
+import { useDialogAccessibility } from '../../components/SharedUi';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -20,6 +21,7 @@ const TABS = [
 
 /** Everything about one department student: readiness history, skills, assessments, projects, drives, mentors and support. */
 export const StudentProfileDrawer: React.FC<{ studentId: number; onClose: () => void }> = ({ studentId, onClose }) => {
+  const drawerRef = useDialogAccessibility<HTMLElement>(true, onClose);
   const { refreshKey } = useDept();
   const { data, error, loading, reload } = useApi<any>(() => apiRequest(`/api/dept/students/${studentId}/profile`), [studentId, refreshKey]);
   const [tab, setTab] = useState('overview');
@@ -30,6 +32,7 @@ export const StudentProfileDrawer: React.FC<{ studentId: number; onClose: () => 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={onClose}>
       <aside
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Student profile"

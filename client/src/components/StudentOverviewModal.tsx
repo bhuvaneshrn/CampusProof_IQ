@@ -146,7 +146,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
               </div>
 
               {/* Groq AI Executive Overview */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-[#212B36] to-[#11161B] border border-brand/30 space-y-3">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--page-background)] border border-brand/30 space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wider text-brand-ink flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> Groq AI Executive Assessment
                 </div>

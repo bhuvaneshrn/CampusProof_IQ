@@ -430,7 +430,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
 
       {/* U3. CROSS-COLLEGE ANALYTICS */}
       {activePage === 'analytics' && (
-        <div className="p-5 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] space-y-4">
+        <div className="cp-panel space-y-4">
           <h3 className="text-base font-bold text-[#17151B]">Cross-College Aggregated Placement & Skill Coverage Trends</h3>
           <p className="text-xs text-[#6A6158]">Aggregated metrics only — student-level PII remains strictly isolated per college tenant.</p>
           <div className="h-72">

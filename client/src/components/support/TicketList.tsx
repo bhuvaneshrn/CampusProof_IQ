@@ -101,26 +101,26 @@ export const TicketList: React.FC<{ admin?: boolean; header?: React.ReactNode; r
                       setOpenId(t.id);
                     }
                   }}
-                  className="cursor-pointer hover:bg-[var(--primary)] focus:outline-none focus:bg-[var(--primary)]"
+                  className="cursor-pointer hover:bg-[var(--surface-elevated)] focus:outline-none focus:bg-[var(--surface-elevated)]"
                 >
-                  <td className="px-4 py-3 text-[#6A6158]">{t.id}</td>
-                  <td className="px-4 py-3 font-semibold text-[#17151B]">
+                  <td className="px-4 py-3 text-[var(--text-secondary)]">{t.id}</td>
+                  <td className="px-4 py-3 font-semibold text-[var(--text-main)]">
                     {t.subject}
-                    <div className="font-normal text-[11px] text-[#6A6158]">{t.category}</div>
+                    <div className="font-normal text-[11px] text-[var(--text-secondary)]">{t.category}</div>
                   </td>
                   {admin && (
                     <td className="px-4 py-3">
                       {t.submittedBy.name}
-                      <div className="text-[11px] text-[#6A6158]">{t.submittedBy.role}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">{t.submittedBy.role}</div>
                     </td>
                   )}
-                  {admin && <td className="px-4 py-3">{t.college?.code || 'Platform'}</td>}
+                  {admin && <td className="px-4 py-3 text-[var(--text-main)]">{t.college?.code || 'Platform'}</td>}
                   <td className="px-4 py-3">{t.priority}</td>
                   <td className="px-4 py-3">
                     <TicketStatusPill status={t.status} />
                   </td>
                   {admin && <td className="px-4 py-3">{t.assignedTo?.name || <span className="text-[#6A6158]">Unassigned</span>}</td>}
-                  <td className="px-4 py-3 whitespace-nowrap text-[#6A6158]">{formatTime(t.createdAt)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-[var(--text-secondary)]">{formatTime(t.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

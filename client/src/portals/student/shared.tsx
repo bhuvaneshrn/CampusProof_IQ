@@ -126,4 +126,4 @@ export function pct(value: any): string {
 
 /** Categorical chart colours in fixed order (validated: CVD/normal-vision separation pass on #FFFAF4; low contrast, so
  *  multi-series charts always carry a legend and a table view). */
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600'];
+export const SERIES = ['var(--accent)', 'var(--status-warning)', 'var(--status-success)', 'var(--skill-evidence)'];

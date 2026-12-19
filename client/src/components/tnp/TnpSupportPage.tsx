@@ -22,7 +22,7 @@ export const TnpSupportPage: React.FC<TnpCommonProps> = ({
         {[
           { label: 'Flagged for Support', val: supportSignals.length, icon: HeartHandshake, cls: 'text-rose-400' },
           { label: 'Readiness < 70%', val: lowReadiness, icon: AlertCircle, cls: 'text-amber-400' },
-          { label: 'Active Backlogs', val: backlogStudents, icon: AlertCircle, cls: 'text-orange-400' },
+          { label: 'Active Backlogs', val: backlogStudents, icon: AlertCircle, cls: 'text-amber-500' },
           { label: '< 2 Verified Skills', val: lowSkills, icon: Users, cls: 'text-blue-400' },
           { label: 'Total Cohort', val: students.length, icon: CheckCircle2, cls: 'text-emerald-400' },
           { label: 'Avg Readiness', val: `${Math.round(students.reduce((acc, s) => acc + Number(s.readiness_score || 0), 0) / Math.max(1, students.length))}%`, icon: TrendingUp, cls: 'text-[var(--accent)]' },

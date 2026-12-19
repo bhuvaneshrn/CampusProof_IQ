@@ -12,25 +12,25 @@
  */
 export type BrandColors = { primaryColor: string; accentColor: string };
 
-export const DEFAULT_PRIMARY = '#283645';
-export const DEFAULT_ACCENT = '#5B9BF3';
-const INK = '#11161B';
-const WHITE = '#EDF2F7';
-const READABLE_SURFACE = '#212B36';
+export const DEFAULT_PRIMARY = '#7C5CFF';
+export const DEFAULT_ACCENT = '#7C5CFF';
+const INK = '#0B0D12';
+const WHITE = '#FFFFFF';
+const READABLE_SURFACE = '#1A1D26';
 const BRAND_SURFACE_OPACITIES = [0.08, 0.1, 0.12, 0.15];
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 const DEFAULT_TOKENS: Record<string, string> = {
   '--brand': DEFAULT_PRIMARY,
-  '--brand-strong': '#7AB0F7',
-  '--brand-strong-on': INK,
-  '--brand-ink': '#93C5FD',
+  '--brand-strong': '#6243D9',
+  '--brand-strong-on': WHITE,
+  '--brand-ink': '#A18EFF',
   '--brand-on': WHITE,
   '--brand-accent': DEFAULT_ACCENT,
-  '--brand-accent-strong': '#7AB0F7',
-  '--brand-accent-strong-on': INK,
-  '--brand-accent-ink': '#93C5FD',
-  '--brand-accent-on': INK,
+  '--brand-accent-strong': '#6243D9',
+  '--brand-accent-strong-on': WHITE,
+  '--brand-accent-ink': '#A18EFF',
+  '--brand-accent-on': WHITE,
 };
 export const BRAND_VARIABLES = Object.keys(DEFAULT_TOKENS);
 
@@ -64,9 +64,12 @@ function mix(hex: string, toward: string, amount: number): string {
 }
 
 function brandSurfaces(hex: string): string[] {
+  const surface = typeof document === 'undefined'
+    ? READABLE_SURFACE
+    : getComputedStyle(document.documentElement).getPropertyValue('--surface-elevated').trim() || READABLE_SURFACE;
   return [
-    READABLE_SURFACE,
-    ...BRAND_SURFACE_OPACITIES.map((opacity) => mix(READABLE_SURFACE, hex, opacity)),
+    surface,
+    ...BRAND_SURFACE_OPACITIES.map((opacity) => mix(surface, hex, opacity)),
   ];
 }
 
@@ -78,7 +81,8 @@ function minimumBrandSurfaceContrast(foreground: string, background: string): nu
 function readableOnPaper(hex: string, ratio = 4.5): string {
   let shade = hex;
   const surfaces = brandSurfaces(hex);
-  const toward = contrast(WHITE, READABLE_SURFACE) >= contrast(INK, READABLE_SURFACE) ? WHITE : INK;
+  const surface = surfaces[0];
+  const toward = contrast(WHITE, surface) >= contrast(INK, surface) ? WHITE : INK;
   for (let step = 1; surfaces.some((surface) => contrast(shade, surface) < ratio) && step <= 20; step++) {
     shade = mix(hex, toward, step * 0.05);
   }

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { Button, inputClass } from '../../components/admin/ui';
+import { useDialogAccessibility } from '../../components/SharedUi';
 
 export type Filter = Record<string, any>;
 
@@ -160,7 +161,7 @@ export const Kpi: React.FC<{
     type="button"
     onClick={onClick}
     disabled={!onClick}
-    className="text-left p-4 rounded-2xl bg-[#FFFAF4] border border-[#DFD7C8] hover:border-brand hover:shadow-sm transition cursor-pointer disabled:cursor-default group"
+    className="cp-panel text-left p-4 hover:border-brand hover:shadow-sm transition cursor-pointer disabled:cursor-default group"
   >
     <div className="flex items-center justify-between gap-2 text-[11px] text-[#6A6158] font-medium">
       <span>{label}</span>
@@ -180,7 +181,7 @@ export const Segmented: React.FC<{ value: string; options: { id: string; label: 
   options,
   onChange,
 }) => (
-  <div role="tablist" className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-[#EAE3D5]/60 border border-[#DFD7C8]">
+  <div role="tablist" aria-label="View options" className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-[#EAE3D5]/60 border border-[#DFD7C8]">
     {options.map((o) => (
       <button
         key={o.id}
@@ -219,17 +220,18 @@ export const Field: React.FC<{ label: string; children: React.ReactNode; hint?: 
 );
 
 export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }> = ({ title, onClose, children, wide }) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useDialogAccessibility<HTMLDivElement>(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start sm:items-center justify-center p-4 overflow-y-auto" onClick={onClose}>
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-black/40 flex items-start sm:items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+    >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
         onClick={(e) => e.stopPropagation()}
         className={`w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-[#FFFAF4] border border-[#CFC4B2] shadow-2xl`}
       >

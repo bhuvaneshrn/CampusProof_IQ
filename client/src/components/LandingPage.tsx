@@ -6,7 +6,7 @@ interface Props {
 }
 
 // Matches the video's own background so the clip melts into the page.
-const STAGE_BG = '#11161B';
+const STAGE_BG = 'var(--page-background)';
 const EXIT_MS = 700;
 const END_HOLD_MS = 450;
 

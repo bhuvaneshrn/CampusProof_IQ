@@ -16,7 +16,7 @@ export const DeptContext = createContext<DeptCtx>({ navigate: () => {}, openStud
 export const useDept = () => useContext(DeptContext);
 
 /** Chart colours: categorical slots 1 and 2 of the validated reference palette (blue = mock / single series, orange = company). */
-export const SERIES = { primary: '#257de0', secondary: '#f47230' };
+export const SERIES = { primary: 'var(--accent)', secondary: 'var(--status-warning)' };
 /** Sequential blue ramp for proficiency (light = low, dark = high). Cells also print their value, so colour is never the only cue. */
 const RAMP = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac'];
 export function rampColor(score: number | null | undefined): { bg: string; fg: string } {
@@ -111,7 +111,7 @@ export const AySelect: React.FC<{ value: string; onChange: (v: string) => void; 
 export const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => <p className="text-[10.5px] text-[#7E746A] leading-snug">{children}</p>;
 
 export const Stat: React.FC<{ label: string; value: React.ReactNode; hint?: string }> = ({ label, value, hint }) => (
-  <div className="p-3 rounded-xl bg-[#F3EFE7]/70 border border-[#DFD7C8]">
+  <div className="cp-panel p-3">
     <div className="text-[10.5px] text-[#6A6158]">{label}</div>
     <div className="text-base font-bold text-[#17151B]">{value}</div>
     {hint && <div className="text-[10px] text-[#7E746A]">{hint}</div>}

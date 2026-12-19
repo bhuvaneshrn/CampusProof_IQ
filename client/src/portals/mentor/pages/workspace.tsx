@@ -92,9 +92,9 @@ export const TrendPill: React.FC<{ trend?: string | null; delta?: number | null;
 
 export const CodeBlock: React.FC<{ code?: string | null; language?: string | null; empty?: string }> = ({ code, language, empty }) =>
   code ? (
-    <div className="rounded-xl border border-[#2D2824] overflow-hidden">
-      {language && <div className="px-3 py-1 text-[10px] uppercase tracking-wide bg-[#2D2824] text-[#D9D0C1]">{language}</div>}
-      <pre className="max-h-80 overflow-auto p-3 bg-[#17151B] text-[#F3EFE7] text-[11px] leading-relaxed whitespace-pre">{code}</pre>
+    <div className="rounded-xl border border-[var(--border-color)] overflow-hidden">
+      {language && <div className="px-3 py-1 text-[10px] uppercase tracking-wide bg-[var(--surface-background)] text-[var(--text-secondary)]">{language}</div>}
+      <pre className="max-h-80 overflow-auto p-3 bg-[var(--surface-elevated)] text-[var(--text-main)] text-[11px] leading-relaxed whitespace-pre">{code}</pre>
     </div>
   ) : (
     <Muted>{empty || 'No code recorded.'}</Muted>
