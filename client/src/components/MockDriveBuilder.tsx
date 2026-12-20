@@ -1,5 +1,6 @@
 'use client';
 
+import { todayISO } from '../lib/dates';
 import { readRegistrationWindow, RegistrationWindowFields } from './MockRegistration';
 import React, { useState } from 'react';
 import { Briefcase, Download, Loader2, Trophy } from 'lucide-react';
@@ -31,7 +32,7 @@ interface BuilderProps {
 export const MockDriveBuilder: React.FC<BuilderProps> = ({ mode, recruiters = [], onCreated }) => {
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
-  const [date, setDate] = useState('2026-12-20');
+  const [date, setDate] = useState(todayISO(7));
   const [timeStr, setTimeStr] = useState('10:00 AM');
   const [duration, setDuration] = useState('60');
   const [assignedRecId, setAssignedRecId] = useState('');

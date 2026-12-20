@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, GraduationCap, TrendingDown, TrendingUp, Minus, Users, X } from 'lucide-react';
+import { TrendingDown, TrendingUp, Minus, Users, X } from 'lucide-react';
 import { apiRequest, downloadFile } from '../lib/api';
 import { Button, Empty, ErrorNote, Loading, Panel, inputClass } from './admin/ui';
 import { Field, Kpi, Pager, Pill, Segmented, Table, Td, Th } from '../portals/mentor/ui';
@@ -61,6 +61,7 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<'asc' | 'desc'>('asc');
   const [busy, setBusy] = useState('');
+  const [fmt, setFmt] = useState<'pdf' | 'xlsx' | 'csv'>('pdf');
   const seq = useRef(0);
   const params = useMemo(() => ({ department: f.department, year: f.year, view: f.view, days }), [f, days]);
 
@@ -107,11 +108,12 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
 
   return (
     <div className="space-y-4">
-      <Panel title={<><GraduationCap className="w-4 h-4 text-brand" /> Cohort skill heatmap</>}
+      <Panel title="Filters"
         actions={<>
-          <Button onClick={() => exportNow('pdf')} busy={busy === 'pdf'}><FileText className="w-3.5 h-3.5" /> PDF</Button>
-          <Button onClick={() => exportNow('xlsx')} busy={busy === 'xlsx'}><FileSpreadsheet className="w-3.5 h-3.5" /> Excel</Button>
-          <Button onClick={() => exportNow('csv')} busy={busy === 'csv'}><Download className="w-3.5 h-3.5" /> CSV</Button>
+          <select aria-label="Export format" value={fmt} onChange={(e) => setFmt(e.target.value as 'pdf' | 'xlsx' | 'csv')} className={`${inputClass} text-xs`}>
+            <option value="pdf">PDF</option><option value="xlsx">Excel</option><option value="csv">CSV</option>
+          </select>
+          <Button onClick={() => exportNow(fmt)} busy={busy === fmt}>Export</Button>
         </>}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <CohortFilterBar value={f} onChange={(v) => { setF(v); setCat(null); }} />
@@ -134,34 +136,33 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
             <Kpi label="Need extra training" value={train.length} tone="warn" hint="low scores or demand gap" />
           </div>
 
-          <div className="p-3 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-[11px] text-[#4A433C] space-y-1">
+          <div className="text-[11px] text-[#6A6158] space-y-1">
             <div>
-              <b>Industry data:</b> {ind.currentPostings} posting(s) in the last {ind.windowDays} days (previous window: {ind.previousPostings}) •
-              sources: {Object.entries(ind.sources).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} • last updated {ind.latestIngestedAt ? String(ind.latestIngestedAt).replace('T', ' ').slice(0, 16) : 'never'}
+              Industry demand from {ind.currentPostings} posting(s) in the last {ind.windowDays} days · updated {ind.latestIngestedAt ? String(ind.latestIngestedAt).replace('T', ' ').slice(0, 16) : 'never'}
             </div>
             {ind.notes.map((n: string, i: number) => <div key={i} role="note" className="p-2 rounded-lg bg-amber-500/10 text-amber-900">{n}</div>)}
           </div>
 
-          <Panel title="Skill categories — proficiency vs industry demand">
+          <Panel title="Skill categories: proficiency vs industry demand">
             {data.scope.students === 0 ? <Empty>No students match this department / year.</Empty> : (
-              <Table head={<><Th>Skill category</Th><Th>Proficiency (avg %)</Th><Th>Strong</Th><Th>Weak</Th><Th>Ready</Th><Th>Industry demand</Th><Th>Gap</Th><Th>Drill down</Th></>}>
+              <Table head={<><Th>Skill category</Th><Th>Proficiency</Th><Th>Industry demand</Th><Th>Gap</Th><Th>Details</Th></>}>
                 {cats.map((c) => (
                   <tr key={c.key} className={cat === c.key ? 'bg-brand/10' : ''}>
                     <Td className="font-semibold text-[#17151B]">{c.label}
                       <div className="mt-0.5"><Pill tone={STATUS_TONE[c.status]}>{c.status}</Pill></div></Td>
-                    <Td><Heat value={c.avgScore} n={c.withData} /><div className="text-[10px] text-[#7E746A] mt-0.5">{c.withData}/{c.students} with evidence</div></Td>
-                    <Td>{pct(c.strongPct)}</Td>
-                    <Td>{pct(c.weakPct)}</Td>
-                    <Td><span title="Students scoring 60+ out of everyone in scope">{pct(c.readyPct)}</span></Td>
+                    <Td><Heat value={c.avgScore} n={c.withData} /><div className="text-[10px] text-[#7E746A] mt-0.5">{pct(c.strongPct)} strong · {pct(c.weakPct)} weak · {c.withData}/{c.students} with evidence</div></Td>
                     <Td><Demand d={c.demand} /></Td>
                     <Td>{c.gapPts === null ? <span className="text-[#7E746A]">n/a</span> : <b className={c.gapPts >= 20 ? 'text-rose-700' : ''}>{c.gapPts} pts</b>}</Td>
-                    <Td><Button size="compact" onClick={() => setCat(cat === c.key ? null : c.key)} aria-expanded={cat === c.key}>{cat === c.key ? 'Close' : 'Skills & students'}</Button></Td>
+                    <Td><Button size="compact" onClick={() => setCat(cat === c.key ? null : c.key)} aria-expanded={cat === c.key}>{cat === c.key ? 'Close' : 'View'}</Button></Td>
                   </tr>
                 ))}
               </Table>
             )}
-            <p className="text-[10.5px] text-[#7E746A]">{data.method}</p>
-            <p className="text-[10.5px] text-[#7E746A]">{ind.method}</p>
+            <details className="text-[10.5px] text-[#7E746A]">
+              <summary className="cursor-pointer font-semibold">How this is calculated</summary>
+              <p className="mt-1">{data.method}</p>
+              <p className="mt-1">{ind.method}</p>
+            </details>
           </Panel>
 
           {train.length > 0 && (
@@ -169,7 +170,7 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
               <ul className="space-y-1.5 text-xs">
                 {train.map((c) => (
                   <li key={c.key} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-[#F3EFE7] border border-[#DFD7C8]">
-                    <span><b>{c.label}</b> — {c.trainingReason}</span>
+                    <span><b>{c.label}</b>: {c.trainingReason}</span>
                     <Button size="compact" onClick={() => setCat(c.key)}>See students</Button>
                   </li>
                 ))}
@@ -222,7 +223,7 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
             </Panel>
           )}
 
-          <Panel title="Compare the same skill across groups" actions={<Segmented value={compare} onChange={setCompare} options={[{ id: 'year', label: 'By year (FE–BE)' }, { id: 'dept', label: 'By department' }]} />}>
+          <Panel title="Compare across groups" actions={<Segmented value={compare} onChange={setCompare} options={[{ id: 'year', label: 'By year (FE–BE)' }, { id: 'dept', label: 'By department' }]} />}>
             {!matrix || matrix.length === 0 ? <Empty>Nothing to compare.</Empty> : (
               <Table head={<><Th>{compare === 'year' ? 'Year' : 'Department'}</Th><Th>Students</Th>{cats.map((c) => <Th key={c.key} className="text-center min-w-[6rem]">{c.label}</Th>)}</>}>
                 {matrix.map((g: any) => (
@@ -233,9 +234,12 @@ export const CohortHeatmapPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' 
                 ))}
               </Table>
             )}
-            <p className="text-[10.5px] text-[#7E746A]">
-              Cells are average category scores of students with evidence; the year comparison ignores the year filter and the department comparison ignores the department filter, so groups stay comparable. {data.scope.locked ? 'Your account sees your own department only.' : ''}
-            </p>
+            <details className="text-[10.5px] text-[#7E746A]">
+              <summary className="cursor-pointer font-semibold">About this table</summary>
+              <p className="mt-1">
+                Cells are average category scores of students with evidence. The year comparison ignores the year filter and the department comparison ignores the department filter, so groups stay comparable. {data.scope.locked ? 'Your account sees your own department only.' : ''}
+              </p>
+            </details>
           </Panel>
         </div>
       )}

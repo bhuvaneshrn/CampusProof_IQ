@@ -5,7 +5,7 @@ import re
 import os
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import bcrypt
 from anyio import from_thread
@@ -59,6 +59,7 @@ def _compute_college_kpis(college_id: int) -> dict:
     mock_attempts = query_all("SELECT * FROM mock_attempts WHERE college_id = $1", [college_id])
 
     from ..services import kpis as K
+    from ..services.consistency import compute_drive_status
     placed = sum(1 for s in students if s.get("placement_status") == "placed")
     interviewing = sum(1 for s in students if s.get("placement_status") == "interviewing")
     unplaced = len(students) - placed
@@ -87,7 +88,8 @@ def _compute_college_kpis(college_id: int) -> dict:
             "timeToShortlistDays": by_key["timeToShortlistDays"],
             "recruiterEngagementScore": by_key["recruiterEngagementScore"],
             "avgPackageLpa": avg_pkg,
-            "activeDrivesCount": len(drives),
+            # Approved drives that have not finished; pending, declined and completed ones are not "active".
+            "activeDrivesCount": sum(1 for d in drives if d.get("status") == "approved" and compute_drive_status(d) != "completed"),
             "verifiedDocsCount": sum(1 for e in evidence if e.get("status") == "Verified"),
             "pendingDocsCount": sum(1 for e in evidence if e.get("status") == "Pending"),
             "mockAttemptsCount": len(mock_attempts),
@@ -161,6 +163,7 @@ def tnp_workspace(
                 "readiness_score": canon_readiness,
                 "github_connected": gh_status["connected"],
                 "division": s.get("division") or "A",
+                "consent_recruiter": 1 if (safe_json_parse(s.get("consent_json"), {}) or {}).get("recruiterVisible") is True else 0,
                 "verifiedSkillsCount": sum(1 for sk in s_skills if sk.get("state") == "Verified"),
                 "evidenceLinkedSkillsCount": sum(1 for sk in s_skills if sk.get("state") == "Evidence-linked"),
                 "verifiedEvidenceCount": sum(1 for ev in s_ev if ev.get("status") == "Verified"),
@@ -291,17 +294,44 @@ def tnp_workspace(
 
     # Placement funnel & evidence/consent summaries for redesigned T&P Dashboard
     app_stages = [str(a.get("stage") or "").lower() for a in applications]
-    eligible_count = sum(
-        1 for s in student_list
-        if float(s.get("cgpa") or 0) >= 6.5 and int(s.get("backlogs") or 0) == 0
-    )
     applied_students = {a.get("student_id") for a in applications}
+    # Eligible = passes the real rules (policy, must-have skills, mock score) of at least one open approved drive, or has already applied.
+    # No built-in CGPA/backlog cut-off: with no open drive nobody is "eligible" beyond those who applied.
+    from ..services.consistency import evaluate_student_eligibility as _eval_elig
+    _open_drives = [
+        d for d in query_all(
+            """SELECT d.*, p.min_cgpa, p.max_backlogs, p.allowed_branches_json, p.min_verified_skills, p.min_mock_score, p.min_readiness,
+                      p.version AS policy_version
+               FROM drives d LEFT JOIN eligibility_policies p ON p.id = d.eligibility_policy_id
+               WHERE d.college_id = $1 AND d.status = 'approved'""",
+            [college_id],
+        )
+        if compute_drive_status(d) != "completed"
+    ]
+    _skills_by_student: Dict[int, List[dict]] = {}
+    for _sk in skills:
+        _skills_by_student.setdefault(_sk["student_id"], []).append(_sk)
+    _attempts_by_student: Dict[int, List[dict]] = {}
+    for _ma in mock_attempts_all:
+        _attempts_by_student.setdefault(_ma["student_id"], []).append(_ma)
+    eligible_ids = set(applied_students)
+    for s in student_list:
+        if s["id"] in eligible_ids:
+            continue
+        for d in _open_drives:
+            _policy = ({k: d.get(k) for k in ("min_cgpa", "max_backlogs", "allowed_branches_json", "min_verified_skills", "min_mock_score", "min_readiness")}
+                       | {"version": d.get("policy_version")}) if d.get("eligibility_policy_id") else None
+            if _eval_elig(s, d, _policy, _skills_by_student.get(s["id"], []), _attempts_by_student.get(s["id"], []))["eligible"]:
+                eligible_ids.add(s["id"])
+                break
+    eligible_count = len(eligible_ids)
     shortlisted_count = sum(1 for st in app_stages if st in ("shortlisted", "interviewed", "offered", "joined"))
     interviewed_count = sum(1 for st in app_stages if st in ("interviewed", "offered", "joined"))
     offered_count = sum(1 for st in app_stages if st in ("offered", "joined"))
     joined_count = sum(1 for st in app_stages if st == "joined")
     placement_funnel = {
         "eligible": eligible_count,
+        "eligibleStudentIds": sorted(eligible_ids),
         "applied": len(applied_students),
         "shortlisted": shortlisted_count,
         "interviewed": interviewed_count,
@@ -319,9 +349,9 @@ def tnp_workspace(
     consent_ai_count = 0
     consent_withdrawn_count = 0
     for s in students:
-        priv = safe_json_parse(s.get("privacy_json"), {}) or {}
-        rec_ok = s.get("consent_recruiter") if s.get("consent_recruiter") is not None else priv.get("recruiterVisibility", True)
-        ai_ok = priv.get("aiProcessing", True)
+        consent = safe_json_parse(s.get("consent_json"), {}) or {}      # the student's real choices; only an explicit true is consent
+        rec_ok = consent.get("recruiterVisible") is True
+        ai_ok = consent.get("aiProfiling") is True
         if rec_ok:
             consent_recruiter_count += 1
         else:
@@ -1151,22 +1181,32 @@ def college_admin_workspace(
     # Mentorship & interventions summary
     mentors = query_all("SELECT * FROM mentors WHERE college_id = $1 AND (user_id IS NULL OR user_id NOT IN (SELECT id FROM users WHERE status = 'deleted'))", [college_id])
     interventions = query_all("SELECT * FROM student_interventions WHERE college_id = $1", [college_id])
+
+    def _iv_state(iv: dict) -> str:
+        v = str(iv.get("status") or "").strip().lower().replace(" ", "_")
+        return {"open": "pending", "pending_followup": "pending", "active": "in_progress", "resolved": "completed"}.get(v, v)
+
     support_flagged = [s for s in students if (s.get("readiness_score") or 0) < 70 or (s.get("backlogs") or 0) > 0]
     mentorship_summary = {
         "assignedMentors": len(mentors),
         "studentsRequiringSupport": len(support_flagged),
-        "activeInterventions": sum(1 for iv in interventions if iv.get("status") in ("open", "in_progress", "active")),
-        "pendingFollowups": sum(1 for iv in interventions if iv.get("status") in ("open", "pending_followup")),
-        "completedInterventions": sum(1 for iv in interventions if iv.get("status") in ("completed", "resolved")),
+        # Statuses are stored as 'Pending' / 'In Progress' / 'Completed' (what the T&P and department screens write).
+        "activeInterventions": sum(1 for iv in interventions if _iv_state(iv) == "in_progress"),
+        "pendingFollowups": sum(1 for iv in interventions if _iv_state(iv) == "pending"),
+        "completedInterventions": sum(1 for iv in interventions if _iv_state(iv) == "completed"),
     }
 
     # Recruitment drives summary
-    company_drives = query_all("SELECT id, status, drive_date FROM drives WHERE college_id = $1", [college_id])
+    # The `status` column is the approval state (pending_tnp / approved / rejected); progress comes from the drive date.
+    from ..services.consistency import compute_drive_status as _drive_progress
+    company_drives = query_all("SELECT id, status, drive_date, status_override FROM drives WHERE college_id = $1", [college_id])
+    _approved = [d for d in company_drives if d.get("status") == "approved"]
     drive_summary = {
         "totalCompanyDrives": len(company_drives),
-        "ongoingCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() in ("ongoing", "active", "open")),
-        "upcomingCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() in ("upcoming", "scheduled")),
-        "completedCompanyDrives": sum(1 for d in company_drives if str(d.get("status") or "").lower() == "completed"),
+        "ongoingCompanyDrives": sum(1 for d in _approved if _drive_progress(d) == "ongoing"),
+        "upcomingCompanyDrives": sum(1 for d in _approved if _drive_progress(d) == "upcoming"),
+        "completedCompanyDrives": sum(1 for d in _approved if _drive_progress(d) == "completed"),
+        "pendingApprovalDrives": sum(1 for d in company_drives if d.get("status") == "pending_tnp"),
         "totalMockDrives": len(mock_drives),
     }
 

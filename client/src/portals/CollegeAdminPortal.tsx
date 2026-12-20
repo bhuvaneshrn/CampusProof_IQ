@@ -1,3 +1,4 @@
+import { todayISO } from '../lib/dates';
 import { MockRegistrationRoster, readRegistrationWindow, RegistrationWindowFields, RegistrationWindowText } from '../components/MockRegistration';
 import { DeleteAccountButton } from '../components/admin/DeleteAccountButton';
 import React, { useEffect, useState } from 'react';
@@ -135,7 +136,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
     'Machine Test (Coding/SQL)',
     'Technical Interview',
   ]);
-  const [mockDate, setMockDate] = useState('2026-12-22');
+  const [mockDate, setMockDate] = useState(todayISO(7));
   const [mockDesc, setMockDesc] = useState('');
 
   const handleRoundsCountChange = (count: number) => {
@@ -467,7 +468,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                   className="px-2.5 py-1.5 rounded-lg bg-[#F3EFE7] border border-[#CFC4B2] text-xs"
                 >
                   <option value="All">All Batches</option>
-                  {Array.from(new Set(students.map((s: any) => String(s.batch_year || '2026')))).map((b: any) => (
+                  {Array.from(new Set(students.map((s: any) => String(s.batch_year || '—')))).map((b: any) => (
                     <option key={b} value={b}>Batch {b}</option>
                   ))}
                 </select>
@@ -497,7 +498,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                     </span>
                   </div>
                   <div className="text-xs text-[#6A6158] mt-1">
-                    {st.branch} (Batch {st.batch_year || '2026'}) • CGPA {st.cgpa} • Readiness {st.readiness_score}%
+                    {st.branch} (Batch {st.batch_year || '—'}) • CGPA {st.cgpa} • Readiness {st.readiness_score}%
                   </div>
                 </button>
               ))}
@@ -985,7 +986,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                       )}
                     </div>
                     <div className="text-[#6A6158] mt-0.5">
-                      Min CGPA: {p.min_cgpa} • Max Backlogs: {p.max_backlogs} • Min Readiness: {p.min_readiness}% • Effective: {p.effective_date || '2026-01-01'}
+                      Min CGPA: {p.min_cgpa} • Max Backlogs: {p.max_backlogs} • Min Readiness: {p.min_readiness}% • Effective: {p.effective_date || '—'}
                       {p.updated_by ? ` • Updated by ${p.updated_by}` : ''}
                     </div>
                   </div>
@@ -1286,7 +1287,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
                   <div>
                     <div className="text-sm font-bold text-[#17151B]">{md.title}</div>
                     <div className="text-xs text-[#6A6158]">
-                      Role: <strong className="text-brand-ink">{md.target_role}</strong> • Scheduled: {md.scheduled_date || '2026-12-20'} •{' '}
+                      Role: <strong className="text-brand-ink">{md.target_role}</strong> • Scheduled: {md.scheduled_date || '—'} •{' '}
                       <strong className="text-brand-accent-ink">{md.roundsCount} Round(s)</strong> •{' '}
                       <strong className="text-brand-accent-ink">{md.registeredCount || 0} Registered Student(s)</strong>
                     </div>

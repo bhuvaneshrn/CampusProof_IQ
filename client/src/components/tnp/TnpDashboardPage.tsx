@@ -31,7 +31,6 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
   onRefresh,
   onNavigate,
 }) => {
-  const [academicYear, setAcademicYear] = useState('2026-27');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [driveStatusFilter, setDriveStatusFilter] = useState('ALL');
 
@@ -40,11 +39,11 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
   const drives = workspace.drives || [];
   const evidence = workspace.evidence || [];
   const supportSignals = workspace.supportSignals || [];
-  const auditLogs = workspace.auditLogs || [];
   const cohortHeatmap = workspace.cohortHeatmap || [];
   const branchBreakdown = workspace.branchBreakdown || [];
   const funnel = workspace.placementFunnel || {
     eligible: 0,
+    eligibleStudentIds: [] as number[],
     applied: 0,
     shortlisted: 0,
     interviewed: 0,
@@ -70,9 +69,8 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
   }, [drives, driveStatusFilter]);
 
   const pendingEvidenceCount = evidence.filter((e) => e.status === 'Pending').length;
-  const eligibleStudentsCount = filteredStudents.filter(
-    (s) => Number(s.cgpa || 0) >= 6.5 && Number(s.backlogs || 0) === 0
-  ).length;
+  const eligibleIds = new Set<number>(funnel.eligibleStudentIds || []);
+  const eligibleStudentsCount = filteredStudents.filter((s) => eligibleIds.has(s.id)).length;
   const offeredCount = (workspace.applications || []).filter((a) =>
     ['offered', 'joined'].includes(String(a.stage || '').toLowerCase())
   ).length;
@@ -103,7 +101,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
       target: 'verification',
     },
     {
-      label: 'Active Placement Drives',
+      label: 'Placement Drives',
       value: filteredDrives.length,
       sub: `${(workspace.mockDrives || []).length} mock drives configured`,
       icon: Briefcase,
@@ -113,7 +111,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
     {
       label: 'Eligible Students',
       value: eligibleStudentsCount,
-      sub: 'CGPA ≥ 6.5 & 0 active backlogs',
+      sub: 'Meet the rules of an open drive, or have applied',
       icon: CheckCircle2,
       color: 'text-cyan-400',
       target: 'roles_eligibility',
@@ -177,20 +175,11 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
             T&amp;P Operations Command Dashboard
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Academic Year {academicYear} • Season: Campus Hiring • Metrics computed live from database records
+            Metrics computed live from the college database
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            aria-label="Academic Year"
-          >
-            <option value="2026-27">AY 2026-27</option>
-            <option value="2025-26">AY 2025-26</option>
-          </select>
           <select
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
@@ -288,7 +277,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-main)]">
                   <div
                     className={`h-full rounded-full ${row.color}`}
-                    style={{ width: `${Math.max(4, Math.round((row.count / maxFunnel) * 100))}%` }}
+                    style={{ width: `${Math.round((row.count / maxFunnel) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -308,7 +297,7 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
               </p>
             </div>
             <button
-              onClick={() => onNavigate('analytics')}
+              onClick={() => onNavigate('heatmap')}
               className="text-xs font-medium text-[var(--accent)] hover:underline"
             >
               Full Heatmap →
@@ -434,32 +423,6 @@ export const TnpDashboardPage: React.FC<TnpCommonProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Recent Activity Feed */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[var(--text-main)]">Recent T&amp;P Activity</h3>
-          <button
-            onClick={() => onNavigate('governance')}
-            className="text-xs font-medium text-[var(--accent)] hover:underline"
-          >
-            View Full Audit Trail →
-          </button>
-        </div>
-        <div className="divide-y divide-[var(--border)] text-xs">
-          {auditLogs.slice(0, 6).map((log) => (
-            <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div>
-                <span className="font-semibold text-[var(--text-main)]">{log.action}</span>
-                <span className="ml-2 text-[var(--text-muted)]">
-                  by {log.actor_name} ({log.actor_role})
-                </span>
-              </div>
-              <span className="text-[var(--text-muted)]">{String(log.created_at || '').slice(0, 19).replace('T', ' ')}</span>
-            </div>
-          ))}
         </div>
       </div>
     </div>

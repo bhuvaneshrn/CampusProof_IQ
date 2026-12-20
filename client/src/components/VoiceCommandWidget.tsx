@@ -1,5 +1,6 @@
 'use client';
 
+import { academicYearOf } from '../lib/dates';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, Volume2, VolumeX, X } from 'lucide-react';
 import { downloadFile, getToken } from '../lib/api';
@@ -315,21 +316,21 @@ export const VoiceCommandWidget: React.FC<Props> = ({
             return;
           }
           if (effectiveCmd.includes('monthly') && (effectiveCmd.includes('excel') || effectiveCmd.includes('csv'))) {
-            await triggerReportDownload('/api/tnp/reports/consolidated?scope=monthly&academicYear=2026-27&format=csv', 'Placement_Monthly_2026-27.csv');
+            await triggerReportDownload(`/api/tnp/reports/consolidated?scope=monthly&academicYear=${academicYearOf()}&format=csv`, `Placement_Monthly_${academicYearOf()}.csv`);
             speak('Downloaded monthly placement Excel report.');
             return;
           }
           if (effectiveCmd.includes('monthly')) {
-            await triggerReportDownload('/api/tnp/reports/consolidated?scope=monthly&academicYear=2026-27&format=pdf', 'Placement_Monthly_2026-27.pdf');
+            await triggerReportDownload(`/api/tnp/reports/consolidated?scope=monthly&academicYear=${academicYearOf()}&format=pdf`, `Placement_Monthly_${academicYearOf()}.pdf`);
             speak('Downloaded monthly placement PDF report.');
             return;
           }
           if (effectiveCmd.includes('excel') || effectiveCmd.includes('csv')) {
-            await triggerReportDownload('/api/tnp/reports/consolidated?scope=annual&academicYear=2026-27&format=csv', 'Placement_Annual_2026-27.csv');
+            await triggerReportDownload(`/api/tnp/reports/consolidated?scope=annual&academicYear=${academicYearOf()}&format=csv`, `Placement_Annual_${academicYearOf()}.csv`);
             speak('Downloaded annual placement Excel report.');
             return;
           }
-          await triggerReportDownload('/api/tnp/reports/consolidated?scope=annual&academicYear=2026-27&format=pdf', 'Placement_Annual_2026-27.pdf');
+          await triggerReportDownload(`/api/tnp/reports/consolidated?scope=annual&academicYear=${academicYearOf()}&format=pdf`, `Placement_Annual_${academicYearOf()}.pdf`);
           speak('Downloaded annual placement PDF report.');
           return;
         } catch (err: any) {

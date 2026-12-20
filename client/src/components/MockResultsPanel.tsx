@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Award, ClipboardCheck, Download, FileSpreadsheet, FileText, Filter as FilterIcon, Percent, RotateCcw, Users } from 'lucide-react';
+import { Award, ClipboardCheck, FileSpreadsheet, FileText, Percent, RotateCcw, Users } from 'lucide-react';
 import { apiRequest, downloadFile } from '../lib/api';
 import { Button, Empty, ErrorNote, Loading, Panel, inputClass } from './admin/ui';
 import { Field, Kpi, Pager, Pill, SearchInput, Table, Td, Th } from '../portals/mentor/ui';
@@ -69,6 +69,8 @@ export const MockResultsPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' | 
   const [open, setOpen] = useState<{ id: number; studentId: number; name: string } | null>(null);
   const [kind, setKind] = useState('filtered');
   const [busy, setBusy] = useState('');
+  const [fmt, setFmt] = useState<'pdf' | 'xlsx' | 'csv'>('pdf');
+  const [showMore, setShowMore] = useState(false);
   const seq = useRef(0);
 
   const set = (k: keyof Filters, v: string) => {
@@ -133,43 +135,34 @@ export const MockResultsPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' | 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Kpi label="Students attempted" value={stats?.students ?? '—'} icon={Users} />
-        <Kpi label="Completed assessments" value={stats?.completed ?? '—'} hint={stats ? `${stats.attempts} attempt(s) in view` : undefined} icon={ClipboardCheck} tone="good" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Kpi label="Students attempted" value={stats?.students ?? '—'} hint={stats ? `${stats.completed} completed · ${stats.attempts} attempt(s)` : undefined} icon={Users} />
         <Kpi label="Average score" value={fmtPct(stats?.avgPct)} icon={Percent} />
-        <Kpi label="Highest score" value={fmtPct(stats?.highestPct)} hint={stats?.highestStudent ? `${stats.highestStudent.name} • ${stats.highestStudent.drive}` : undefined} icon={Award} tone="info" />
+        <Kpi label="Highest score" value={fmtPct(stats?.highestPct)} hint={stats?.highestStudent ? `${stats.highestStudent.name} · ${stats.highestStudent.drive}` : undefined} icon={Award} tone="info" />
         <Kpi label="Qualified" value={stats?.qualified ?? '—'} hint={stats?.attempts ? `${Math.round((stats.qualified * 100) / stats.attempts)}% of attempts` : undefined} icon={ClipboardCheck} tone="good" />
       </div>
 
-      <Panel title={<><FilterIcon className="w-4 h-4 text-brand" /> Filters{locked ? <Pill tone="info">Department: {locked}</Pill> : null}</>}
-        actions={<Button onClick={() => { setFilters(EMPTY); setPage(1); }} disabled={!anyFilter}><RotateCcw className="w-3.5 h-3.5" /> Reset</Button>}>
+      <Panel title={<>Filters{locked ? <Pill tone="info">Department: {locked}</Pill> : null}</>}
+        actions={<>
+          <Button onClick={() => setShowMore((v) => !v)}>{showMore ? 'Fewer filters' : 'More filters'}</Button>
+          <Button onClick={() => { setFilters(EMPTY); setPage(1); }} disabled={!anyFilter}><RotateCcw className="w-3.5 h-3.5" /> Reset</Button>
+        </>}>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {sel('academicYear', 'Academic year', same(opts?.academicYears), 'All years')}
-          {sel('batch', 'Passing-out batch', same(opts?.batches), 'All batches')}
           {sel('department', 'Department', same(opts?.departments), 'All departments', !!locked)}
-          {sel('studentYear', 'Student year', same(opts?.studentYears), 'FE / SE / TE / BE')}
           {sel('driveId', 'Mock drive', (opts?.drives || []).map((d: any) => ({ value: String(d.id), label: d.name })), 'All mock drives')}
-          {sel('status', 'Completion', same(opts?.statuses), 'Any status')}
-          <Field label="Assessed from"><input type="date" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(e) => set('dateFrom', e.target.value)} className={inputClass} /></Field>
-          <Field label="Assessed to"><input type="date" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(e) => set('dateTo', e.target.value)} className={inputClass} /></Field>
+          <Field label="Search"><SearchInput value={filters.search} onChange={(v) => set('search', v)} placeholder="Name, roll no. or drive" /></Field>
         </div>
-        {dateBad && <p role="alert" className="text-[11px] text-rose-700">“From” must be on or before “To”.</p>}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <SearchInput value={filters.search} onChange={(v) => set('search', v)} placeholder="Student name, roll no. or drive…" />
-          <div className="flex flex-wrap items-end gap-2">
-            <Field label="Export">
-              <select aria-label="Export type" value={kind} onChange={(e) => setKind(e.target.value)} className={inputClass}>
-                {EXPORT_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-              </select>
-            </Field>
-            <Button onClick={() => exportNow('pdf')} busy={busy === `${kind}:pdf`} disabled={dateBad}><FileText className="w-3.5 h-3.5" /> PDF</Button>
-            <Button onClick={() => exportNow('xlsx')} busy={busy === `${kind}:xlsx`} disabled={dateBad}><FileSpreadsheet className="w-3.5 h-3.5" /> Excel</Button>
-            <Button onClick={() => exportNow('csv')} busy={busy === `${kind}:csv`} disabled={dateBad}><Download className="w-3.5 h-3.5" /> CSV</Button>
+        {showMore && (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {sel('batch', 'Passing-out batch', same(opts?.batches), 'All batches')}
+            {sel('studentYear', 'Student year', same(opts?.studentYears), 'FE / SE / TE / BE')}
+            {sel('status', 'Completion', same(opts?.statuses), 'Any status')}
+            <Field label="Assessed from"><input type="date" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(e) => set('dateFrom', e.target.value)} className={inputClass} /></Field>
+            <Field label="Assessed to"><input type="date" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(e) => set('dateTo', e.target.value)} className={inputClass} /></Field>
           </div>
-        </div>
-        <p className="text-[10.5px] text-[#7E746A]">
-          Exports are built from the same saved attempts as this table and follow the filters above (except “All available”). {locked ? `You can only see and export ${locked} department results. ` : ''}Every export is recorded in the audit log.
-        </p>
+        )}
+        {dateBad && <p role="alert" className="text-[11px] text-rose-700">“From” must be on or before “To”.</p>}
       </Panel>
 
       {stats && (
@@ -179,15 +172,19 @@ export const MockResultsPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' | 
         </div>
       )}
 
-      <Panel title="Mock drive results" actions={
+      <Panel title="Results" actions={
         <>
           <select aria-label="Sort by" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} className={`${inputClass} text-xs`}>
             {SORTS.map((s) => <option key={s.id} value={s.id}>Sort: {s.label}</option>)}
           </select>
           <Button onClick={() => { setDir((d) => (d === 'asc' ? 'desc' : 'asc')); setPage(1); }} aria-label="Toggle sort direction">{dir === 'asc' ? 'Ascending' : 'Descending'}</Button>
-          <select aria-label="Rows per page" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className={`${inputClass} text-xs`}>
-            {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} / page</option>)}
+          <select aria-label="Export type" value={kind} onChange={(e) => setKind(e.target.value)} className={`${inputClass} text-xs`}>
+            {EXPORT_KINDS.map((k) => <option key={k.id} value={k.id}>Export: {k.label}</option>)}
           </select>
+          <select aria-label="Export format" value={fmt} onChange={(e) => setFmt(e.target.value as 'pdf' | 'xlsx' | 'csv')} className={`${inputClass} text-xs`}>
+            <option value="pdf">PDF</option><option value="xlsx">Excel</option><option value="csv">CSV</option>
+          </select>
+          <Button onClick={() => exportNow(fmt)} busy={busy === `${kind}:${fmt}`} disabled={dateBad}><FileText className="w-3.5 h-3.5" /> Export</Button>
         </>
       }>
         {error && <ErrorNote message={error} onRetry={load} />}
@@ -195,21 +192,17 @@ export const MockResultsPanel: React.FC<{ onMessage?: (m: string, kind?: 'ok' | 
         {data && (
           <div className={loading ? 'opacity-60 transition-opacity' : ''} aria-busy={loading}>
             {data.rows.length === 0 ? (
-              <Empty>{anyFilter ? 'No results match these filters. Try widening or resetting them.' : 'No mock drive attempts have been submitted yet.'}</Empty>
+              <Empty>{anyFilter ? 'No results match these filters.' : 'No mock drive attempts yet.'}</Empty>
             ) : (
               <>
-                <Table head={<><Th>Roll no.</Th><Th>Student</Th><Th>Dept</Th><Th>Year</Th><Th>Mock drive</Th><Th>Date</Th><Th>Status</Th><Th>Score</Th><Th>AI interview</Th><Th>Actions</Th></>}>
+                <Table head={<><Th>Student</Th><Th>Dept · Year</Th><Th>Mock drive</Th><Th>Status</Th><Th>Score</Th><Th>Actions</Th></>}>
                   {data.rows.map((r: any) => (
                     <tr key={r.id} className="hover:bg-[#F3EFE7]/60">
-                      <Td>{r.rollNo || '—'}</Td>
-                      <Td className="font-semibold text-[#17151B]">{r.studentName}</Td>
-                      <Td>{r.department || '—'}</Td>
-                      <Td>{r.studentYear || '—'}<div className="text-[10px] text-[#7E746A]">{r.batch}</div></Td>
-                      <Td className="max-w-[14rem]">{r.driveName}{r.company && <div className="text-[10px] text-[#7E746A]">{r.company}</div>}</Td>
-                      <Td>{r.date || '—'}</Td>
+                      <Td><div className="font-semibold text-[#17151B]">{r.studentName}</div><div className="text-[10px] text-[#7E746A]">{r.rollNo || '—'}</div></Td>
+                      <Td>{r.department || '—'} · {r.studentYear || '—'}<div className="text-[10px] text-[#7E746A]">{r.batch}</div></Td>
+                      <Td className="max-w-[14rem]">{r.driveName}<div className="text-[10px] text-[#7E746A]">{[r.company, r.date].filter(Boolean).join(' · ')}</div></Td>
                       <Td><Pill tone={r.completed ? 'good' : 'warn'}>{r.status}</Pill></Td>
                       <Td>{r.score}/{r.max} <Pill tone={pctTone(r.pct)}>{fmtPct(r.pct)}</Pill>{r.proctoring !== 'CLEAN' && <div className="text-[10px] text-rose-700">proctoring: {r.proctoring}</div>}</Td>
-                      <Td>{r.rounds?.interview ? `${r.rounds.interview.score}/${r.rounds.interview.total}` : '—'}</Td>
                       <Td>
                         <span className="inline-flex gap-1">
                           <Button size="compact" onClick={() => setOpen({ id: r.id, studentId: r.studentId, name: r.studentName })}>View</Button>

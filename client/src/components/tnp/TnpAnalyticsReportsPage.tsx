@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  BarChart2,
-  Flame,
-  Award,
-  FileSpreadsheet,
-  Download,
-  Scale,
-} from 'lucide-react';
+import { Download } from 'lucide-react';
 import { TnpCommonProps } from './types';
 import { PlacementAnalyticsPanel, LeaderboardsPanel } from '../PlacementOpsPanels';
 import { downloadFile } from '../../lib/api';
@@ -15,10 +8,24 @@ export const TnpAnalyticsReportsPage: React.FC<TnpCommonProps> = ({
   workspace,
   showToast,
 }) => {
-  const [subTab, setSubTab] = useState<'analytics' | 'heatmap' | 'fairness' | 'leaderboards' | 'exports'>('analytics');
+  const [subTab, setSubTab] = useState<'analytics' | 'fairness' | 'leaderboards' | 'exports'>('analytics');
 
-  const cohortHeatmap = workspace.cohortHeatmap || [];
   const fairness = workspace.fairness || {};
+
+  const flatten = (obj: any, prefix = ''): Array<[string, string]> =>
+    Object.entries(obj || {}).flatMap(([k, v]) => {
+      const label = (prefix ? `${prefix} · ` : '') + k.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim();
+      if (Array.isArray(v)) return [[label, v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : '—']];
+      if (v && typeof v === 'object') return flatten(v, label);
+      return [[label, v === null || v === undefined || v === '' ? '—' : String(v)]];
+    });
+  const fairnessRows = flatten(fairness);
+
+  const exportsList = [
+    { title: 'NAAC / NIRF accreditation report', note: 'PDF · placement summary, branch outcomes, verified skill coverage', url: '/api/reports/naac-pdf', file: 'CampusProof_NAAC_Report.pdf' },
+    { title: 'Consolidated placement report', note: 'Excel · full roster, statuses, packages, verified skills', url: '/api/tnp/reports/consolidated?format=xlsx', file: 'Consolidated_Placement_Report.xlsx' },
+    { title: 'Consolidated placement report', note: 'PDF · college-wide, ready for principal and board review', url: '/api/tnp/reports/consolidated?format=pdf', file: 'Consolidated_Placement_Report.pdf' },
+  ];
 
   const handleDownload = async (url: string, filename: string) => {
     try {
@@ -30,31 +37,22 @@ export const TnpAnalyticsReportsPage: React.FC<TnpCommonProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {[
-          { id: 'analytics', label: 'Placement Analytics & Batch Forecast', icon: BarChart2 },
-          { id: 'heatmap', label: 'Cohort Skill-Gap Heatmap', icon: Flame },
-          { id: 'fairness', label: 'Fairness & Parity Diagnostic', icon: Scale },
-          { id: 'leaderboards', label: 'Annual Leaderboards', icon: Award },
-          { id: 'exports', label: 'NAAC / NIRF & Export Centre', icon: FileSpreadsheet },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setSubTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                subTab === t.id
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
+          { id: 'analytics', label: 'Placement analytics' },
+          { id: 'fairness', label: 'Fairness' },
+          { id: 'leaderboards', label: 'Leaderboards' },
+          { id: 'exports', label: 'Reports & exports' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id as any)}
+            className="tab-line" data-active={subTab === t.id}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {subTab === 'analytics' && (
@@ -63,42 +61,23 @@ export const TnpAnalyticsReportsPage: React.FC<TnpCommonProps> = ({
         </div>
       )}
 
-      {subTab === 'heatmap' && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs">
-          <h3 className="mb-1 text-sm font-bold text-[var(--text-main)]">
-            Cohort Skill Coverage vs. Industry JD Demand
-          </h3>
-          <p className="mb-4 text-[var(--text-muted)]">
-            Measured from verified student skills and ingested college job descriptions.
-          </p>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {cohortHeatmap.map((item) => (
-              <div key={item.skill} className="rounded-xl border border-[var(--border)] bg-[var(--bg-main)] p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[var(--text-main)]">{item.skill}</span>
-                  <span className="rounded bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-400">
-                    Gap {item.gapPct}%
-                  </span>
-                </div>
-                <div className="mt-2 flex justify-between text-[var(--text-muted)]">
-                  <span>Verified: {item.cohortVerifiedPct}%</span>
-                  <span>JD Demand: {item.industryDemandPct}%</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {subTab === 'fairness' && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs">
-          <h3 className="text-sm font-bold text-[var(--text-main)]">Fairness &amp; Parity Diagnostic</h3>
-          <p className="mt-1 text-[var(--text-muted)]">
-            Monitors branch-wise shortlist parity and eligibility distribution across drives.
+        <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs">
+          <p className="text-[var(--text-muted)]">
+            Branch-wise shortlist parity and eligibility distribution across drives.
           </p>
-          <pre className="mt-3 overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-3 text-[11px] text-[var(--text-main)]">
-            {JSON.stringify(fairness, null, 2)}
-          </pre>
+          {fairnessRows.length ? (
+            <dl className="divide-y divide-[var(--border)]">
+              {fairnessRows.map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 py-2">
+                  <dt className="capitalize text-[var(--text-muted)]">{k}</dt>
+                  <dd className="text-right font-medium text-[var(--text-main)]">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="py-6 text-center text-[var(--text-muted)]">No fairness data yet.</p>
+          )}
         </div>
       )}
 
@@ -109,43 +88,21 @@ export const TnpAnalyticsReportsPage: React.FC<TnpCommonProps> = ({
       )}
 
       {subTab === 'exports' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <h4 className="text-sm font-bold text-[var(--text-main)]">NAAC / NIRF Accreditation PDF</h4>
-            <p className="mt-1 text-[var(--text-muted)]">
-              Official placement summary, branch outcomes, and verified skill coverage report.
-            </p>
-            <button
-              onClick={() => handleDownload('/api/reports/naac-pdf', 'CampusProof_NAAC_Report.pdf')}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 font-semibold text-white"
-            >
-              <Download className="h-3.5 w-3.5" /> Download NAAC PDF
-            </button>
-          </div>
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <h4 className="text-sm font-bold text-[var(--text-main)]">Consolidated Placement Report (Excel)</h4>
-            <p className="mt-1 text-[var(--text-muted)]">
-              Full student roster, placement statuses, packages, and verified skills workbook.
-            </p>
-            <button
-              onClick={() => handleDownload('/api/tnp/reports/consolidated?format=xlsx', 'Consolidated_Placement_Report.xlsx')}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white"
-            >
-              <Download className="h-3.5 w-3.5" /> Download Excel (.xlsx)
-            </button>
-          </div>
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <h4 className="text-sm font-bold text-[var(--text-main)]">Consolidated Placement Report (PDF)</h4>
-            <p className="mt-1 text-[var(--text-muted)]">
-              Formatted college-wide placement report ready for principal &amp; board review.
-            </p>
-            <button
-              onClick={() => handleDownload('/api/tnp/reports/consolidated?format=pdf', 'Consolidated_Placement_Report.pdf')}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white"
-            >
-              <Download className="h-3.5 w-3.5" /> Download PDF
-            </button>
-          </div>
+        <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] text-xs">
+          {exportsList.map((e) => (
+            <div key={e.url} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div>
+                <div className="text-sm font-semibold text-[var(--text-main)]">{e.title}</div>
+                <div className="mt-0.5 text-[var(--text-muted)]">{e.note}</div>
+              </div>
+              <button
+                onClick={() => handleDownload(e.url, e.file)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 font-semibold text-white"
+              >
+                <Download className="h-3.5 w-3.5" /> Download
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

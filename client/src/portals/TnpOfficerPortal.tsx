@@ -2,53 +2,28 @@ import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Users,
-  CheckSquare,
-  HeartHandshake,
   Briefcase,
-  CalendarDays,
-  Building,
   Scale,
   BarChart2,
-  ShieldAlert,
-  Settings,
   Loader2,
-  FileSpreadsheet,
-  Flame,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { TnpWorkspace } from '../components/tnp/types';
 import { TnpDashboardPage } from '../components/tnp/TnpDashboardPage';
-import { TnpDirectoryPage } from '../components/tnp/TnpDirectoryPage';
-import { TnpVerificationPage } from '../components/tnp/TnpVerificationPage';
-import { TnpSupportPage } from '../components/tnp/TnpSupportPage';
-import { TnpRolesEligibilityPage } from '../components/tnp/TnpRolesEligibilityPage';
-import { TnpDrivesAssessmentsPage } from '../components/tnp/TnpDrivesAssessmentsPage';
-import { TnpRecruitersCommsPage } from '../components/tnp/TnpRecruitersCommsPage';
+import { TnpStudentsEvidenceHub } from '../components/tnp/TnpStudentsEvidenceHub';
+import { TnpPlacementManagementHub, PLACEMENT_PAGES } from '../components/tnp/TnpPlacementManagementHub';
 import { TnpReviewAppealsPage } from '../components/tnp/TnpReviewAppealsPage';
-import { TnpAnalyticsReportsPage } from '../components/tnp/TnpAnalyticsReportsPage';
-import { TnpGovernanceAuditPage } from '../components/tnp/TnpGovernanceAuditPage';
-import { TnpSettingsPoliciesPage } from '../components/tnp/TnpSettingsPoliciesPage';
-import { MockResultsPanel } from '../components/MockResultsPanel';
-import { HeatmapPage } from '../components/HeatmapPage';
+import { TnpAnalyticsGovernanceHub, ANALYTICS_PAGES } from '../components/tnp/TnpAnalyticsGovernanceHub';
 
 export const TNP_NAV = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'OVERVIEW' },
-  { id: 'directory', label: 'Student Directory', icon: Users, group: 'STUDENTS & EVIDENCE' },
-  { id: 'verification', label: 'Evidence & Verification', icon: CheckSquare, group: 'STUDENTS & EVIDENCE' },
-  { id: 'support', label: 'Student Support & Mentoring', icon: HeartHandshake, group: 'STUDENTS & EVIDENCE' },
-  { id: 'roles_eligibility', label: 'Roles & Eligibility', icon: Briefcase, group: 'PLACEMENT OPERATIONS' },
-  { id: 'drives_assessments', label: 'Drives & Assessments', icon: CalendarDays, group: 'PLACEMENT OPERATIONS' },
-  { id: 'recruiters_comms', label: 'Recruiters & Communications', icon: Building, group: 'PLACEMENT OPERATIONS' },
-  { id: 'review_appeals', label: 'Review & Appeals', icon: Scale, group: 'DECISIONS' },
-  { id: 'analytics', label: 'Analytics & Reports', icon: BarChart2, group: 'INSIGHTS & GOVERNANCE' },
-  { id: 'results', label: 'Mock Results', icon: FileSpreadsheet, group: 'INSIGHTS & GOVERNANCE' },
-  { id: 'heatmap', label: 'Skill Heatmap', icon: Flame, group: 'INSIGHTS & GOVERNANCE' },
-  { id: 'governance', label: 'Governance & Audit', icon: ShieldAlert, group: 'INSIGHTS & GOVERNANCE' },
-  { id: 'settings_policies', label: 'Settings & Policies', icon: Settings, group: 'CONFIGURATION' },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'students', label: 'Students & Evidence', icon: Users, match: ['directory', 'verification', 'support', 'mentors', 'at_risk', 'git_verify'] },
+  { id: 'placement', label: 'Placement Management', icon: Briefcase, match: ['roles_eligibility', 'drives_assessments', 'recruiters_comms'] },
+  { id: 'review_appeals', label: 'Review & Appeals', icon: Scale },
+  { id: 'analytics_governance', label: 'Analytics & Governance', icon: BarChart2, match: ['analytics', 'results', 'heatmap', 'governance'] },
 ];
 
 const PAGE_ALIAS: Record<string, string> = {
-  mentors: 'support',
   ai_queue: 'review_appeals',
   appeals: 'review_appeals',
   rules: 'roles_eligibility',
@@ -63,12 +38,9 @@ const PAGE_ALIAS: Record<string, string> = {
   leaderboards: 'analytics',
   fairness: 'analytics',
   reports: 'analytics',
-  at_risk: 'support',
-  git_verify: 'verification',
   audit: 'governance',
   privacy_admin: 'governance',
   agent_log: 'governance',
-  credentials: 'settings_policies',
 };
 
 export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: string) => void }> = ({
@@ -139,20 +111,16 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
       )}
 
       {resolvedPage === 'dashboard' && <TnpDashboardPage {...commonProps} />}
-      {resolvedPage === 'directory' && <TnpDirectoryPage {...commonProps} />}
-      {resolvedPage === 'verification' && <TnpVerificationPage {...commonProps} />}
-      {resolvedPage === 'support' && <TnpSupportPage {...commonProps} />}
-      {resolvedPage === 'roles_eligibility' && <TnpRolesEligibilityPage {...commonProps} />}
-      {resolvedPage === 'drives_assessments' && <TnpDrivesAssessmentsPage {...commonProps} />}
-      {resolvedPage === 'recruiters_comms' && <TnpRecruitersCommsPage {...commonProps} />}
-      {resolvedPage === 'review_appeals' && <TnpReviewAppealsPage {...commonProps} />}
-      {resolvedPage === 'analytics' && <TnpAnalyticsReportsPage {...commonProps} />}
-      {resolvedPage === 'results' && <MockResultsPanel onMessage={(m) => showToast(m)} />}
-      {resolvedPage === 'heatmap' && (
-        <HeatmapPage onMessage={(m, kind) => showToast(m, kind === 'error')} />
+      {(resolvedPage === 'students' || ['directory', 'verification', 'support', 'mentors', 'at_risk', 'git_verify'].includes(resolvedPage)) && (
+        <TnpStudentsEvidenceHub {...commonProps} activePage={resolvedPage} />
       )}
-      {resolvedPage === 'governance' && <TnpGovernanceAuditPage {...commonProps} />}
-      {resolvedPage === 'settings_policies' && <TnpSettingsPoliciesPage {...commonProps} />}
+      {(resolvedPage === 'placement' || PLACEMENT_PAGES.includes(resolvedPage)) && (
+        <TnpPlacementManagementHub {...commonProps} activePage={resolvedPage} />
+      )}
+      {resolvedPage === 'review_appeals' && <TnpReviewAppealsPage {...commonProps} />}
+      {(resolvedPage === 'analytics_governance' || ANALYTICS_PAGES.includes(resolvedPage)) && (
+        <TnpAnalyticsGovernanceHub {...commonProps} activePage={resolvedPage} />
+      )}
     </div>
   );
 };

@@ -1,12 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Building2,
-  Mail,
-  KeyRound,
-  UserCheck,
-  Send,
-  RefreshCw,
-} from 'lucide-react';
+import { KeyRound, UserCheck, Send, RefreshCw } from 'lucide-react';
 import { TnpCommonProps } from './types';
 import { apiRequest } from '../../lib/api';
 import { DeleteAccountButton } from '../admin/DeleteAccountButton';
@@ -45,7 +38,11 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
   const recruiters = workspace.recruiters || [];
   const filteredRecruiters = useMemo(() => {
     if (recFilter === 'All') return recruiters;
-    return recruiters.filter((r) => String(r.status || '').toLowerCase() === recFilter.toLowerCase());
+    return recruiters.filter((r) => {
+      const st = String(r.status || '').toLowerCase();
+      if (recFilter === 'Approved') return st === 'active' || st === 'approved';
+      return st === recFilter.toLowerCase();
+    });
   }, [recruiters, recFilter]);
 
   const generateRecruiter = async (e: React.FormEvent) => {
@@ -126,28 +123,20 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex gap-2 border-b border-[var(--border)] pb-3">
-        <button
-          onClick={() => setSubTab('recruiters')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-            subTab === 'recruiters'
-              ? 'bg-[var(--accent)] text-white'
-              : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-          }`}
-        >
-          <Building2 className="h-3.5 w-3.5" /> Company Directory &amp; Recruiter Access
-        </button>
-        <button
-          onClick={() => setSubTab('comms')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-            subTab === 'comms'
-              ? 'bg-[var(--accent)] text-white'
-              : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-          }`}
-        >
-          <Mail className="h-3.5 w-3.5" /> Targeted Notifications &amp; Bulk Mail
-        </button>
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
+        {[
+          { id: 'recruiters', label: 'Recruiters' },
+          { id: 'comms', label: 'Broadcasts' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id as any)}
+            className="tab-line" data-active={subTab === t.id}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {subTab === 'recruiters' && (
@@ -165,40 +154,36 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
             <input
               value={recruiterName}
               onChange={(e) => setRecruiterName(e.target.value)}
-              placeholder="Recruiter Contact Name"
+              placeholder="Contact name"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <input
               type="email"
               value={recruiterEmail}
               onChange={(e) => setRecruiterEmail(e.target.value)}
-              placeholder="Recruiter Email"
+              placeholder="Contact email"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <button className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 font-semibold text-white">
-              <KeyRound className="h-3.5 w-3.5" /> Generate Recruiter Access
+              <KeyRound className="h-3.5 w-3.5" /> Create access
             </button>
           </form>
 
           {generatedCreds && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs">
-              <div className="font-bold text-emerald-400">Issued Recruiter Credentials</div>
+              <div className="font-bold text-emerald-400">Credentials issued</div>
               <div className="mt-1 text-[var(--text-main)]">
-                Email: <strong>{generatedCreds.email}</strong> • Temporary Password: <strong>{generatedCreds.password}</strong>
+                <strong>{generatedCreds.email}</strong> · temporary password <strong>{generatedCreds.password}</strong>
               </div>
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
+          <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
             {RECRUITER_TABS.map((t) => (
               <button
                 key={t}
                 onClick={() => setRecFilter(t)}
-                className={`rounded-lg px-3 py-1 text-xs font-medium ${
-                  recFilter === t
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-                }`}
+                className="tab-pill" data-active={recFilter === t}
               >
                 {t}
               </button>
@@ -206,6 +191,11 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
           </div>
 
           <div className="space-y-2">
+            {filteredRecruiters.length === 0 && (
+              <p className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 text-center text-xs text-[var(--text-muted)]">
+                No recruiters in this view.
+              </p>
+            )}
             {filteredRecruiters.map((r) => (
               <div
                 key={r.id}
@@ -216,20 +206,20 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
                   <span className="ml-2 text-[var(--text-muted)]">{r.email}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-blue-500/15 px-2 py-0.5 capitalize text-blue-400">
-                    {r.status}
-                  </span>
-                  <button
-                    onClick={() => setRecruiterStatus(r.id, 'active')}
-                    className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white"
-                  >
-                    <UserCheck className="h-3 w-3" /> Approve
-                  </button>
+                  <span className="capitalize text-[var(--text-muted)]">{r.status}</span>
+                  {!['active', 'approved'].includes(String(r.status || '').toLowerCase()) && (
+                    <button
+                      onClick={() => setRecruiterStatus(r.id, 'active')}
+                      className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <UserCheck className="h-3 w-3" /> Approve
+                    </button>
+                  )}
                   <button
                     onClick={() => resetPassword(r.id)}
                     className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--text-main)]"
                   >
-                    <RefreshCw className="h-3 w-3" /> Reset PW
+                    <RefreshCw className="h-3 w-3" /> Reset password
                   </button>
                   <DeleteAccountButton
                     userId={r.id}
@@ -249,7 +239,7 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
             onSubmit={sendBroadcast}
             className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs lg:col-span-6"
           >
-            <h3 className="text-sm font-bold text-[var(--text-main)]">Targeted Notification &amp; Bulk Mailer</h3>
+            <h3 className="text-sm font-bold text-[var(--text-main)]">New broadcast</h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <select
                 value={targetSegment}
@@ -257,7 +247,7 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
                 className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
               >
                 <option value="All Students">All Students</option>
-                <option value="Registered Students">Registered Students (By Event)</option>
+                <option value="Registered Students">Registered students (by event)</option>
                 <option value="Approved Recruiters">Approved Recruiters</option>
                 <option value="Department Coordinators">Department Coordinators</option>
                 <option value="Notify All">Notify All Roles</option>
@@ -314,31 +304,31 @@ export const TnpRecruitersCommsPage: React.FC<TnpCommonProps> = ({
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Broadcast Subject"
+              placeholder="Subject"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <textarea
               rows={4}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Message body..."
+              placeholder="Message"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-3 text-[var(--text-main)]"
             />
             <button
               disabled={sendingMail}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-white"
             >
-              <Send className="h-3.5 w-3.5" /> {sendingMail ? 'Sending...' : 'Send Broadcast'}
+              <Send className="h-3.5 w-3.5" /> {sendingMail ? 'Sending…' : 'Send'}
             </button>
           </form>
 
           <div className="space-y-2 lg:col-span-6">
-            <h3 className="text-sm font-bold text-[var(--text-main)]">Recent Broadcasts</h3>
+            <h3 className="text-sm font-bold text-[var(--text-main)]">Recent</h3>
             {(workspace.bulkMails || []).map((bm) => (
               <div key={bm.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs">
                 <div className="font-semibold text-[var(--text-main)]">{bm.subject}</div>
                 <div className="mt-1 text-[var(--text-muted)]">
-                  Segment: {bm.segment} • Recipients: {bm.recipient_count ?? bm.recipients_count ?? '—'}
+                  {bm.segment} · {bm.recipient_count ?? bm.recipients_count ?? '—'} recipients
                 </div>
               </div>
             ))}

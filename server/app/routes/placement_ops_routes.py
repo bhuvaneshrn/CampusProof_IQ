@@ -1904,31 +1904,28 @@ def get_tnp_governance(
 ):
     cid = resolve_college_id(current_user, collegeId)
     students = query_all(
-        "SELECT sp.id, sp.branch, sp.consent_recruiter, sp.privacy_json, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
+        "SELECT sp.id, sp.branch, sp.consent_json, u.name FROM student_profiles sp JOIN users u ON u.id = sp.user_id WHERE sp.college_id = $1 AND u.status <> 'deleted'",
         [cid],
     )
+    # Consent lives in student_profiles.consent_json (purposes: recruiterVisible, aiProfiling, githubReadOnly); only an explicit true counts as consent.
     consent_rows = []
-    rec_on = ai_on = analytics_on = withdrawn = 0
+    rec_on = ai_on = withdrawn = 0
     for s in students:
-        priv = safe_json_parse(s.get("privacy_json"), {}) or {}
-        r_ok = bool(s.get("consent_recruiter") if s.get("consent_recruiter") is not None else priv.get("recruiterVisibility", True))
-        a_ok = bool(priv.get("aiProcessing", True))
-        an_ok = bool(priv.get("analyticsSharing", True))
+        consent = safe_json_parse(s.get("consent_json"), {}) or {}
+        r_ok = consent.get("recruiterVisible") is True
+        a_ok = consent.get("aiProfiling") is True
         if r_ok:
             rec_on += 1
         else:
             withdrawn += 1
         if a_ok:
             ai_on += 1
-        if an_ok:
-            analytics_on += 1
         consent_rows.append({
             "studentId": s["id"],
             "name": s["name"],
             "branch": s["branch"],
             "recruiterVisibility": r_ok,
             "aiProcessing": a_ok,
-            "analyticsSharing": an_ok,
         })
 
     ai_approvals = query_all(
@@ -1944,13 +1941,64 @@ def get_tnp_governance(
             "totalStudents": len(students),
             "recruiterVisible": rec_on,
             "aiProcessingEnabled": ai_on,
-            "analyticsEnabled": analytics_on,
             "withdrawnCount": withdrawn,
         },
         "consentRows": consent_rows,
         "aiAutomationLogs": ai_approvals,
         "auditLogs": audit_logs,
         "hashChain": chain_status,
+    }
+
+
+@router.get("/tnp/students/{student_id}/eligibility-assessments")
+def get_student_eligibility_assessments(
+    student_id: int,
+    current_user: dict = Depends(require_roles(*OFFICER_ROLES)),
+):
+    """Real eligibility (every company drive of the college, rule by rule) and mock-assessment history for one student."""
+    from ..services.consistency import _attempt_month, evaluate_student_eligibility, get_effective_mock_result
+    from ..services.evaluations import machine_overall, machine_rounds
+
+    student = get_tenant_row(current_user, "student_profiles", student_id)
+    skills = query_all("SELECT * FROM skills WHERE student_id = $1", [student_id])
+    attempts = query_all("SELECT * FROM mock_attempts WHERE student_id = $1 ORDER BY id DESC", [student_id])
+    apps = {a["drive_id"]: a for a in query_all("SELECT * FROM drive_applications WHERE student_id = $1", [student_id])}
+    drives = query_all(
+        """SELECT d.*, p.min_cgpa, p.max_backlogs, p.allowed_branches_json, p.min_verified_skills, p.min_mock_score,
+                  p.version AS policy_version, p.name AS policy_name
+           FROM drives d LEFT JOIN eligibility_policies p ON p.id = d.eligibility_policy_id
+           WHERE d.college_id = $1 ORDER BY d.drive_date DESC, d.id DESC""",
+        [student["college_id"]],
+    )
+    out_drives = []
+    for d in drives:
+        app = apps.get(d["id"])
+        if d.get("status") != "approved" and not app:
+            continue
+        policy = ({k: d.get(k) for k in ("min_cgpa", "max_backlogs", "allowed_branches_json", "min_verified_skills", "min_mock_score")}
+                  | {"version": d.get("policy_version")}) if d.get("eligibility_policy_id") else None
+        elig = evaluate_student_eligibility(student, d, policy, skills, attempts)
+        out_drives.append({
+            "driveId": d["id"], "company": d.get("company_name"), "role": d.get("role_title"),
+            "driveDate": str(d.get("drive_date") or "")[:10], "status": compute_drive_status(d),
+            "policyName": d.get("policy_name"), "policyVersion": d.get("policy_version"),
+            "eligible": elig["eligible"], "rules": elig["ruleResults"],
+            "registered": bool(app), "stage": (app or {}).get("stage"),
+        })
+
+    mock_rows = []
+    for a in attempts:
+        o = machine_overall(a)
+        mock_rows.append({
+            "id": a["id"], "month": _attempt_month(a), "date": str(a.get("created_at") or "")[:10],
+            "targetRole": a.get("target_role"), "status": a.get("status"),
+            "score": o["score"], "total": o["total"], "pct": o["pct"], "qualified": o["qualified"],
+            "rounds": [{"label": r["label"], "score": r["score"], "total": r["total"], "pct": r["pct"]} for r in machine_rounds(a)],
+        })
+    return {
+        "effective": get_effective_mock_result(student_id, attempts),
+        "attempts": mock_rows,
+        "drives": out_drives,
     }
 
 

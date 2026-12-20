@@ -23,7 +23,7 @@ import { installTelemetry } from './lib/telemetry';
 import { AuthUser, GitHubAnalysis, NotificationItem } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { LandingPage } from './components/LandingPage';
-import { AccountSettingsModal } from './components/AccountSettingsModal';
+import { PortalSettingsPage } from './components/AccountSettingsModal';
 import { profileSetupPending } from './components/PrivacyPanels';
 import { STUDENT_NAV, STUDENT_HIDDEN_PAGES, StudentPortal } from './portals/StudentPortal';
 import { TNP_NAV, TnpOfficerPortal } from './portals/TnpOfficerPortal';
@@ -126,9 +126,8 @@ export function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [booting, setBooting] = useState(true);
   const [activePage, setActivePage] = useState('dashboard');
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [mentorCaps, setMentorCaps] = useState<string[] | null>(null);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openSettings = useCallback(() => setActivePage('portal_settings'), []);
   useEffect(() => setMentorCaps(null), [user?.id]); // a different sign-in starts from that mentor's own capabilities
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -150,7 +149,6 @@ export function App() {
   const supportTriggerRef = useRef<HTMLButtonElement>(null);
   const supportWasOpen = useRef(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const settingsWasOpen = useRef(false);
   const isSidebarCollapsed = sidebarCollapsed && !mobileViewport;
 
   const showSidebarTooltip = (
@@ -235,9 +233,9 @@ export function App() {
       mobileMenuCloseRef.current?.focus();
     } else if (mobileMenuWasOpen.current) {
       mobileMenuWasOpen.current = false;
-      if (!supportOpen && !settingsOpen) mobileMenuTriggerRef.current?.focus();
+      if (!supportOpen) mobileMenuTriggerRef.current?.focus();
     }
-  }, [mobileMenu, mobileViewport, settingsOpen, supportOpen]);
+  }, [mobileMenu, mobileViewport, supportOpen]);
 
   useEffect(() => {
     if (supportOpen) {
@@ -247,15 +245,6 @@ export function App() {
       (mobileViewport ? mobileMenuTriggerRef.current : supportTriggerRef.current)?.focus();
     }
   }, [supportOpen, mobileViewport]);
-
-  useEffect(() => {
-    if (settingsOpen) {
-      settingsWasOpen.current = true;
-    } else if (settingsWasOpen.current) {
-      settingsWasOpen.current = false;
-      (mobileViewport ? mobileMenuTriggerRef.current : settingsTriggerRef.current)?.focus();
-    }
-  }, [settingsOpen, mobileViewport]);
 
   useEffect(() => {
     if (!mobileMenu && !notifOpen) return;
@@ -403,14 +392,6 @@ export function App() {
   return (
     <div className="min-h-screen bg-[var(--page-background)] text-[var(--text-main)] flex">
       {!examLocked && user.role !== 'main_admin' && <SupportCenter open={supportOpen} onClose={() => setSupportOpen(false)} />}
-      {!examLocked && (
-        <AccountSettingsModal
-          user={user}
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          onUserUpdated={(u) => setUser(u)}
-        />
-      )}
 
       {!examLocked && user.role !== 'student' && (
         <VoiceCommandWidget
@@ -420,7 +401,7 @@ export function App() {
           onSetDarkMode={(d) => setDarkMode(d)}
           onToggleDarkMode={() => setDarkMode((d) => !d)}
           onOpenSupport={() => setSupportOpen(true)}
-          onOpenSettings={() => (user.role === 'student' ? setActivePage('profile') : setSettingsOpen(true))}
+          onOpenSettings={() => (user.role === 'student' ? setActivePage('profile') : setActivePage('portal_settings'))}
           onToggleNotifications={() => setNotifOpen((n) => !n)}
           onLogout={handleLogout}
         />
@@ -591,19 +572,20 @@ export function App() {
           {user.role !== 'student' && <button
             ref={settingsTriggerRef}
             onClick={() => {
-              setSettingsOpen(true);
+              setActivePage('portal_settings');
               setMobileMenu(false);
             }}
-            onMouseEnter={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onMouseEnter={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings')}
             onMouseLeave={(event) => hideSidebarTooltip(event, 'settings')}
-            onFocus={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings (Password)')}
+            onFocus={(event) => showSidebarTooltip(event, 'settings', 'Portal Settings')}
             onBlur={(event) => hideSidebarTooltip(event, 'settings')}
-            aria-label="Portal Settings (Password)"
+            aria-label="Portal Settings"
+            aria-current={activePage === 'portal_settings' ? 'page' : undefined}
             aria-describedby={settingsTooltip ? 'sidebar-tooltip' : undefined}
-            className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[var(--text-secondary)] hover:bg-[var(--primary)] cursor-pointer ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
+            className={`group relative w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs cursor-pointer ${activePage === 'portal_settings' ? 'bg-brand text-brand-on shadow-sm' : 'text-[var(--text-secondary)] hover:bg-[var(--primary)]'} ${isSidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
           >
             <Settings className="w-4 h-4 text-brand-ink" />
-            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Portal Settings (Password)</span>
+            <span className={isSidebarCollapsed ? 'lg:sr-only' : ''}>Portal Settings</span>
             {isSidebarCollapsed && settingsTooltip && (
               <span id="sidebar-tooltip" role="tooltip" className="sidebar-tooltip" style={{ left: settingsTooltip.left, top: settingsTooltip.top }} onClick={(event) => event.stopPropagation()}>
                 {settingsTooltip.label}
@@ -722,7 +704,7 @@ export function App() {
             </div>
 
             <button
-              onClick={() => (user.role === 'student' ? setActivePage('profile') : setSettingsOpen(true))}
+              onClick={() => (user.role === 'student' ? setActivePage('profile') : setActivePage('portal_settings'))}
               aria-label={user.name}
               title={user.role === 'student' ? 'My profile' : 'Account settings'}
               className="hidden sm:flex min-h-11 px-3 py-1.5 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs text-[var(--text-main)] hover:border-brand items-center gap-2 cursor-pointer"
@@ -762,16 +744,17 @@ export function App() {
             </div>
           )}
 
+          {user.role !== 'student' && activePage === 'portal_settings' && <PortalSettingsPage user={user} />}
           {user.role === 'student' && <StudentPortal activePage={activePage} onNavigate={setActivePage} />}
-          {user.role === 'tnp_officer' && <TnpOfficerPortal activePage={activePage} onNavigate={setActivePage} />}
-          {user.role === 'college_admin' && <CollegeAdminPortal activePage={activePage} onNavigate={setActivePage} />}
-          {user.role === 'university_admin' && <UniversityAdminPortal activePage={activePage} />}
-          {user.role === 'dept_coordinator' && <DeptCoordinatorPortal activePage={activePage} onNavigate={setActivePage} />}
-          {user.role === 'mentor' && (
+          {user.role === 'tnp_officer' && activePage !== 'portal_settings' && <TnpOfficerPortal activePage={activePage} onNavigate={setActivePage} />}
+          {user.role === 'college_admin' && activePage !== 'portal_settings' && <CollegeAdminPortal activePage={activePage} onNavigate={setActivePage} />}
+          {user.role === 'university_admin' && activePage !== 'portal_settings' && <UniversityAdminPortal activePage={activePage} />}
+          {user.role === 'dept_coordinator' && activePage !== 'portal_settings' && <DeptCoordinatorPortal activePage={activePage} onNavigate={setActivePage} />}
+          {user.role === 'mentor' && activePage !== 'portal_settings' && (
             <MentorPortal activePage={activePage} onNavigate={setActivePage} onOpenSettings={openSettings} onCapabilities={setMentorCaps} />
           )}
-          {user.role === 'recruiter' && <RecruiterPortal activePage={activePage} />}
-          {user.role === 'main_admin' && <MainAdminPortal activePage={activePage} onNavigate={setActivePage} />}
+          {user.role === 'recruiter' && activePage !== 'portal_settings' && <RecruiterPortal activePage={activePage} />}
+          {user.role === 'main_admin' && activePage !== 'portal_settings' && <MainAdminPortal activePage={activePage} onNavigate={setActivePage} />}
         </main>
       </div>
     </div>

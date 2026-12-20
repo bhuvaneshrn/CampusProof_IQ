@@ -8,7 +8,7 @@ export const HeatmapPage: React.FC<{ onMessage: (m: string, kind?: 'ok' | 'error
   const [tab, setTab] = useState('heatmap');
   return (
     <div className="space-y-4">
-      <Segmented value={tab} onChange={setTab} options={[{ id: 'heatmap', label: 'Skill heatmap' }, { id: 'jd', label: 'Job descriptions & demand sources' }]} />
+      <Segmented value={tab} onChange={setTab} options={[{ id: 'heatmap', label: 'Skill heatmap' }, { id: 'jd', label: 'Job descriptions' }]} />
       {tab === 'heatmap' ? <CohortHeatmapPanel onMessage={onMessage} onOpenStudent={onOpenStudent} /> : <IndustryProfilerPanel onMessage={(m) => onMessage(m)} />}
     </div>
   );

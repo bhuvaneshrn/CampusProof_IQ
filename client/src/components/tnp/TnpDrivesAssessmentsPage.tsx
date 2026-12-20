@@ -1,16 +1,6 @@
+import { todayISO } from '../../lib/dates';
 import React, { useEffect, useState } from 'react';
-import {
-  CalendarDays,
-  Plus,
-  ClipboardList,
-  BookOpen,
-  Sparkles,
-  MailCheck,
-  AlertTriangle,
-  Download,
-  Eye,
-  Trash2,
-} from 'lucide-react';
+import { MailCheck, AlertTriangle, Download, Eye, Trash2 } from 'lucide-react';
 import { TnpCommonProps } from './types';
 import { apiRequest } from '../../lib/api';
 import { DriveHierarchyPanel } from '../PlacementOpsPanels';
@@ -27,7 +17,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
   // Guided Create Drive state
   const [company, setCompany] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
-  const [driveDate, setDriveDate] = useState('2026-12-22');
+  const [driveDate, setDriveDate] = useState(todayISO(7));
   const [packageLpa, setPackageLpa] = useState('8.5');
   const [minCgpa, setMinCgpa] = useState('6.5');
   const [maxBacklogs, setMaxBacklogs] = useState('0');
@@ -167,31 +157,23 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {[
-          { id: 'calendar', label: 'Drive Calendar & Hierarchy', icon: CalendarDays },
-          { id: 'create', label: 'Guided Create Drive & Auto-Agent', icon: Plus },
-          { id: 'mock_setup', label: 'Mock Drive Setup & Rosters', icon: ClipboardList },
-          { id: 'question_bank', label: 'Question Bank', icon: BookOpen },
-          { id: 'ai_interview', label: 'AI Mock Interview & Monitoring', icon: Sparkles },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setSubTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                subTab === t.id
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
+          { id: 'calendar', label: 'Calendar' },
+          { id: 'create', label: 'Schedule drive' },
+          { id: 'mock_setup', label: 'Mock drives' },
+          { id: 'question_bank', label: 'Question bank' },
+          { id: 'ai_interview', label: 'AI interviews' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id as any)}
+            className="tab-line" data-active={subTab === t.id}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {subTab === 'calendar' && (
@@ -208,7 +190,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
             onSubmit={createDrive}
             className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs lg:col-span-7"
           >
-            <h3 className="text-sm font-bold text-[var(--text-main)]">Guided Placement Drive Scheduling</h3>
+            <h3 className="text-sm font-bold text-[var(--text-main)]">Schedule a placement drive</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
                 value={company}
@@ -256,7 +238,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
             {clashDrives.length > 0 && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-400">
                 <AlertTriangle className="mr-1.5 inline h-3.5 w-3.5" />
-                Schedule Conflict Warning: {clashDrives.length} drive(s) already scheduled on {driveDate} (
+                Clash: {clashDrives.length} drive(s) already on {driveDate} (
                 {clashDrives.map((c) => c.company_name).join(', ')}).
               </div>
             )}
@@ -267,9 +249,9 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
           </form>
 
           <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs lg:col-span-5">
-            <h3 className="text-sm font-bold text-[var(--text-main)]">Automated Scheduling Agent (IMAP)</h3>
+            <h3 className="text-sm font-bold text-[var(--text-main)]">Inbound drive emails</h3>
             <p className="text-[var(--text-muted)]">
-              Polls the configured T&amp;P inbox for recruiter drive proposals, parses dates &amp; JDs, and flags schedule clashes automatically.
+              Reads the T&amp;P inbox for recruiter drive proposals and flags schedule clashes.
             </p>
             <button
               disabled={pollingMail}
@@ -277,7 +259,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               <MailCheck className="h-4 w-4" />
-              {pollingMail ? 'Polling T&P Inbox...' : 'Poll Inbound Drive Emails'}
+              {pollingMail ? 'Checking…' : 'Check inbox'}
             </button>
           </div>
         </div>
@@ -302,10 +284,10 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-sm font-bold text-[var(--text-main)]">
-                      {md.company_name || 'Campus Mock'} — {md.title || md.role_title}
+                      {md.company_name || 'Campus Mock'} · {md.title || md.role_title}
                     </span>
                     <div className="text-[var(--text-muted)]">
-                      Date: {md.scheduled_date} • Status: {md.computedStatus || md.status}
+                      {md.scheduled_date} · {md.computedStatus || md.status}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -360,17 +342,17 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
             <input
               value={qTopic}
               onChange={(e) => setQTopic(e.target.value)}
-              placeholder="Topic (e.g. Graphs, SQL Joins)"
+              placeholder="Topic (e.g. Graphs)"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <button className="rounded-lg bg-[var(--accent)] px-3 py-2 font-semibold text-white">
-              + Add to Question Bank
+              Add question
             </button>
             <textarea
               rows={2}
               value={qText}
               onChange={(e) => setQText(e.target.value)}
-              placeholder="Enter question prompt..."
+              placeholder="Question"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-2.5 text-[var(--text-main)] md:col-span-4"
             />
           </form>
@@ -380,15 +362,15 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
               <div key={q.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-[var(--accent)]">
-                    {q.category} • {q.topic} ({q.difficulty})
+                    {q.category} · {q.topic}
                   </span>
-                  <span className="text-[11px] text-[var(--text-muted)]">Added by {q.created_by}</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">{q.difficulty}</span>
                 </div>
                 <p className="mt-1 text-[var(--text-main)]">{q.question_text}</p>
               </div>
             ))}
             {questions.length === 0 && (
-              <p className="text-xs text-[var(--text-muted)]">No custom questions in bank yet.</p>
+              <p className="text-xs text-[var(--text-muted)]">No questions yet.</p>
             )}
           </div>
         </div>
@@ -403,7 +385,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
             <input
               value={miTitle}
               onChange={(e) => setMiTitle(e.target.value)}
-              placeholder="AI Mock Interview Title"
+              placeholder="Interview title"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <input
@@ -420,7 +402,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <button className="rounded-lg bg-[var(--accent)] px-3 py-2 font-semibold text-white">
-              Publish AI Mock Interview
+              Publish
             </button>
           </form>
 
@@ -431,7 +413,7 @@ export const TnpDrivesAssessmentsPage: React.FC<TnpCommonProps> = ({
                   <div>
                     <span className="text-sm font-bold text-[var(--text-main)]">{mt.title}</span>
                     <div className="text-[var(--text-muted)]">
-                      Role: {mt.target_role || mt.targetRole} • Appeared: {mt.overallReport?.appearedCount ?? 0} / {mt.assignedCount ?? 0} • Avg Score: {mt.overallReport?.avgScore ?? 0}%
+                      {mt.target_role || mt.targetRole} · {mt.overallReport?.appearedCount ?? 0} of {mt.assignedCount ?? 0} appeared · avg {mt.overallReport?.avgScore ?? 0}%
                     </div>
                   </div>
                   <button

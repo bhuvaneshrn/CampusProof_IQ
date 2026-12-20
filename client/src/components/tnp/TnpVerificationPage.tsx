@@ -1,15 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
-  GitBranch,
-  FileText,
-  History,
-  Inbox,
-  ExternalLink,
-  ShieldCheck,
-} from 'lucide-react';
+import { CheckCircle2, XCircle, HelpCircle, ExternalLink } from 'lucide-react';
 import { TnpCommonProps } from './types';
 import { apiRequest } from '../../lib/api';
 import { ProtectedFileLink } from '../ProtectedFileLink';
@@ -70,116 +60,87 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
     }
   };
 
+  const statusChips = [
+    { label: 'Pending', filter: 'Pending', n: summary.pending },
+    { label: 'Needs info', filter: 'Needs Info', n: summary.needsInfo },
+    { label: 'Verified', filter: 'Verified', n: summary.verified },
+    { label: 'Rejected', filter: 'Rejected', n: summary.rejected },
+    { label: 'All', filter: 'ALL', n: summary.total },
+  ];
+  const flags = workspace.resumeNameFlags || [];
+  const reviewed = evidence.filter((e) => e.status !== 'Pending');
+
   return (
-    <div className="space-y-5">
-      {/* Overview KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {[
-          { label: 'Pending', val: summary.pending, cls: 'text-amber-400', filter: 'Pending' },
-          { label: 'Needs Clarification', val: summary.needsInfo, cls: 'text-blue-400', filter: 'Needs Info' },
-          { label: 'Verified', val: summary.verified, cls: 'text-emerald-400', filter: 'Verified' },
-          { label: 'Rejected', val: summary.rejected, cls: 'text-rose-400', filter: 'Rejected' },
-          { label: 'Total Submissions', val: summary.total, cls: 'text-[var(--text-main)]', filter: 'ALL' },
-        ].map((k) => (
+          { id: 'inbox', label: 'Review queue' },
+          { id: 'github', label: 'GitHub' },
+          { id: 'resume_intel', label: 'Resume check' },
+          { id: 'history', label: 'History' },
+        ].map((t) => (
           <button
-            key={k.label}
-            onClick={() => {
-              setSubTab('inbox');
-              setStatusFilter(k.filter);
-            }}
-            className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 text-left hover:border-[var(--accent)]"
+            key={t.id}
+            onClick={() => setSubTab(t.id as any)}
+            className="tab-line" data-active={subTab === t.id}
           >
-            <div className="text-[11px] text-[var(--text-muted)]">{k.label}</div>
-            <div className={`mt-1 text-xl font-bold ${k.cls}`}>{k.val}</div>
+            {t.label}
           </button>
         ))}
       </div>
 
-      {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
-        {[
-          { id: 'inbox', label: 'Evidence Inbox (3-Panel Workspace)', icon: Inbox },
-          { id: 'github', label: 'GitHub Verification', icon: GitBranch },
-          { id: 'resume_intel', label: 'Resume & Document Intelligence', icon: FileText },
-          { id: 'history', label: 'Verification History', icon: History },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setSubTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                subTab === t.id
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-
       {subTab === 'inbox' && (
         <div className="space-y-4">
-          {(workspace.resumeNameFlags || []).length > 0 && (
-            <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
-              <div className="text-sm font-bold text-[var(--status-warning)]">
-                Resumes to review ({(workspace.resumeNameFlags || []).length}): name on resume differs from the registered name
-              </div>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Advisory only. Initials, name order and spelling differences are common. Check the resume before drawing any conclusion.
+          {flags.length > 0 && (
+            <details className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+              <summary className="cursor-pointer font-semibold text-[var(--text-main)]">
+                {flags.length} resume{flags.length === 1 ? '' : 's'} with a name that differs from the registered name
+              </summary>
+              <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                Advisory only. Initials, name order and spelling often differ. Check the resume before concluding anything.
               </p>
-              <div className="space-y-1.5">
-                {(workspace.resumeNameFlags || []).map((f: any) => (
-                  <div key={f.studentId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-main)]">
+              <ul className="mt-2 space-y-1.5">
+                {flags.map((f: any) => (
+                  <li key={f.studentId} className="flex flex-wrap items-center gap-x-3 text-[var(--text-main)]">
                     <strong>{f.name}</strong>
-                    <span className="text-[var(--text-muted)]">{f.branch}{f.rollNo ? ` • ${f.rollNo}` : ''}</span>
-                    <span>Resume says: <strong>{f.extractedName || 'no name found'}</strong></span>
-                    <span className="semantic-status-label semantic-status-surface--warning rounded px-2 py-0.5 capitalize">{String(f.status).replace('_', ' ')}</span>
-                    {f.resolution ? (
-                      <span className="text-[var(--status-success)]">Student confirmed{f.resolutionNote ? `: "${f.resolutionNote}"` : ''}</span>
-                    ) : (
-                      <span className="text-[var(--status-error)]">Not yet reviewed by student</span>
-                    )}
-                  </div>
+                    <span className="text-[var(--text-muted)]">Resume says “{f.extractedName || 'no name found'}”</span>
+                    <span className={f.resolution ? 'text-emerald-500' : 'text-rose-500'}>
+                      {f.resolution ? 'Student confirmed' : 'Not yet reviewed by student'}
+                    </span>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </details>
           )}
+
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            >
-              <option value="Pending">Pending</option>
-              <option value="Needs Info">Awaiting Clarification</option>
-              <option value="Verified">Verified</option>
-              <option value="Rejected">Rejected</option>
-              <option value="ALL">All Statuses</option>
-            </select>
+            <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1">
+              {statusChips.map((c) => (
+                <button
+                  key={c.filter}
+                  onClick={() => setStatusFilter(c.filter)}
+                  className="tab-pill" data-active={statusFilter === c.filter}
+                >
+                  {c.label} <span className="opacity-70">{c.n}</span>
+                </button>
+              ))}
+            </div>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-main)]"
             >
-              <option value="ALL">All Types</option>
+              <option value="ALL">All types</option>
               <option value="certificate">Certificates</option>
               <option value="project">Projects</option>
-              <option value="github">GitHub Profiles</option>
+              <option value="github">GitHub profiles</option>
               <option value="resume">Resumes</option>
               <option value="internship">Internships</option>
             </select>
-            <span className="text-xs text-[var(--text-muted)]">
-              {filteredEvidence.length} item(s) matching filter
-            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Queue List */}
-            <div className="space-y-2 lg:col-span-4">
+            <div className="max-h-[560px] space-y-2 overflow-y-auto lg:col-span-5">
               {filteredEvidence.map((ev) => (
                 <button
                   key={ev.id}
@@ -190,41 +151,27 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                       : 'border-[var(--border)] bg-[var(--bg-elevated)] hover:border-[var(--accent)]/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--text-main)]">{ev.student_name}</span>
-                    <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-blue-400">
-                      {ev.status}
-                    </span>
-                  </div>
-                  <div className="mt-1 font-medium text-[var(--text-main)]">{ev.title}</div>
-                  <div className="mt-1 text-[11px] text-[var(--text-muted)]">
-                    {ev.branch} • {ev.type}
+                  <div className="font-semibold text-[var(--text-main)]">{ev.title}</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    {ev.student_name} · {ev.branch} · {ev.type}
                   </div>
                 </button>
               ))}
               {filteredEvidence.length === 0 && (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
-                  No evidence items in this queue.
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 text-center text-xs text-[var(--text-muted)]">
+                  Nothing in this queue.
                 </div>
               )}
             </div>
 
-            {/* 3-Panel Evidence Detail Workspace */}
             {activeItem && (
-              <div className="grid grid-cols-1 gap-4 lg:col-span-8 lg:grid-cols-3">
-                {/* Left Panel: Original Evidence */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs">
-                  <div className="font-semibold text-[var(--text-main)]">1. Original Evidence</div>
-                  <div className="mt-2 space-y-2 text-[var(--text-muted)]">
-                    <div>
-                      <span className="font-medium text-[var(--text-main)]">Student:</span> {activeItem.student_name} ({activeItem.branch})
-                    </div>
-                    <div>
-                      <span className="font-medium text-[var(--text-main)]">Type:</span> {activeItem.type}
-                    </div>
-                    <div>
-                      <span className="font-medium text-[var(--text-main)]">Title:</span> {activeItem.title}
-                    </div>
+              <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs lg:col-span-7">
+                <div>
+                  <div className="text-sm font-semibold text-[var(--text-main)]">{activeItem.title}</div>
+                  <div className="mt-0.5 text-[var(--text-muted)]">
+                    {activeItem.student_name} · {activeItem.branch} · {activeItem.type}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-4">
                     {activeItem.source_url && (
                       <a
                         href={activeItem.source_url}
@@ -232,94 +179,82 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
                       >
-                        Open External Link <ExternalLink className="h-3 w-3" />
+                        Open link <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                     {activeItem.file_url && (
-                      <div className="pt-1">
-                        <ProtectedFileLink fileUrl={activeItem.file_url} fileAvailable={activeItem.fileAvailable} label="View Uploaded File" />
-                      </div>
+                      <ProtectedFileLink fileUrl={activeItem.file_url} fileAvailable={activeItem.fileAvailable} label="View file" />
                     )}
                   </div>
                 </div>
 
-                {/* Centre Panel: AI Observations & Extraction */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--text-main)]">2. AI Observations</span>
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">
-                      Advisory
-                    </span>
-                  </div>
+                <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-3">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">AI note (advisory)</div>
                   {activeItem.resumeNameCheck && activeItem.resumeNameCheck.status !== 'match' && (
-                    <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-[var(--text-main)]">
-                      <strong>Name check ({String(activeItem.resumeNameCheck.status).replace('_', ' ')}):</strong> {activeItem.resumeNameCheck.message}
-                      {activeItem.resumeNameCheck.extractedName ? ` Resume: "${activeItem.resumeNameCheck.extractedName}" • Registered: "${activeItem.resumeNameCheck.registeredName}".` : ''}
-                      {activeItem.resumeNameCheck.resolution ? ' Student has confirmed it is their resume.' : ''}
-                    </div>
+                    <p className="mt-1 text-amber-500">
+                      Name check: {activeItem.resumeNameCheck.message}
+                      {activeItem.resumeNameCheck.resolution ? ' Student confirmed it is their resume.' : ''}
+                    </p>
                   )}
-                  <p className="mt-2 text-[var(--text-muted)]">
-                    {activeItem.ai_suggestion || 'Pending officer review of authenticity, issuer, and skill alignment.'}
+                  <p className="mt-1 text-[var(--text-main)]">
+                    {activeItem.ai_suggestion || 'No automated observations. Review authenticity, issuer and skill alignment.'}
                   </p>
                   {Array.isArray(activeItem.linkedSkills) && activeItem.linkedSkills.length > 0 && (
-                    <div className="mt-3">
-                      <div className="mb-1 text-[11px] font-medium text-[var(--text-main)]">Linked Skills</div>
-                      <div className="flex flex-wrap gap-1">
-                        {activeItem.linkedSkills.map((sk: string) => (
-                          <span key={sk} className="rounded bg-[var(--accent)]/15 px-2 py-0.5 text-[10px] text-[var(--accent)]">
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {activeItem.linkedSkills.map((sk: string) => (
+                        <span key={sk} className="rounded bg-[var(--accent)]/15 px-2 py-0.5 text-[10px] text-[var(--accent)]">
+                          {sk}
+                        </span>
+                      ))}
                     </div>
                   )}
                   {activeItem.githubAnalysis && (
-                    <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-2 text-[11px]">
-                      <div className="font-semibold text-[var(--text-main)]">GitHub Telemetry</div>
-                      <div className="text-[var(--text-muted)]">
-                        Repos: {activeItem.githubAnalysis.publicRepos ?? '—'} • Commits: {activeItem.githubAnalysis.totalCommits ?? '—'}
-                      </div>
-                    </div>
+                    <p className="mt-2 text-[var(--text-muted)]">
+                      {activeItem.githubAnalysis.publicRepos ?? '—'} repos · {activeItem.githubAnalysis.totalCommits ?? '—'} commits
+                    </p>
                   )}
                 </div>
 
-                {/* Right Panel: Officer Verification Decision */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs">
-                  <div className="flex items-center gap-1.5 font-semibold text-[var(--text-main)]">
-                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                    3. Officer Decision
+                {activeItem.status === 'Pending' || activeItem.status === 'Needs Info' ? (
+                  <div>
+                    <textarea
+                      rows={2}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Add a note for the student (optional)"
+                      className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-2 text-xs text-[var(--text-main)]"
+                    />
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        disabled={submitting}
+                        onClick={() => decide(activeItem.id, 'Verified')}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                      </button>
+                      <button
+                        disabled={submitting}
+                        onClick={() => decide(activeItem.id, 'Needs Info')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 font-semibold text-[var(--text-main)] hover:bg-[var(--bg-main)] disabled:opacity-50"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" /> Ask for info
+                      </button>
+                      <button
+                        disabled={submitting}
+                        onClick={() => decide(activeItem.id, 'Rejected')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 py-1.5 font-semibold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> Reject
+                      </button>
+                    </div>
                   </div>
-                  <textarea
-                    rows={3}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Verification note, authenticity check, or clarification request..."
-                    className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] p-2 text-xs text-[var(--text-main)]"
-                  />
-                  <div className="mt-3 flex flex-col gap-2">
-                    <button
-                      disabled={submitting}
-                      onClick={() => decide(activeItem.id, 'Verified')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve (Verified)
-                    </button>
-                    <button
-                      disabled={submitting}
-                      onClick={() => decide(activeItem.id, 'Needs Info')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" /> Request Clarification
-                    </button>
-                    <button
-                      disabled={submitting}
-                      onClick={() => decide(activeItem.id, 'Rejected')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> Reject
-                    </button>
-                  </div>
-                </div>
+                ) : (
+                  <p className="text-[var(--text-muted)]">
+                    {activeItem.status}
+                    {activeItem.verified_by ? ` by ${activeItem.verified_by}` : ''}
+                    {activeItem.verifier_note ? ` · “${activeItem.verifier_note}”` : ''}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -328,20 +263,15 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
 
       {subTab === 'github' && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-          <GitHubInspector title="T&P Officer — Live GitHub Verification" />
+          <GitHubInspector title="GitHub verification" />
         </div>
       )}
 
       {subTab === 'resume_intel' && (
         <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--text-main)]">
-              Resume &amp; Document Intelligence (Advisory Claim vs. Evidence Check)
-            </h3>
-            <p className="text-xs text-[var(--text-muted)]">
-              Compares resume claims against verified skills &amp; taxonomy suggestions. Never auto-rejects students without human officer review.
-            </p>
-          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Compares resume claims with verified skills. Advisory only; nothing is rejected without an officer.
+          </p>
           <AtsResumeScorer />
         </div>
       )}
@@ -351,25 +281,31 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[var(--border)] bg-[var(--bg-main)] text-[var(--text-muted)]">
               <tr>
-                <th className="px-4 py-2.5">Student</th>
-                <th className="px-4 py-2.5">Title</th>
-                <th className="px-4 py-2.5">Type</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Verified By</th>
-                <th className="px-4 py-2.5">Note</th>
+                <th className="px-4 py-2.5 font-medium">Evidence</th>
+                <th className="px-4 py-2.5 font-medium">Decision</th>
+                <th className="px-4 py-2.5 font-medium">By</th>
+                <th className="px-4 py-2.5 font-medium">Note</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
-              {evidence.filter((e) => e.status !== 'Pending').map((e) => (
+              {reviewed.map((e) => (
                 <tr key={e.id}>
-                  <td className="px-4 py-2.5 font-medium text-[var(--text-main)]">{e.student_name}</td>
-                  <td className="px-4 py-2.5 text-[var(--text-main)]">{e.title}</td>
-                  <td className="px-4 py-2.5 text-[var(--text-muted)]">{e.type}</td>
-                  <td className="px-4 py-2.5 font-semibold text-[var(--accent)]">{e.status}</td>
+                  <td className="px-4 py-2.5">
+                    <div className="font-medium text-[var(--text-main)]">{e.title}</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">{e.student_name} · {e.type}</div>
+                  </td>
+                  <td className="px-4 py-2.5 font-semibold text-[var(--text-main)]">{e.status}</td>
                   <td className="px-4 py-2.5 text-[var(--text-muted)]">{e.verified_by || '—'}</td>
                   <td className="px-4 py-2.5 text-[var(--text-muted)]">{e.verifier_note || '—'}</td>
                 </tr>
               ))}
+              {reviewed.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-4 py-10 text-center text-[var(--text-muted)]">
+                    No decisions recorded yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

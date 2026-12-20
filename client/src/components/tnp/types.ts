@@ -17,6 +17,7 @@ export interface TnpWorkspace {
   branchBreakdown: Array<Record<string, any>>;
   placementFunnel?: {
     eligible: number;
+    eligibleStudentIds?: number[];
     applied: number;
     shortlisted: number;
     interviewed: number;

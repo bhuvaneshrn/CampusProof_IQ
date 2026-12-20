@@ -1,12 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Briefcase,
-  ShieldAlert,
-  Play,
-  FileSearch,
-  CheckCircle2,
-  Plus,
-} from 'lucide-react';
+import { Play, Plus } from 'lucide-react';
 import { TnpCommonProps } from './types';
 import { apiRequest } from '../../lib/api';
 
@@ -138,77 +131,77 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {[
-          { id: 'roles', label: 'Role Requirements & Drives', icon: Briefcase },
-          { id: 'rules', label: 'Eligibility Rule Builder & Versions', icon: ShieldAlert },
-          { id: 'simulator', label: 'Cohort Eligibility Simulator (Dry-Run)', icon: Play },
-          { id: 'jd_intel', label: 'JD Intelligence & Auto-Scanner', icon: FileSearch },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setSubTab(t.id as any)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                subTab === t.id
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
+          { id: 'roles', label: 'Roles' },
+          { id: 'rules', label: 'Eligibility rules' },
+          { id: 'simulator', label: 'Dry-run simulator' },
+          { id: 'jd_intel', label: 'JD sources' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id as any)}
+            className="tab-line" data-active={subTab === t.id}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {subTab === 'roles' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {(workspace.drives || []).map((d) => (
-            <div key={d.id} className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-[var(--text-main)]">
-                  {d.company_name} — {d.role_title}
-                </span>
-                <span className="rounded bg-blue-500/15 px-2 py-0.5 font-semibold text-blue-400">
-                  {d.computedStatus || d.status}
-                </span>
-              </div>
-              <div className="mt-1 text-[var(--text-muted)]">
-                Package: {d.package_lpa || '—'} LPA • Min CGPA: {d.min_cgpa ?? 6.5} • Max Backlogs: {d.max_backlogs ?? 0}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {(d.mustHaveSkills || []).map((sk: string) => (
-                  <span key={sk} className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-400">
-                    {sk}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[var(--border)] bg-[var(--bg-main)] text-[var(--text-muted)]">
+              <tr>
+                <th className="px-4 py-3 font-medium">Role</th>
+                <th className="px-4 py-3 font-medium">Package</th>
+                <th className="px-4 py-3 font-medium">Min CGPA</th>
+                <th className="px-4 py-3 font-medium">Max backlogs</th>
+                <th className="px-4 py-3 font-medium">Must-have skills</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {(workspace.drives || []).map((d) => (
+                <tr key={d.id}>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-[var(--text-main)]">{d.role_title}</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">{d.company_name}</div>
+                  </td>
+                  <td className="px-4 py-3 text-[var(--text-main)]">{d.package_lpa ? `${d.package_lpa} LPA` : '—'}</td>
+                  <td className="px-4 py-3 text-[var(--text-main)]">{d.min_cgpa ?? 6.5}</td>
+                  <td className="px-4 py-3 text-[var(--text-main)]">{d.max_backlogs ?? 0}</td>
+                  <td className="px-4 py-3 text-[var(--text-muted)]">{(d.mustHaveSkills || []).join(', ') || '—'}</td>
+                  <td className="px-4 py-3 capitalize text-[var(--text-muted)]">{d.computedStatus || d.status}</td>
+                </tr>
+              ))}
+              {(workspace.drives || []).length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-[var(--text-muted)]">
+                    No roles yet. Schedule a drive to add one.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
 
       {subTab === 'rules' && (
         <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs">
-          <span className="text-[var(--text-muted)]">Every rule is versioned and can be dry-run against the cohort before it is used.</span>
-          <button type="button" onClick={() => setSubTab('simulator')} className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-white">Preview dry-run impact</button>
-        </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <form
             onSubmit={createPolicy}
             className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs lg:col-span-5"
           >
             <h3 className="text-sm font-semibold text-[var(--text-main)]">
-              Create Immutable Eligibility Policy Version
+              New eligibility policy
             </h3>
             <input
               value={roleTitle}
               onChange={(e) => setRoleTitle(e.target.value)}
-              placeholder="Role / Policy Title (e.g. Dream Tier Backend)"
+              placeholder="Policy title (e.g. Dream Tier Backend)"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -231,14 +224,14 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
             <input
               value={branches}
               onChange={(e) => setBranches(e.target.value)}
-              placeholder="Allowed Branches (comma-separated)"
+              placeholder="Allowed branches, comma-separated"
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)]"
             />
             <button
               disabled={savingPolicy}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-white"
             >
-              <Plus className="h-3.5 w-3.5" /> Publish New Policy Version
+              <Plus className="h-3.5 w-3.5" /> Publish policy
             </button>
           </form>
 
@@ -248,11 +241,11 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[var(--text-main)]">{p.role_title}</span>
                   <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
-                    v{p.version || 1} • Immutable
+                    v{p.version || 1}
                   </span>
                 </div>
                 <div className="mt-1 text-[var(--text-muted)]">
-                  Min CGPA: {p.min_cgpa} • Max Backlogs: {p.max_backlogs} • Branches:{' '}
+                  Min CGPA {p.min_cgpa} · Max backlogs {p.max_backlogs} ·{' '}
                   {(p.allowedBranches || []).join(', ') || 'All'}
                 </div>
               </div>
@@ -299,7 +292,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
               disabled={simLoading}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-white"
             >
-              <Play className="h-3.5 w-3.5" /> {simLoading ? 'Simulating...' : 'Run Dry-Run'}
+              <Play className="h-3.5 w-3.5" /> {simLoading ? 'Running…' : 'Run'}
             </button>
             <label className="flex items-center gap-2 text-[var(--text-muted)] md:col-span-3">
               <input
@@ -307,7 +300,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
                 checked={simRequireVerified}
                 onChange={(e) => setSimRequireVerified(e.target.checked)}
               />
-              Require Verified Skills Only
+              Verified skills only
             </label>
             <label className="flex items-center gap-2 text-[var(--text-muted)] md:col-span-3">
               <input
@@ -315,7 +308,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
                 checked={simRequireMock}
                 onChange={(e) => setSimRequireMock(e.target.checked)}
               />
-              Require Mock Readiness ≥ 60%
+              Mock readiness ≥ 60%
             </label>
           </form>
 
@@ -323,10 +316,10 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
             <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-bold text-[var(--text-main)]">
-                  Dry-Run Cohort Impact (Live eligibility NOT modified)
+                  Cohort impact · live eligibility is not changed
                 </span>
                 <span className="rounded bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-400">
-                  {simResult.eligibleCount} / {simResult.totalStudents} Eligible ({simResult.eligibleRatePct}%)
+                  {simResult.eligibleCount} of {simResult.totalStudents} eligible ({simResult.eligibleRatePct}%)
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -339,9 +332,9 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
-                  <div className="mb-2 font-semibold text-emerald-400">Sample Eligible Students</div>
+                  <div className="mb-2 font-semibold text-emerald-400">Eligible (sample)</div>
                   <div className="space-y-1">
-                    {(simResult.sampleEligible || []).slice(0, 8).map((s: any) => (
+                    {(simResult.sampleEligible || []).slice(0, 5).map((s: any) => (
                       <div key={s.id} className="flex justify-between rounded bg-[var(--bg-main)] px-2.5 py-1.5">
                         <span>{s.name} ({s.branch})</span>
                         <span>CGPA {s.cgpa}</span>
@@ -350,9 +343,9 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="mb-2 font-semibold text-rose-400">Sample Excluded Students</div>
+                  <div className="mb-2 font-semibold text-rose-400">Excluded (sample)</div>
                   <div className="space-y-1">
-                    {(simResult.sampleIneligible || []).slice(0, 8).map((s: any) => (
+                    {(simResult.sampleIneligible || []).slice(0, 5).map((s: any) => (
                       <div key={s.id} className="flex justify-between rounded bg-[var(--bg-main)] px-2.5 py-1.5">
                         <span>{s.name} ({s.branch})</span>
                         <span className="text-rose-400">{(s.reasons || []).join(' • ')}</span>
@@ -387,7 +380,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
             <input
               value={jdUrl}
               onChange={(e) => setJdUrl(e.target.value)}
-              placeholder="JD / Careers URL"
+              placeholder="JD or careers URL"
               className="rounded-lg border border-[var(--border)] bg-[var(--bg-main)] px-3 py-2 text-[var(--text-main)] md:col-span-2"
             />
             <div className="flex gap-2">
@@ -412,9 +405,7 @@ export const TnpRolesEligibilityPage: React.FC<TnpCommonProps> = ({
                   <span className="font-bold text-[var(--text-main)]">{src.company_name}</span>
                   <span className="ml-2 text-[var(--text-muted)]">{src.role_title}</span>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" /> {src.status || 'Active'}
-                </span>
+                <span className="text-[11px] capitalize text-[var(--text-muted)]">{src.status || 'Active'}</span>
               </div>
             ))}
           </div>

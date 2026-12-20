@@ -3,21 +3,16 @@
 import { YearSelect, useCohortOptions } from './CohortFilterBar';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Award,
-  BarChart3,
   Briefcase,
   Calendar,
   CheckCircle2,
   Download,
-  FileSpreadsheet,
-  Filter,
   FolderTree,
   GraduationCap,
   HeartHandshake,
   Loader2,
   Plus,
   RefreshCw,
-  TrendingUp,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -35,6 +30,7 @@ import {
 } from 'recharts';
 import { MentorAllocationManager } from './MentorAllocationManager';
 import { apiRequest, getToken } from '../lib/api';
+import { academicYearOf, academicYearOptions, todayISO } from '../lib/dates';
 
 async function downloadReportFile(url: string, filename: string) {
   const token = getToken();
@@ -61,9 +57,11 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
   const [dept, setDept] = useState('ALL');
   const [batch, setBatch] = useState('ALL');
   const cohortOpts = useCohortOptions();
-  const [ay, setAy] = useState('2026-27');
-  const [month, setMonth] = useState('2026-12');
+  const [ay, setAy] = useState(academicYearOf());
+  const [month, setMonth] = useState(todayISO().slice(0, 7));
   const [exporting, setExporting] = useState('');
+  const [reportScope, setReportScope] = useState<'monthly' | 'annual'>('monthly');
+  const [reportFormat, setReportFormat] = useState<'pdf' | 'csv' | 'xlsx'>('pdf');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -120,76 +118,45 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
         <div className="p-4 rounded-2xl bg-brand/10 border border-brand/30 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div>
             <div className="font-bold text-[#17151B] text-sm">
-              Batch Placement Forecast: {fc.projectedPlacementRate}% (±{fc.uncertaintyPct}%)
+              Projected placement rate: {fc.projectedPlacementRate}% (±{fc.uncertaintyPct}%)
             </div>
             <div className="text-[#4A433C] mt-0.5">
               Expected range: {fc.rangeLow}% – {fc.rangeHigh}% across {fc.totalStudents} student(s) •{' '}
               <strong className="text-brand-ink">{fc.atRiskCount} student(s) at risk</strong>
             </div>
           </div>
-          <span className="px-3 py-1 rounded-full bg-[#FFFAF4] border border-[#DFD7C8] font-semibold text-brand-ink">
-            Predictive Placement Agent
-          </span>
         </div>
       )}
-      <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#17151B]">
-            <Filter className="w-4 h-4 text-brand" /> Filters:
-          </div>
-          <select value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
-            <option value="2026-27">AY 2026-27</option>
-            <option value="2025-26">AY 2025-26</option>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Academic year" value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
+            {academicYearOptions().map((y) => <option key={y} value={y}>AY {y}</option>)}
           </select>
           <select aria-label="Department" value={cohortOpts?.lockedDepartment || dept} disabled={!!cohortOpts?.lockedDepartment} onChange={(e) => setDept(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
-            <option value="ALL">All Departments</option>
+            <option value="ALL">All departments</option>
             {(cohortOpts?.departments || []).map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
           <YearSelect compact label="Student year" value={batch} onChange={setBatch} />
-          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Report period" value={reportScope} onChange={(e) => setReportScope(e.target.value as 'monthly' | 'annual')} className="px-3 py-1.5 rounded-xl glass-option text-xs">
+            <option value="monthly">Monthly report</option>
+            <option value="annual">Annual report</option>
+          </select>
+          {reportScope === 'monthly' && (
+            <input aria-label="Month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs" />
+          )}
+          <select aria-label="Format" value={reportFormat} onChange={(e) => setReportFormat(e.target.value as 'pdf' | 'csv' | 'xlsx')} className="px-3 py-1.5 rounded-xl glass-option text-xs">
+            <option value="pdf">PDF</option>
+            <option value="xlsx">Excel</option>
+            <option value="csv">CSV</option>
+          </select>
           <button
-            onClick={() => handleExport('monthly', 'pdf')}
+            onClick={() => handleExport(reportScope, reportFormat)}
             disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-60"
           >
-            <Download className="w-3.5 h-3.5 text-brand" /> Monthly PDF
-          </button>
-          <button
-            onClick={() => handleExport('monthly', 'csv')}
-            disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Monthly CSV
-          </button>
-          <button
-            onClick={() => handleExport('monthly', 'xlsx')}
-            disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl glass-option text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" /> Monthly Excel
-          </button>
-          <button
-            onClick={() => handleExport('annual', 'pdf')}
-            disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl bg-brand text-brand-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
-          >
-            <Download className="w-3.5 h-3.5" /> Annual PDF
-          </button>
-          <button
-            onClick={() => handleExport('annual', 'csv')}
-            disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" /> Annual CSV
-          </button>
-          <button
-            onClick={() => handleExport('annual', 'xlsx')}
-            disabled={!!exporting}
-            className="px-3 py-1.5 rounded-xl bg-brand-accent text-brand-accent-on text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" /> Annual Excel
+            <Download className="w-3.5 h-3.5" /> {exporting ? 'Exporting…' : 'Export'}
           </button>
         </div>
       </div>
@@ -197,15 +164,15 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          ['Registration Rate', `${s.registrationRate ?? 0}%`, `${s.totalApplications ?? 0} total applications`],
-          ['Attendance Rate', `${s.attendanceRate ?? 0}%`, 'Present across drives'],
-          ['Eligibility & Qualification', `${s.eligibilityRate ?? 0}%`, `${s.assessmentQualificationRate ?? 0}% assessment qualified`],
-          ['Selection / Conversion', `${s.selectionRate ?? 0}%`, `${s.conversionRate ?? 0}% shortlist-to-offer`],
+          ['Registration', `${s.registrationRate ?? 0}%`, `${s.totalApplications ?? 0} applications`],
+          ['Attendance', `${s.attendanceRate ?? 0}%`, 'Present across drives'],
+          ['Eligibility', `${s.eligibilityRate ?? 0}%`, `${s.assessmentQualificationRate ?? 0}% qualified the assessment`],
+          ['Selection', `${s.selectionRate ?? 0}%`, `${s.conversionRate ?? 0}% shortlist to offer`],
         ].map(([label, val, sub]) => (
           <div key={label} className="glass-card rounded-2xl p-4">
             <div className="text-[11px] text-[#6A6158] font-medium">{label}</div>
             <div className="dashboard-metric text-[#17151B] mt-1">{val}</div>
-            <div className="text-[11px] text-brand-ink mt-1">{sub}</div>
+            <div className="text-[11px] text-[#6A6158] mt-1">{sub}</div>
           </div>
         ))}
       </div>
@@ -214,10 +181,8 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="glass-card rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-brand" /> Round-Wise Recruitment Funnel
-            </h3>
-            <span className="text-[11px] text-[#6A6158]">Avg Mock Score: {s.avgAssessmentScore ?? 0}%</span>
+            <h3 className="text-sm font-bold text-[#17151B]">Recruitment funnel by round</h3>
+            <span className="text-[11px] text-[#6A6158]">Avg mock score {s.avgAssessmentScore ?? 0}%</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -232,7 +197,6 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
                 <XAxis dataKey="stage" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Legend />
                 <Bar dataKey="count" name="Candidates" fill="url(#funnelGrad)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -240,9 +204,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
         </div>
 
         <div className="glass-card rounded-2xl p-5">
-          <h3 className="text-sm font-bold text-[#17151B] flex items-center gap-2 mb-3">
-            <TrendingUp className="w-4 h-4 text-brand-accent-ink" /> Monthly Drives &amp; Selections Comparison
-          </h3>
+          <h3 className="text-sm font-bold text-[#17151B] mb-3">Applications and selections by month</h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data?.monthlyComparison || []}>
@@ -271,59 +233,48 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
 
       {/* Company-wise Placement Statistics */}
       <div className="glass-card rounded-2xl p-5 overflow-x-auto">
-        <h3 className="text-sm font-bold text-[#17151B] mb-3">Company-Wise Placement Statistics &amp; Individual Drive Reports</h3>
+        <h3 className="text-sm font-bold text-[#17151B] mb-3">Drive-wise statistics</h3>
         <table className="w-full text-xs">
           <thead>
             <tr className="text-left text-[#6A6158] border-b border-[#DFD7C8]">
-              <th className="py-2 pr-3">Company</th>
-              <th className="py-2 pr-3">Role</th>
-              <th className="py-2 pr-3">Date</th>
-              <th className="py-2 pr-3">Status</th>
-              <th className="py-2 pr-3">Package</th>
-              <th className="py-2 pr-3">Registered</th>
-              <th className="py-2 pr-3">Shortlisted</th>
-              <th className="py-2 pr-3">Selected</th>
-              <th className="py-2 pr-3">Conversion</th>
-              <th className="py-2">Reports</th>
+              <th className="py-2 pr-3 font-medium">Company</th>
+              <th className="py-2 pr-3 font-medium">Date</th>
+              <th className="py-2 pr-3 font-medium">Package</th>
+              <th className="py-2 pr-3 font-medium">Registered</th>
+              <th className="py-2 pr-3 font-medium">Shortlisted</th>
+              <th className="py-2 pr-3 font-medium">Selected</th>
+              <th className="py-2 pr-3 font-medium">Conversion</th>
+              <th className="py-2 font-medium">Report</th>
             </tr>
           </thead>
           <tbody>
             {(data?.companyStats || []).map((c: any) => (
               <tr key={c.driveId} className="border-b border-[#EAE3D5]/60">
-                <td className="py-2.5 pr-3 font-semibold text-[#17151B]">{c.company}</td>
-                <td className="py-2.5 pr-3">{c.role}</td>
-                <td className="py-2.5 pr-3">{c.date}</td>
                 <td className="py-2.5 pr-3">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                    c.status === 'completed' ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300' :
-                    c.status === 'ongoing' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' :
-                    'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  }`}>{c.status}</span>
+                  <div className="font-semibold text-[#17151B]">{c.company}</div>
+                  <div className="text-[11px] text-[#6A6158]">{c.role}</div>
                 </td>
-                <td className="py-2.5 pr-3 font-semibold">{c.packageLpa} LPA</td>
+                <td className="py-2.5 pr-3">
+                  {c.date}
+                  <div className="text-[11px] capitalize text-[#6A6158]">{c.status}</div>
+                </td>
+                <td className="py-2.5 pr-3">{c.packageLpa} LPA</td>
                 <td className="py-2.5 pr-3">{c.registered}</td>
                 <td className="py-2.5 pr-3">{c.shortlisted}</td>
-                <td className="py-2.5 pr-3 font-bold text-brand-accent-ink">{c.selected}</td>
+                <td className="py-2.5 pr-3 font-semibold text-[#17151B]">{c.selected}</td>
                 <td className="py-2.5 pr-3">{c.conversionRate}%</td>
-                <td className="py-2.5 flex gap-1.5">
-                  <button
-                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=pdf`, `Drive_${c.driveId}.pdf`)}
-                    className="px-2 py-1 rounded-lg glass-option text-[10px] font-semibold cursor-pointer"
-                  >
-                    PDF
-                  </button>
-                  <button
-                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=xlsx`, `Drive_${c.driveId}.xlsx`)}
-                    className="px-2 py-1 rounded-lg glass-option text-[10px] font-semibold cursor-pointer"
-                  >
-                    Excel
-                  </button>
-                  <button
-                    onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=csv`, `Drive_${c.driveId}.csv`)}
-                    className="px-2 py-1 rounded-lg glass-option text-[10px] font-semibold cursor-pointer"
-                  >
-                    CSV
-                  </button>
+                <td className="py-2.5 whitespace-nowrap text-[11px] font-semibold">
+                  {(['pdf', 'xlsx', 'csv'] as const).map((f, i) => (
+                    <React.Fragment key={f}>
+                      {i > 0 && <span className="text-[#6A6158]"> · </span>}
+                      <button
+                        onClick={() => downloadReportFile(`/api/tnp/reports/drive/${c.driveId}/export?format=${f}`, `Drive_${c.driveId}.${f}`)}
+                        className="text-brand-ink hover:underline cursor-pointer"
+                      >
+                        {f === 'xlsx' ? 'Excel' : f.toUpperCase()}
+                      </button>
+                    </React.Fragment>
+                  ))}
                 </td>
               </tr>
             ))}
@@ -337,7 +288,7 @@ export const PlacementAnalyticsPanel: React.FC<{ onMessage?: (m: string) => void
 export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> = ({ onMessage }) => {
   const [tree, setTree] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
-  const [ay, setAy] = useState('2026-27');
+  const [ay, setAy] = useState(academicYearOf());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -366,8 +317,7 @@ export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> 
         </div>
         <div className="flex items-center gap-2">
           <select value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
-            <option value="2026-27">AY 2026-27</option>
-            <option value="2025-26">AY 2025-26</option>
+            {academicYearOptions().map((y) => <option key={y} value={y}>AY {y}</option>)}
           </select>
           <button onClick={() => load()} className="p-1.5 rounded-xl glass-option cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /></button>
         </div>
@@ -433,7 +383,7 @@ export const DriveHierarchyPanel: React.FC<{ onMessage?: (m: string) => void }> 
 };
 
 export const LeaderboardsPanel: React.FC = () => {
-  const [ay, setAy] = useState('2026-27');
+  const [ay, setAy] = useState(academicYearOf());
   const [tab, setTab] = useState<'mock' | 'company'>('mock');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -450,87 +400,77 @@ export const LeaderboardsPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-bold text-[#17151B] flex items-center gap-2">
-            <Award className="w-5 h-5 text-brand" /> Annual Placement &amp; Mock Drive Leaderboards
-          </h2>
-          <p className="text-xs text-[#6A6158] mt-0.5">
-            {tab === 'mock' ? data?.scoringCriteria?.mockDrives : data?.scoringCriteria?.companyDrives}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex gap-1 rounded-xl glass-option p-1">
+          {([['mock', 'Mock drives'], ['company', 'Company drives']] as const).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${tab === id ? 'bg-brand text-brand-on' : 'text-[#6A6158]'}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setTab('mock')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'mock' ? 'bg-brand text-brand-on' : 'glass-option'}`}
-          >
-            College Mock Drives
-          </button>
-          <button
-            onClick={() => setTab('company')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'company' ? 'bg-brand-accent text-brand-accent-on' : 'glass-option'}`}
-          >
-            Company Recruitment Drives
-          </button>
-          <select value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
-            <option value="2026-27">AY 2026-27</option>
-            <option value="2025-26">AY 2025-26</option>
-          </select>
-        </div>
+        <select aria-label="Academic year" value={ay} onChange={(e) => setAy(e.target.value)} className="px-3 py-1.5 rounded-xl glass-option text-xs">
+          {academicYearOptions().map((y) => <option key={y} value={y}>AY {y}</option>)}
+        </select>
       </div>
+      <p className="text-xs text-[#6A6158]">
+        {tab === 'mock' ? data?.scoringCriteria?.mockDrives : data?.scoringCriteria?.companyDrives}
+      </p>
 
       <div className="glass-card rounded-2xl p-5 overflow-x-auto">
         {loading ? (
-          <div className="text-xs text-[#6A6158] flex items-center gap-2 py-4"><Loader2 className="w-4 h-4 animate-spin" /> Loading leaderboard...</div>
+          <div className="text-xs text-[#6A6158] flex items-center gap-2 py-4"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>
         ) : rows.length === 0 ? (
           <div className="text-xs text-[#6A6158] py-4">No recorded results for {ay} in this category yet.</div>
         ) : (
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-[#6A6158] border-b border-[#DFD7C8]">
-                <th className="py-2 pr-3">Rank</th>
-                <th className="py-2 pr-3">Student</th>
-                <th className="py-2 pr-3">Dept / Batch</th>
+                <th className="py-2 pr-3 font-medium">Rank</th>
+                <th className="py-2 pr-3 font-medium">Student</th>
                 {tab === 'mock' ? (
                   <>
-                    <th className="py-2 pr-3">Attempts</th>
-                    <th className="py-2 pr-3">Qualified</th>
-                    <th className="py-2 pr-3">Avg Score</th>
-                    <th className="py-2 pr-3">Best Score</th>
+                    <th className="py-2 pr-3 font-medium">Attempts</th>
+                    <th className="py-2 pr-3 font-medium">Qualified</th>
+                    <th className="py-2 pr-3 font-medium">Avg / best</th>
                   </>
                 ) : (
                   <>
-                    <th className="py-2 pr-3">Drives</th>
-                    <th className="py-2 pr-3">Shortlists</th>
-                    <th className="py-2 pr-3">Offers</th>
-                    <th className="py-2 pr-3">Company / Package</th>
+                    <th className="py-2 pr-3 font-medium">Drives</th>
+                    <th className="py-2 pr-3 font-medium">Shortlists</th>
+                    <th className="py-2 pr-3 font-medium">Offers</th>
+                    <th className="py-2 pr-3 font-medium">Placed at</th>
                   </>
                 )}
-                <th className="py-2">Composite Score</th>
+                <th className="py-2 font-medium">Score</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r: any) => (
                 <tr key={r.studentId} className="border-b border-[#EAE3D5]/60">
-                  <td className="py-2.5 pr-3 font-extrabold text-brand">#{r.rank}</td>
-                  <td className="py-2.5 pr-3 font-semibold text-[#17151B]">{r.name} <span className="text-[#6A6158] font-normal">({r.rollNo})</span></td>
-                  <td className="py-2.5 pr-3">{r.branch} • {r.batchYear}</td>
+                  <td className="py-2.5 pr-3 font-bold text-[#17151B]">{r.rank}</td>
+                  <td className="py-2.5 pr-3">
+                    <div className="font-semibold text-[#17151B]">{r.name}</div>
+                    <div className="text-[11px] text-[#6A6158]">{r.rollNo} · {r.branch} · {r.batchYear}</div>
+                  </td>
                   {tab === 'mock' ? (
                     <>
                       <td className="py-2.5 pr-3">{r.attemptsCount}</td>
                       <td className="py-2.5 pr-3">{r.qualifiedCount}</td>
-                      <td className="py-2.5 pr-3 font-semibold">{r.avgScorePct}%</td>
-                      <td className="py-2.5 pr-3">{r.bestScorePct}%</td>
+                      <td className="py-2.5 pr-3">{r.avgScorePct}% <span className="text-[#6A6158]">/ {r.bestScorePct}%</span></td>
                     </>
                   ) : (
                     <>
                       <td className="py-2.5 pr-3">{r.drivesParticipated}</td>
                       <td className="py-2.5 pr-3">{r.shortlistedCount}</td>
-                      <td className="py-2.5 pr-3 font-bold text-brand-accent-ink">{r.offersCount}</td>
+                      <td className="py-2.5 pr-3 font-semibold">{r.offersCount}</td>
                       <td className="py-2.5 pr-3">{r.placedCompany ? `${r.placedCompany} (${r.packageLpa} LPA)` : '—'}</td>
                     </>
                   )}
-                  <td className="py-2.5 font-extrabold text-[#17151B]">{r.leaderboardScore}</td>
+                  <td className="py-2.5 font-bold text-[#17151B]">{r.leaderboardScore}</td>
                 </tr>
               ))}
             </tbody>
@@ -548,7 +488,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
   const [mentorsData, setMentorsData] = useState<any>(null);
   const [interventions, setInterventions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [ivForm, setIvForm] = useState({ studentId: '', mentorId: '', reason: 'Low Readiness', priority: 'High', followUpDate: '2026-12-16', actionPlan: '' });
+  const [ivForm, setIvForm] = useState({ studentId: '', mentorId: '', reason: 'Low Readiness', priority: 'High', followUpDate: todayISO(7), actionPlan: '' });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -578,7 +518,7 @@ export const MentorsAndInterventionsPanel: React.FC<{
         method: 'POST',
         body: JSON.stringify({ ...ivForm, studentId: Number(ivForm.studentId), mentorId: ivForm.mentorId ? Number(ivForm.mentorId) : null }),
       });
-      setIvForm({ studentId: '', mentorId: '', reason: 'Low Readiness', priority: 'High', followUpDate: '2026-12-16', actionPlan: '' });
+      setIvForm({ studentId: '', mentorId: '', reason: 'Low Readiness', priority: 'High', followUpDate: todayISO(7), actionPlan: '' });
       onMessage?.('Student intervention created.');
       void load();
     } catch (err: any) {

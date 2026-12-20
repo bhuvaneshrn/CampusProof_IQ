@@ -302,7 +302,7 @@ def register(
                    (user_id, college_id, roll_no, branch, batch_year, cgpa, backlogs, target_roles_json,
                     github_username, github_project_url, github_connected, resume_text, resume_file_url,
                     placement_status, readiness_score, profile_completeness, division, twelfth_pct)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',62,$14,COALESCE($15,'A'),COALESCE($16,78.0)) RETURNING id""",
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'unplaced',0,$14,COALESCE($15,'A'),$16) RETURNING id""",
                 [
                     user["id"],
                     college["id"],

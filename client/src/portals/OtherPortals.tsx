@@ -1,3 +1,4 @@
+import { todayISO } from '../lib/dates';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -48,9 +49,9 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [roleTitle, setRoleTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
-  const [driveDate, setDriveDate] = useState('2026-12-28');
-  const [packageLpa, setPackageLpa] = useState('12');
-  const [reqSkills, setReqSkills] = useState('Node.js, SQL');
+  const [driveDate, setDriveDate] = useState(todayISO(7));
+  const [packageLpa, setPackageLpa] = useState('');
+  const [reqSkills, setReqSkills] = useState('');
   const [toast, setToast] = useState('');
 
   const load = () => {
@@ -307,7 +308,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                       <span className="text-[10px] font-bold uppercase text-emerald-700 mr-1">Verified:</span>
                       {c.verifiedSkills.map((v: any) => (
                         <span key={v.name} className="px-2 py-0.5 rounded-full bg-emerald-600/12 text-emerald-700 text-[10px] font-semibold">
-                          ✓ {v.name} ({v.confidence ?? 90}%)
+                          ✓ {v.name} {v.confidence != null ? `(${v.confidence}%)` : ''}
                         </span>
                       ))}
                     </div>
@@ -317,7 +318,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                       <span className="text-[10px] font-bold uppercase text-brand-ink mr-1">Evidence-Linked:</span>
                       {c.evidenceLinkedSkills.map((v: any) => (
                         <span key={v.name} className="px-2 py-0.5 rounded-full bg-brand/12 text-brand-ink text-[10px]">
-                          {v.name} ({v.confidence ?? 70}%)
+                          {v.name} {v.confidence != null ? `(${v.confidence}%)` : ''}
                         </span>
                       ))}
                     </div>
@@ -499,7 +500,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
           {data.shortlist.map((s: any) => (
             <div key={s.id} className="p-4 rounded-xl bg-[#FFFAF4] border border-[#DFD7C8] text-xs flex flex-wrap justify-between items-center gap-2">
               <div>
-                <strong className="text-[#17151B]">{s.student_name}</strong> ({s.branch}, Batch {s.batch_year || '2026'}, CGPA {s.cgpa})
+                <strong className="text-[#17151B]">{s.student_name}</strong> ({s.branch}, Batch {s.batch_year || '—'}, CGPA {s.cgpa})
                 <div className="text-[#6A6158]">{(s.matchReasons || []).join(' • ')}</div>
               </div>
               <div className="flex items-center gap-2">

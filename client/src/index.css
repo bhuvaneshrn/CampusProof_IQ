@@ -1318,3 +1318,61 @@ button.ui-button[aria-disabled="true"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Tabs and segmented filters. They carry their own classes because the global button resets above would otherwise
+   flatten the selected state. The selected look matches the sidebar (brand fill) so every "you are here" reads the same. */
+button.tab-pill,
+button.tab-line {
+  background-color: transparent !important;
+  color: var(--text-secondary) !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 0 !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+button.tab-pill {
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+button.tab-line {
+  border-radius: 0;
+  border-bottom-width: 2px !important;
+  margin-bottom: -1px;
+  padding: 0.5rem 0.75rem;
+}
+button.tab-pill:not(:disabled):not([aria-disabled="true"]):hover,
+button.tab-pill:not(:disabled):not([aria-disabled="true"]):active,
+button.tab-line:not(:disabled):not([aria-disabled="true"]):hover,
+button.tab-line:not(:disabled):not([aria-disabled="true"]):active {
+  background-color: var(--primary) !important;
+  color: var(--text-main) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+button.tab-pill[data-active="true"],
+button.tab-pill[data-active="true"]:not(:disabled):not([aria-disabled="true"]):hover,
+button.tab-pill[data-active="true"]:not(:disabled):not([aria-disabled="true"]):active {
+  background-color: var(--brand) !important;
+  color: var(--brand-on) !important;
+}
+button.tab-line[data-active="true"],
+button.tab-line[data-active="true"]:not(:disabled):not([aria-disabled="true"]):hover,
+button.tab-line[data-active="true"]:not(:disabled):not([aria-disabled="true"]):active {
+  background-color: transparent !important;
+  color: var(--accent) !important;
+  border-bottom-color: var(--accent) !important;
+}
+
+/* Filled primary buttons written as bg-[var(--accent)] (used across the T&P pages) */
+button[class~="bg-[var(--accent)]"]:not(:disabled):not([aria-disabled="true"]) {
+  background-color: var(--accent) !important;
+  color: var(--accent-on) !important;
+  border-color: var(--accent) !important;
+}
+button[class~="bg-[var(--accent)]"]:not(:disabled):not([aria-disabled="true"]):hover {
+  background-color: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
+}

@@ -232,7 +232,7 @@ READINESS_FORMULA = [
     {"key": "academic", "label": "Academic standing", "weight": 25,
      "rule": "CGPA / 10 x 25, minus 6 points per active backlog."},
     {"key": "mock", "label": "Mock drive performance", "weight": 25,
-     "rule": "Best machine-scored mock result of the current month (previous month if none this month) x 25; 10 points when there is no recent result."},
+     "rule": "Best machine-scored mock result of the current month (previous month if none this month) x 25; 0 points when there is no recent result."},
     {"key": "evidence", "label": "Verified evidence & GitHub", "weight": 15,
      "rule": "Each verified evidence item = 1 unit, a linked GitHub account or repository = 1 unit; 3 units earn the full 15 points."},
 ]
@@ -250,7 +250,7 @@ def readiness_breakdown(student: dict, skills: List[dict], evidence: List[dict],
     academic_score = max(0.0, (cgpa / 10.0) * 25.0 - backlogs * 6.0)
 
     mock_eff = get_effective_mock_result(student["id"], mock_attempts)
-    mock_score = (mock_eff["percentage"] / 100.0) * 25.0 if mock_eff["available"] else 10.0
+    mock_score = (mock_eff["percentage"] / 100.0) * 25.0 if mock_eff["available"] else 0.0
 
     verified_ev = sum(1 for e in evidence if e.get("status") == "Verified")
     gh = effective_github_status(student, evidence)
