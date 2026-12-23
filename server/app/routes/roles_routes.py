@@ -26,7 +26,8 @@ from ..services.access import recruiter_visible
 from ..services.audit import log_audit
 from ..services.university_overview import college_overview
 from ..services.university_policies import college_university_policies, published_policies
-from .files_routes import UPLOAD_DIR, file_available, stored_name
+from ..services import file_store
+from .files_routes import file_available, stored_name
 
 router = APIRouter()
 
@@ -498,9 +499,9 @@ def score_evidence_resume_ats(
     if ev.get("file_url"):
         name = stored_name(ev["file_url"])
         if name:
-            fpath = (UPLOAD_DIR / name).resolve()
-            if UPLOAD_DIR.resolve() in fpath.parents and fpath.is_file():
-                resume_text = extract_text_from_resume_bytes(fpath.read_bytes(), name)
+            stored_bytes = file_store.get(name)
+            if stored_bytes:
+                resume_text = extract_text_from_resume_bytes(stored_bytes, name)
 
     if not resume_text:
         st = query_one("SELECT resume_text FROM student_profiles WHERE id = $1", [ev["student_id"]])

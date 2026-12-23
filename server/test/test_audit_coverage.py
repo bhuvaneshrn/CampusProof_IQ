@@ -68,8 +68,10 @@ def test_agent_actions_and_eligibility_decisions_are_in_the_chain(env):
 def test_reads_of_personal_data_are_recorded_once_and_attributed(env):
     c, me = env
     name = "resume-audit-test.pdf"
-    (c.uploads / name).write_bytes(b"%PDF-1.4 test")
     from app.db import query
+    from app.services import file_store
+    file_store.ensure_table()
+    query("INSERT INTO stored_files (namespace, name, data, size_bytes) VALUES ('files', $1, $2, 13)", [name, b"%PDF-1.4 test"])
     query("UPDATE student_profiles SET resume_file_url = $1 WHERE id = $2", [f"/api/files/{name}", me["id"]])
     off = headers(VPP_TNP)
     for _ in range(3):

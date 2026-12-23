@@ -19,6 +19,7 @@ from ..services import code_runner as cr
 from ..services import coding_assessments as ca
 from ..services import student_portal as sp
 from ..services.audit import log_audit
+from ..services import file_store
 from . import files_routes
 from .files_routes import file_available, file_url_for
 
@@ -92,16 +93,14 @@ def list_evidence(current_user: dict = Depends(STUDENT)):
 def save_upload_checked(upload) -> Dict[str, Any]:
     """Validate, store and read back an uploaded file. A file that cannot be read back is an error, never a success."""
     raw, ext = from_thread.run(read_validated_upload, upload, EVIDENCE_TYPES)
-    upload_dir = files_routes.UPLOAD_DIR             # the directory the file endpoint serves from (single source of truth)
-    name = store_upload(raw, ext, upload_dir)
+    name = store_upload(raw, ext)
     url = file_url_for(name)
-    path = upload_dir / name
-    if not file_available(url) or path.stat().st_size != len(raw):
+    if file_store.size(name) != len(raw):
         try:
-            path.unlink(missing_ok=True)
+            file_store.delete(name)
         finally:
             raise HTTPException(status_code=500, detail="The file could not be stored on the server. Nothing was saved; please try again.")
-    return {"url": url, "path": path, "name": (upload.filename or name)[:200], "size": len(raw), "raw": raw}
+    return {"url": url, "stored_name": name, "name": (upload.filename or name)[:200], "size": len(raw), "raw": raw}
 
 
 @router.post("/evidence/{evidence_id}/replace")
@@ -155,7 +154,7 @@ def replace_evidence(evidence_id: int, request: Request, current_user: dict = De
                    ev["id"], student["id"]])
     except Exception:
         if stored:
-            stored["path"].unlink(missing_ok=True)
+            file_store.delete(stored["stored_name"])
         raise
     from ..services import attestations as att
     for uid in att.mentor_user_ids_for(student["id"]):

@@ -11,15 +11,15 @@ from typing import Any, Dict, Optional
 
 from anyio import from_thread
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from ..auth import get_current_user, require_roles, resolve_college_id
 from ..db import query, query_all, query_one, safe_json_parse
 from ..security import read_validated_upload, store_upload
+from ..services import file_store
 from ..services.audit import log_audit
 
 router = APIRouter()
-BRANDING_DIR = Path(__file__).resolve().parent.parent.parent / "uploads" / "branding"
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 MAX_LOGO_BYTES = 1024 * 1024
 DEFAULTS = {"primaryColor": "#F05A28", "accentColor": "#1F7A4D"}
@@ -111,7 +111,7 @@ def upload_logo(college_id: int, logo: UploadFile = File(...), current_user: dic
         raise HTTPException(status_code=413, detail="Logo must be 1 MB or smaller.")
     stored = safe_json_parse(college.get("branding_json"), {}) or {}
     old_file = stored.get("logoFile")
-    stored["logoFile"] = store_upload(raw, ext, BRANDING_DIR)
+    stored["logoFile"] = store_upload(raw, ext, file_store.BRANDING)
     stored["logoVersion"] = int(stored.get("logoVersion") or 0) + 1
     _save(college, stored)
     if old_file:
@@ -136,12 +136,10 @@ def remove_logo(college_id: int, current_user: dict = Depends(require_roles("col
 
 
 def _remove(name: str) -> None:
-    path = (BRANDING_DIR / name).resolve()
-    if BRANDING_DIR.resolve() in path.parents and path.is_file():
-        try:
-            path.unlink()
-        except OSError:
-            pass
+    try:
+        file_store.delete(name, file_store.BRANDING)
+    except Exception:
+        pass
 
 
 @router.get("/colleges/{college_id}/branding/logo")
@@ -151,10 +149,10 @@ def get_logo(college_id: int, v: Optional[int] = None):
     name = (safe_json_parse((college or {}).get("branding_json"), {}) or {}).get("logoFile")
     if not name or not re.match(r"^[0-9a-f]{32}\.(png|jpg|jpeg)$", name):
         raise HTTPException(status_code=404, detail="Not found.")
-    path = (BRANDING_DIR / name).resolve()
-    if BRANDING_DIR.resolve() not in path.parents or not path.is_file():
+    data = file_store.get(name, file_store.BRANDING)
+    if data is None:
         raise HTTPException(status_code=404, detail="Not found.")
-    return FileResponse(str(path), media_type=LOGO_MEDIA[path.suffix.lower()],
+    return Response(content=data, media_type=LOGO_MEDIA[Path(name).suffix.lower()],
                         headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
                                  "Cache-Control": "public, max-age=300"})
 

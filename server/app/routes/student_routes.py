@@ -32,14 +32,13 @@ from ..services.audit import log_audit
 from ..services.github import analyze_github_profile, analyze_github_repository
 from functools import partial
 from anyio import from_thread
+from ..services import file_store
 from .files_routes import file_available, file_url_for
 
 from ..services import agents, explain, question_bank as qb, role_catalog
 
 router = APIRouter()
 
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ROLE_REQUIREMENTS = role_catalog.ROLE_REQUIREMENTS      # built-in roles plus any role a student typed (see services/role_catalog.py)
 
@@ -215,7 +214,7 @@ def upload_resume(
 
     if uploaded_file:
         raw_bytes, ext = from_thread.run(read_validated_upload, resume, RESUME_TYPES)
-        file_url = file_url_for(store_upload(raw_bytes, ext, UPLOAD_DIR))
+        file_url = file_url_for(store_upload(raw_bytes, ext))
         file_text = _extract_file_text(raw_bytes, resume.filename, resume.content_type or "")
         extracted_text = file_text or extracted_text or f"Uploaded resume file: {resume.filename}"
 
@@ -513,7 +512,7 @@ def submit_evidence(request: Request, current_user: dict = Depends(require_roles
         from .student_portal_routes import save_upload_checked
         stored = save_upload_checked(uploaded_file)
         raw_bytes = stored["raw"]
-        file_url, file_name, stored_path = stored["url"], stored["name"], stored["path"]
+        file_url, file_name, stored_path = stored["url"], stored["name"], stored["stored_name"]
         kb = max(1, round(len(raw_bytes) / 1024))
         ai_suggestion = f'Uploaded file "{uploaded_file.filename}" ({kb} KB); awaiting College Admin / T&P verification.'
 
@@ -573,7 +572,7 @@ def submit_evidence(request: Request, current_user: dict = Depends(require_roles
         )
     except Exception:
         if stored_path is not None:                     # no orphaned file without its record
-            stored_path.unlink(missing_ok=True)
+            file_store.delete(stored_path)
         raise
 
     for skill_name in final_skills:
@@ -894,7 +893,7 @@ def _submit_task(current_user: dict, task_id: int, url: Optional[str], note: Opt
     file_url = file_name = None
     if upload is not None:
         raw, ext = from_thread.run(read_validated_upload, upload, EVIDENCE_TYPES)
-        file_url = file_url_for(store_upload(raw, ext, UPLOAD_DIR))
+        file_url = file_url_for(store_upload(raw, ext))
         file_name = (upload.filename or "evidence")[:200]
     if not (url or file_url or note):
         raise HTTPException(status_code=400, detail="Add a link, upload a file, or describe what you did.")

@@ -18,6 +18,7 @@ from pypdf import PdfReader
 from ..auth import APP_ENV, decode_token, get_current_user, invalidate_user, sign_token
 from ..db import get_db_mode, query, query_all, query_one, safe_json_parse, transaction
 from ..redis_store import cache_get, cache_set
+from ..services import file_store
 from ..security import RESUME_TYPES, demo_mode, login_throttle, read_validated_upload, store_upload
 from ..services.audit import log_audit
 from ..services.github import analyze_github_repository
@@ -41,8 +42,6 @@ DEMO_ACCOUNTS = [
     ],
 ]
 
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _extract_resume_text(raw_bytes: bytes, filename: str, content_type: str = "") -> str:
@@ -286,7 +285,7 @@ def register(
     file_url = None
     try:
         if validated_resume:
-            stored_resume = store_upload(*validated_resume, UPLOAD_DIR)
+            stored_resume = store_upload(*validated_resume)
             file_url = file_url_for(stored_resume)
         with transaction():
             user = query_one(
@@ -377,8 +376,8 @@ def register(
     except Exception:
         if stored_resume:
             try:
-                (UPLOAD_DIR / stored_resume).unlink(missing_ok=True)
-            except OSError:
+                file_store.delete(stored_resume)
+            except Exception:
                 logging.getLogger(__name__).exception("Could not remove the failed registration upload")
         raise
 

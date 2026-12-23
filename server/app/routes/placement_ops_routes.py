@@ -25,7 +25,7 @@ from ..services.placement_outcomes import STAGES, record_placement
 from ..services.reporting import XLSX_MEDIA, build_xlsx
 from ..services.consistency import compute_drive_status
 from ..services.reporting import XLSX_MEDIA, build_xlsx
-from .files_routes import UPLOAD_DIR, file_url_for
+from .files_routes import file_url_for
 from .student_routes import _extract_file_text
 
 from ..services import question_bank as qb
@@ -163,7 +163,7 @@ def create_company_recruiter_mock_drive(
     pdf_text = ""
     if requirementPdf is not None and requirementPdf.filename:
         raw_bytes, ext = from_thread.run(read_validated_upload, requirementPdf, EVIDENCE_TYPES)
-        pdf_url = file_url_for(store_upload(raw_bytes, ext, UPLOAD_DIR))
+        pdf_url = file_url_for(store_upload(raw_bytes, ext))
         pdf_text = _extract_file_text(raw_bytes, requirementPdf.filename, requirementPdf.content_type or "") or ""
 
     spec_text = "\n".join(filter(None, [pdf_text, (manualTopics or "").strip(), f"{comp_clean} hiring for {role_clean}"]))

@@ -8,14 +8,14 @@ from typing import Optional
 
 import jwt
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from .. import auth
 from ..db import query_all, query_one
+from ..services import file_store
 from ..services.access import can_view_student, recruiter_visible
 
 router = APIRouter()
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
 MEDIA = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
          ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".doc": "application/msword",
@@ -47,8 +47,7 @@ def file_available(file_url: Optional[str]) -> Optional[bool]:
     name = stored_name(file_url)
     if not name:
         return False
-    path = (UPLOAD_DIR / name).resolve()
-    return UPLOAD_DIR.resolve() in path.parents and path.is_file()
+    return file_store.exists(name)
 
 
 def _valid_name(name: str) -> str:
@@ -166,13 +165,13 @@ def get_file(name: str, request: Request, t: Optional[str] = None, inline: Optio
     owner = find_owner(name)
     if not owner or not can_read(user, owner):
         raise HTTPException(status_code=404, detail="Not found.")
-    path = (UPLOAD_DIR / name).resolve()
-    if UPLOAD_DIR.resolve() not in path.parents or not path.is_file():
+    data = file_store.get(name)
+    if data is None:
         raise HTTPException(status_code=404, detail="Not found.")
     if owner.get("user_id") != user["id"]:      # the student opening their own file is not an access by someone else
         from ..services.audit import log_access
         log_access(user, "FILE_ACCESSED", owner.get("college_id"), "file", name, student_id=owner.get("student_id"), details={"kind": owner.get("kind")})
     disp = "inline" if inline else "attachment"
-    return FileResponse(str(path), media_type=MEDIA.get(path.suffix.lower(), "application/octet-stream"),
+    return Response(content=data, media_type=MEDIA.get(Path(name).suffix.lower(), "application/octet-stream"),
                         headers={"Content-Disposition": f'{disp}; filename="{name}"', "X-Content-Type-Options": "nosniff",
                                  "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "private, no-store"})

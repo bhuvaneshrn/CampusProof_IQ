@@ -17,8 +17,8 @@ S05 = "student05@example.test"
 def uploads(client, tmp_path, monkeypatch):
     """Files live in a temporary upload folder for the test, never in the real uploads directory."""
     import sys
-    fr = sys.modules["app.routes.files_routes"]
-    monkeypatch.setattr(fr, "UPLOAD_DIR", tmp_path)
+    fs = sys.modules["app.services.file_store"]
+    monkeypatch.setattr(fs, "LEGACY_DIRS", {"files": tmp_path, "branding": tmp_path / "branding"})     # legacy on-disk files are still served
     return tmp_path
 
 

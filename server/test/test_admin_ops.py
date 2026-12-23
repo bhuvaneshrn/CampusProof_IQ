@@ -36,14 +36,7 @@ def app_env(monkeypatch, tmp_path):
         if name == "app" or name.startswith("app."):
             monkeypatch.delitem(sys.modules, name)
     main = importlib.import_module("app.main")
-    from app.routes import branding_routes, files_routes, student_routes
-    uploads = tmp_path / "uploads"
-    uploads.mkdir()
-    monkeypatch.setattr(files_routes, "UPLOAD_DIR", uploads)
-    monkeypatch.setattr(student_routes, "UPLOAD_DIR", uploads)
-    monkeypatch.setattr(branding_routes, "BRANDING_DIR", uploads / "branding")
     with TestClient(main.app) as client:
-        client.uploads = uploads
         yield client
 
 
@@ -87,13 +80,12 @@ def test_registration_validation_and_atomic_retry(app_env, monkeypatch):
         return real_query(sql, params)
 
     with monkeypatch.context() as failure:
-        failure.setattr(auth_routes, "UPLOAD_DIR", app_env.uploads)
         failure.setattr(auth_routes, "query_one", fail_profile)
         with pytest.raises(RuntimeError, match="profile insert failed"):
             app_env.post("/api/auth/register", data=data, files={"resume": ("resume.pdf", PDF, "application/pdf")})
 
     assert query_one("SELECT id FROM users WHERE email = $1", [data["email"]]) is None
-    assert not list(app_env.uploads.iterdir())
+    assert query_one("SELECT COUNT(*) AS n FROM stored_files")["n"] == 0        # the failed registration left no orphaned upload
     assert app_env.post("/api/auth/register", data=data).status_code == 201
     assert app_env.post("/api/auth/register", data=data).status_code == 409
 
@@ -393,7 +385,8 @@ def test_missing_file_is_reported_and_cannot_be_verified(app_env):
     from app.db import query_one
     ev = query_one("SELECT id, file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
     name = ev["file_url"].rsplit("/", 1)[1]
-    (app_env.uploads / name).unlink()
+    from app.services import file_store
+    assert file_store.delete(name)
     assert app_env.get(f"/api/files/{name}/link", headers=headers(VPP_TNP)).status_code == 410
     verify = app_env.post(f"/api/tnp/evidence/{ev['id']}/decide", headers=headers(VPP_TNP), json={"decision": "Verified"})
     assert verify.status_code == 409
@@ -610,3 +603,25 @@ def test_account_management_stays_inside_the_callers_tenant(app_env):
 def test_root_answers_head_probes_as_well_as_get(app_env):
     assert app_env.get("/").status_code == 200
     assert app_env.head("/").status_code == 200
+
+
+def test_uploaded_files_are_stored_in_the_database_not_on_disk(app_env):
+    from app.db import query_one
+    from app.services import file_store
+    name = file_store.put(PDF, ".pdf")
+    assert len(name) == 36 and file_store.exists(name) and file_store.get(name) == PDF and file_store.size(name) == len(PDF)
+    assert query_one("SELECT size_bytes FROM stored_files WHERE name = $1", [name])["size_bytes"] == len(PDF)
+    assert not file_store.exists("0" * 32 + ".pdf") and file_store.get("0" * 32 + ".pdf") is None
+    assert file_store.delete(name) and not file_store.exists(name) and file_store.get(name) is None
+    assert not file_store.delete(name)
+
+
+def test_evidence_upload_survives_without_any_file_on_disk(app_env, tmp_path, monkeypatch):
+    """Render wipes the disk on deploy: with the legacy folder empty the file must still open."""
+    from app.services import file_store
+    monkeypatch.setattr(file_store, "LEGACY_DIRS", {"files": tmp_path / "none", "branding": tmp_path / "none" / "branding"})
+    assert upload_evidence(app_env).status_code == 201
+    from app.db import query_one
+    ev = query_one("SELECT file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
+    link = app_env.get(f"/api/files{ev['file_url'][len('/api/files'):]}/link", headers=headers(VPP_TNP))
+    assert link.status_code == 200 and app_env.get(link.json()["url"]).content == PDF

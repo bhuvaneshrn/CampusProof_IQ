@@ -151,12 +151,10 @@ async def read_validated_upload(file: UploadFile, allowed: Optional[Tuple[str, .
     return raw, ext
 
 
-def store_upload(raw: bytes, ext: str, upload_dir: Path) -> str:
-    """Random, non-guessable server-chosen name. Returns the stored file name (not a public URL)."""
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4().hex}{ext}"
-    (upload_dir / name).write_bytes(raw)
-    return name
+def store_upload(raw: bytes, ext: str, namespace: str = "files") -> str:
+    """Save to the database (see services/file_store.py) under a random, non-guessable name. Returns that name, not a URL."""
+    from .services import file_store
+    return file_store.put(raw, ext, namespace)
 
 
 # ---------------------------------------------------------------- reportlab

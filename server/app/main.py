@@ -28,9 +28,6 @@ if PUBLIC_DEMO_ACCESS and not SEED_DEMO_DATA:
 if PUBLIC_DEMO_ACCESS and len((os.getenv("DEMO_ACCOUNT_PASSWORD") or "").strip()) < 16:
     raise RuntimeError("PUBLIC_DEMO_ACCESS requires a DEMO_ACCOUNT_PASSWORD of at least 16 characters.")
 
-UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
 
 # --------------------------------------------------
 # APPLICATION IMPORTS
@@ -131,6 +128,10 @@ async def lifespan(app: FastAPI):
 
     # Initialize append-only audit schema.
     ensure_audit_schema()
+
+    # Uploaded files are stored in PostgreSQL (CREATE TABLE IF NOT EXISTS, so no Alembic revision is needed).
+    from .services import file_store
+    file_store.ensure_table()
 
     if os.getenv("CELERY_BROKER_URL") and not (redis_client() and os.getenv("CELERY_RESULT_BACKEND")):
         raise RuntimeError("Queued analysis requires REDIS_URL and CELERY_RESULT_BACKEND.")

@@ -155,7 +155,6 @@ def withdraw_optional_consents(student: dict, via: str) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ erasure
-UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 
 # student-authored or personal content, blanked in place so scores and structure remain but the person cannot be recovered
 SCRUB = [
@@ -197,13 +196,9 @@ def erase_student(student_id: int) -> Dict[str, Any]:
     for url in files:
         name = _stored_name(url)
         if name:
-            path = (UPLOAD_DIR / name).resolve()
-            if UPLOAD_DIR.resolve() in path.parents and path.is_file():
-                try:
-                    path.unlink()
-                    removed += 1
-                except OSError:
-                    pass
+            from . import file_store
+            if file_store.delete(name):
+                removed += 1
     scrubbed = 0
     for table, key, cols in SCRUB:
         sets = ", ".join(f"{c} = {v}" for c, v in cols.items())

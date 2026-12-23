@@ -62,8 +62,6 @@ def test_upload_rules(sec, tmp_path):
                              ("a.txt", b"ab\x00cd", 415), ("e.pdf", b"", 400), ("big.pdf", b"%PDF-" + b"0" * (sec.MAX_UPLOAD_BYTES + 5), 413)]:
         with pytest.raises(HTTPException) as e: run(sec.read_validated_upload(up(name, data)))
         assert e.value.status_code == code, name
-    stored = sec.store_upload(raw, ".pdf", tmp_path)
-    assert len(stored) == 36 and (tmp_path / stored).read_bytes() == raw      # uuid hex + .pdf, content intact
 
 def test_pdf_safe_neutralises_reportlab_markup(sec):
     out = sec.pdf_safe('<img src="file:///etc/passwd"/> C++ & <b>x</b>')
@@ -76,12 +74,13 @@ def files(auth, tmp_path, monkeypatch):
     app_pkg = sys.modules["app"]; routes = types.ModuleType("app.routes"); routes.__path__ = [str(ROOT / "app" / "routes")]
     sys.modules["app.routes"] = routes
     sys.modules["app.db"].query_all = lambda *a, **k: []
+    dbm = sys.modules["app.db"]; dbm.query = lambda *a, **k: []; dbm.is_postgres = lambda: False; dbm.query_one = lambda *a, **k: None   # file_store: nothing in the database, legacy folder only
     svc = types.ModuleType("app.services"); svc.__path__ = [str(ROOT / "app" / "services")]; sys.modules["app.services"] = svc
     load("app.services.access", "app/services/access.py")
     audit_stub = types.ModuleType("app.services.audit"); audit_stub.log_access = lambda *a, **k: None; sys.modules["app.services.audit"] = audit_stub
     fr = load("app.routes.files_routes", "app/routes/files_routes.py")
     (tmp_path / "abc123.pdf").write_bytes(b"%PDF-1.4 data"); (tmp_path / "nda.pdf").write_bytes(b"%PDF-1.4 secret")
-    monkeypatch.setattr(fr, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(sys.modules["app.services.file_store"], "LEGACY_DIRS", {"files": tmp_path, "branding": tmp_path / "branding"})
     ev = {"/api/files/abc123.pdf": {"student_id": 1, "college_id": 1, "status": "Verified", "nda_declared": False},
           "/uploads/nda.pdf": {"student_id": 1, "college_id": 1, "status": "Verified", "nda_declared": True}}
     profiles = {1: {"user_id": 100, "college_id": 1, "consent_json": json.dumps({"recruiterVisible": True})}}

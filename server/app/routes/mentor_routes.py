@@ -29,7 +29,7 @@ from ..services import learning_tasks as lt
 from ..services import progress as pg
 from ..services.access import capabilities, changes as _changes, require_capability
 from ..services.audit import log_access, log_audit
-from .files_routes import UPLOAD_DIR, file_available, file_url_for
+from .files_routes import file_available, file_url_for
 
 router = APIRouter()
 
@@ -801,7 +801,7 @@ async def upload_task_resource(file: UploadFile = File(...), s: Scope = Depends(
     """Upload a reference file; attach the returned fileUrl as a resource of a task. Students of that task can open it."""
     s.need("mentorship")
     raw, ext = await read_validated_upload(file, EVIDENCE_TYPES)
-    file_url = file_url_for(store_upload(raw, ext, UPLOAD_DIR))
+    file_url = file_url_for(store_upload(raw, ext))
     _audit(s.user, "MENTOR_TASK_RESOURCE_UPLOADED", s.cid, "file", file_url, {"name": file.filename, "bytes": len(raw)})
     return {"fileUrl": file_url, "fileName": (file.filename or "attachment")[:200], "message": "File uploaded."}
 
