@@ -180,6 +180,7 @@ const ReplaceModal: React.FC<{ item: any; maxMb?: number; types?: string[]; onCl
     setError('');
     if (file && file.size > maxMb * 1024 * 1024) return setError(`The file is larger than ${maxMb} MB.`);
     if (needsNote && note.trim().length < 5) return setError('Explain what you changed in response to the reviewer.');
+    if (item.fileAvailable === false && !file && !url.trim()) return setError('Your earlier file is no longer stored. Attach the file again or add a link to it.');
     const fd = new FormData();
     if (file) fd.append('file', file);
     fd.append('sourceUrl', url);
@@ -199,7 +200,7 @@ const ReplaceModal: React.FC<{ item: any; maxMb?: number; types?: string[]; onCl
     <Modal title={`${needsNote ? 'Correct & resubmit' : 'Update'}: ${item.title}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         {item.reviewerNote && <div className="p-2.5 rounded-lg bg-rose-600/10 border border-rose-600/30 text-xs">Reviewer asked: {item.reviewerNote}</div>}
-        <Field label={`Replacement file (optional, max ${maxMb} MB)`} hint={types.length ? `Allowed: ${types.join(', ')}` : undefined}>
+        <Field label={item.fileAvailable === false ? `Replacement file (required: the earlier file was lost, max ${maxMb} MB)` : `Replacement file (optional, max ${maxMb} MB)`} hint={types.length ? `Allowed: ${types.join(', ')}` : undefined}>
           <input type="file" accept={types.join(',')} onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
         </Field>
         <Field label="Link (optional)">

@@ -129,6 +129,8 @@ def replace_evidence(evidence_id: int, request: Request, current_user: dict = De
         raise HTTPException(status_code=400, detail="Links must start with http:// or https://.")
     if not upload and not source_url and not form.get("title") and not form.get("description"):
         raise HTTPException(status_code=400, detail="Attach a corrected file or link, or update the details.")
+    if ev.get("file_url") and not upload and not source_url and not ev.get("source_url") and file_available(ev["file_url"]) is False:
+        raise HTTPException(status_code=400, detail="The file you uploaded earlier is no longer stored on the server. Attach the file again, or add a link to it (for example Google Drive), then resubmit.")
     stored = save_upload_checked(upload) if upload else None
     skills_raw = form.get("linkedSkills")
     skills = None

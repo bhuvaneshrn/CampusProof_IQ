@@ -654,3 +654,19 @@ def test_verified_item_with_lost_file_cannot_be_replaced_by_student(app_env):
     rep = app_env.post(f"/api/student/evidence/{ev['id']}/replace", headers=headers(STUDENT), data={"changeNote": "x"},
                        files={"file": ("certificate.pdf", PDF, "application/pdf")})
     assert rep.status_code == 409
+
+
+def test_resubmitting_without_a_new_file_is_rejected_when_the_old_file_is_lost(app_env):
+    """Otherwise the item returns to Pending still pointing at the dead file and the reviewer gets the same 409 again."""
+    from app.db import query_one
+    from app.services import file_store
+    upload_evidence(app_env)
+    ev = query_one("SELECT id, file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
+    file_store.delete(ev["file_url"].rsplit("/", 1)[1])
+    app_env.post(f"/api/tnp/evidence/{ev['id']}/decide", headers=headers(VPP_TNP), json={"decision": "Needs Info", "note": "re-upload"})
+    bare = app_env.post(f"/api/student/evidence/{ev['id']}/replace", headers=headers(STUDENT), files={"changeNote": (None, "fixed it"), "description": (None, "x"), "sourceUrl": (None, "")})
+    assert bare.status_code == 400 and "no longer stored" in bare.text
+    assert query_one("SELECT status FROM evidence_items WHERE id = $1", [ev["id"]])["status"] == "Needs Info"
+    linked = app_env.post(f"/api/student/evidence/{ev['id']}/replace", headers=headers(STUDENT),
+                          files={"changeNote": (None, "added a link"), "sourceUrl": (None, "https://drive.google.com/file/d/abc")})
+    assert linked.status_code in (200, 201), linked.text
