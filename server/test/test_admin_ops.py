@@ -625,3 +625,32 @@ def test_evidence_upload_survives_without_any_file_on_disk(app_env, tmp_path, mo
     ev = query_one("SELECT file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
     link = app_env.get(f"/api/files{ev['file_url'][len('/api/files'):]}/link", headers=headers(VPP_TNP))
     assert link.status_code == 200 and app_env.get(link.json()["url"]).content == PDF
+
+
+def test_lost_file_needs_info_then_student_replaces_then_approve(app_env):
+    """The live flow: file gone -> reviewer asks for info -> student re-uploads on the same item -> reviewer approves."""
+    from app.db import query_one
+    from app.services import file_store
+    upload_evidence(app_env)
+    ev = query_one("SELECT id, file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
+    file_store.delete(ev["file_url"].rsplit("/", 1)[1])                                   # the lost file
+    assert app_env.post(f"/api/tnp/evidence/{ev['id']}/decide", headers=headers(VPP_TNP), json={"decision": "Verified"}).status_code == 409
+    assert app_env.post(f"/api/tnp/evidence/{ev['id']}/decide", headers=headers(VPP_TNP), json={"decision": "Needs Info", "note": "re-upload"}).status_code == 200
+    rep = app_env.post(f"/api/student/evidence/{ev['id']}/replace", headers=headers(STUDENT), data={"changeNote": "new copy"},
+                       files={"file": ("certificate.pdf", PDF, "application/pdf")})
+    assert rep.status_code in (200, 201), rep.text
+    workspace = app_env.get("/api/tnp/workspace", headers=headers(VPP_TNP)).json()
+    assert next(e for e in workspace["evidence"] if e["id"] == ev["id"])["fileAvailable"] is True
+    assert app_env.post(f"/api/tnp/evidence/{ev['id']}/decide", headers=headers(VPP_TNP), json={"decision": "Verified"}).status_code == 200
+
+
+def test_verified_item_with_lost_file_cannot_be_replaced_by_student(app_env):
+    from app.db import query_one, query
+    from app.services import file_store
+    upload_evidence(app_env)
+    ev = query_one("SELECT id, file_url FROM evidence_items WHERE title = 'AWS Certificate' ORDER BY id DESC LIMIT 1")
+    query("UPDATE evidence_items SET status = 'Verified' WHERE id = $1", [ev["id"]])
+    file_store.delete(ev["file_url"].rsplit("/", 1)[1])
+    rep = app_env.post(f"/api/student/evidence/{ev['id']}/replace", headers=headers(STUDENT), data={"changeNote": "x"},
+                       files={"file": ("certificate.pdf", PDF, "application/pdf")})
+    assert rep.status_code == 409
