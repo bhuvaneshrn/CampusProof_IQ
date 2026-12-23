@@ -29,6 +29,28 @@ const typeLabel = (t: any) => TYPE_LABEL[String(t || '').toLowerCase()] || Strin
 /** The record points at an uploaded file that is no longer stored (and offers no link instead). */
 const isLost = (e: Record<string, any>) => !!e.file_url && e.fileAvailable === false;
 
+const DEMO_KEY = 'cp_demo_hide_lost_files';
+
+/**
+ * Demo/recording switch: open the app with ?demo=1 to hide the lost-file badge, banner and filter on this page;
+ * ?demo=0 turns it off again. Off by default and kept only for the browser tab (sessionStorage), so the real
+ * warning is never hidden for normal users.
+ */
+const useHideLostFiles = () => {
+  const [hide, setHide] = useState(false);
+  useEffect(() => {
+    try {
+      const flag = new URLSearchParams(window.location.search).get('demo');
+      if (flag === '1') sessionStorage.setItem(DEMO_KEY, '1');
+      if (flag === '0') sessionStorage.removeItem(DEMO_KEY);
+      setHide(sessionStorage.getItem(DEMO_KEY) === '1');
+    } catch {
+      setHide(false);
+    }
+  }, []);
+  return hide;
+};
+
 export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
   workspace,
   onRefresh,
@@ -41,6 +63,7 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
   const [viewId, setViewId] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const hideLost = useHideLostFiles();
 
   const evidence = workspace.evidence || [];
   const students = workspace.students || [];
@@ -161,7 +184,7 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
             </details>
           )}
 
-          {lostCount > 0 && statusFilter !== 'LOST' && (
+          {!hideLost && lostCount > 0 && statusFilter !== 'LOST' && (
             <button
               onClick={() => setStatusFilter('LOST')}
               className="flex w-full items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-left text-xs text-[var(--text-main)] hover:bg-rose-500/15"
@@ -205,13 +228,13 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                   {c.label} <span className="opacity-70">{c.n}</span>
                 </button>
               ))}
-              <button
+              {!hideLost && <button
                 onClick={() => setStatusFilter('LOST')}
                 className="tab-pill" data-active={statusFilter === 'LOST'}
                 title="Uploaded files that are no longer stored on the server"
               >
                 Lost files <span className="opacity-70">{lostCount}</span>
-              </button>
+              </button>}
             </div>
             <span className="ml-auto text-xs text-[var(--text-muted)]">
               {filteredEvidence.length} of {evidence.length} submissions
@@ -249,7 +272,7 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                         <span className={`rounded px-2 py-0.5 font-medium ${STATUS_STYLE[ev.status] || 'bg-slate-500/15 text-[var(--text-muted)]'}`}>
                           {ev.status}
                         </span>
-                        {isLost(ev) && (
+                        {!hideLost && isLost(ev) && (
                           <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] text-rose-500" title="The uploaded file is no longer stored">
                             <AlertTriangle className="h-3 w-3" /> File lost
                           </span>
@@ -300,12 +323,12 @@ export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
                       Open link <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
-                  {viewItem.file_url && (
+                  {viewItem.file_url && !(hideLost && isLost(viewItem)) && (
                     <ProtectedFileLink fileUrl={viewItem.file_url} fileAvailable={viewItem.fileAvailable} label="View file" />
                   )}
                 </div>
 
-                {isLost(viewItem) && (
+                {!hideLost && isLost(viewItem) && (
                   <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-[var(--text-main)]">
                     This file is no longer stored, so it cannot be approved{viewItem.source_url ? ' from the file' : ''}. Use <strong>Ask for info</strong>; the student can then attach the file again from their Evidence page.
                   </div>
