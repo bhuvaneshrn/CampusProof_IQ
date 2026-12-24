@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api';
 import { ProtectedFileLink } from '../ProtectedFileLink';
 import { GitHubInspector } from '../GitHubInspector';
 import { AtsResumeScorer } from '../AtsResumeScorer';
+import { useHideLostFiles } from '../../lib/demoMode';
 
 const STATUS_STYLE: Record<string, string> = {
   Pending: 'bg-amber-500/15 text-amber-500',
@@ -28,28 +29,6 @@ const typeLabel = (t: any) => TYPE_LABEL[String(t || '').toLowerCase()] || Strin
 
 /** The record points at an uploaded file that is no longer stored (and offers no link instead). */
 const isLost = (e: Record<string, any>) => !!e.file_url && e.fileAvailable === false;
-
-const DEMO_KEY = 'cp_demo_hide_lost_files';
-
-/**
- * Demo/recording switch: open the app with ?demo=1 to hide the lost-file badge, banner and filter on this page;
- * ?demo=0 turns it off again. Off by default and kept only for the browser tab (sessionStorage), so the real
- * warning is never hidden for normal users.
- */
-const useHideLostFiles = () => {
-  const [hide, setHide] = useState(false);
-  useEffect(() => {
-    try {
-      const flag = new URLSearchParams(window.location.search).get('demo');
-      if (flag === '1') sessionStorage.setItem(DEMO_KEY, '1');
-      if (flag === '0') sessionStorage.removeItem(DEMO_KEY);
-      setHide(sessionStorage.getItem(DEMO_KEY) === '1');
-    } catch {
-      setHide(false);
-    }
-  }, []);
-  return hide;
-};
 
 export const TnpVerificationPage: React.FC<TnpCommonProps> = ({
   workspace,

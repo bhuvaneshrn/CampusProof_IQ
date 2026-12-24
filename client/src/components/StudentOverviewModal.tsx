@@ -3,6 +3,7 @@ import { X, Sparkles, CheckCircle2, AlertTriangle, FileText, GitBranch, Award, S
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
 import { ProtectedFileLink } from './ProtectedFileLink';
+import { useHideLostFiles } from '../lib/demoMode';
 
 interface Props {
   studentId: number | null;
@@ -19,6 +20,7 @@ function skillStateLabel(state: string) {
 }
 
 export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) => {
+  const hideLost = useHideLostFiles();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
@@ -428,6 +430,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                         <ProtectedFileLink
                           fileUrl={data.student.resume_file_url}
                           fileAvailable={data.student.resumeAvailable}
+                          hideIfMissing={hideLost}
                           label="Download Real Uploaded Resume"
                         />
                       )
@@ -456,6 +459,7 @@ export const StudentOverviewModal: React.FC<Props> = ({ studentId, onClose }) =>
                     <ProtectedFileLink
                       fileUrl={data.student.resume_file_url}
                       fileAvailable={data.student.resumeAvailable}
+                          hideIfMissing={hideLost}
                       label="Download Real Uploaded Resume"
                     />
                   )}

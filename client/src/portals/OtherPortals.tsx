@@ -18,6 +18,7 @@ import { apiRequest, downloadFile } from '../lib/api';
 import { RecruiterSearchPanel } from '../components/RecruiterSearchPanel';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
+import { useHideLostFiles } from '../lib/demoMode';
 import { StudentOverviewModal } from '../components/StudentOverviewModal';
 
 // Navigation configs (the Department Coordinator portal lives in ./dept/DeptPortal)
@@ -35,6 +36,7 @@ export const RECRUITER_NAV = [
 // 3. RECRUITER PORTAL (7 Pages)
 // =====================================================================
 export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }) => {
+  const hideLost = useHideLostFiles();
   const [data, setData] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -411,6 +413,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
                       <ProtectedFileLink
                         fileUrl={c.resume_file_url}
                         fileAvailable={c.resumeAvailable}
+                        hideIfMissing={hideLost}
                         label="Uploaded Resume"
                       />
                     )

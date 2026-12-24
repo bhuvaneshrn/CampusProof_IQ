@@ -11,11 +11,14 @@ export const ProtectedFileLink: React.FC<{
   fileAvailable?: boolean | null;
   label?: string;
   className?: string;
-}> = ({ fileUrl, fileAvailable, label = 'View Uploaded File', className }) => {
+  /** Demo switch (see lib/demoMode): render nothing instead of the "file missing" badge. */
+  hideIfMissing?: boolean;
+}> = ({ fileUrl, fileAvailable, label = 'View Uploaded File', className, hideIfMissing }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   if (fileAvailable === false) {
+    if (hideIfMissing) return null;
     return (
       <span
         className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600/10 text-rose-700 text-[11px] font-medium"
