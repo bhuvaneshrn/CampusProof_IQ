@@ -8,6 +8,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { PageLoader } from '../components/LoadStates';
 import { TnpWorkspace } from '../components/tnp/types';
 import { TnpDashboardPage } from '../components/tnp/TnpDashboardPage';
 import { TnpStudentsEvidenceHub } from '../components/tnp/TnpStudentsEvidenceHub';
@@ -72,12 +73,7 @@ export const TnpOfficerPortal: React.FC<{ activePage: string; onNavigate: (p: st
   }, []);
 
   if (loading && !data) {
-    return (
-      <div className="flex min-h-[320px] items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-        Loading T&amp;P Officer Command Center...
-      </div>
-    );
+    return <PageLoader label="Loading T&P Officer Command Center..." />;
   }
 
   if (!data) {

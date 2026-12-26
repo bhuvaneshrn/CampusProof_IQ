@@ -17,7 +17,8 @@ import {
   User,
   ChevronRight,
 } from 'lucide-react';
-import { apiRequest, getToken, setToken } from './lib/api';
+import { apiRequest, getToken, setToken, SESSION_EXPIRED_EVENT } from './lib/api';
+import { LoadError, PageErrorBoundary, PageLoader } from './components/LoadStates';
 import { BRANDING_EVENT, applyBrandToDocument } from './lib/brand';
 import { installTelemetry } from './lib/telemetry';
 import { AuthUser, GitHubAnalysis, NotificationItem } from './types';
@@ -125,6 +126,8 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState('');
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [activePage, setActivePage] = useState('dashboard');
   const [mentorCaps, setMentorCaps] = useState<string[] | null>(null);
   const openSettings = useCallback(() => setActivePage('portal_settings'), []);
@@ -321,8 +324,18 @@ export function App() {
         setSidebarCollapsed(readSidebarPreference(res.user.id));
         setNotifications(res.notifications || []);
       })
-      .catch(() => setToken(null))
+      .catch((err) => {
+        // Sign out only when the server rejects the sign-in. An outage or a slow start keeps the session.
+        if (err?.status === 401 || err?.status === 403) setToken(null);
+        else setBootError(err?.message || 'Could not reach the server.');
+      })
       .finally(() => setBooting(false));
+  }, [bootAttempt]);
+
+  useEffect(() => {
+    const onExpired = () => handleLogout();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   // A student who has not yet given a date of birth or made a first consent choice lands on Profile to finish setup.
@@ -359,8 +372,16 @@ export function App() {
 
   if (booting) {
     return (
-      <div role="status" aria-live="polite" aria-busy="true" className="min-h-screen bg-[var(--page-background)] flex items-center justify-center text-[var(--text-secondary)] text-sm">
-        Initializing CampusProof IQ...
+      <div className="min-h-screen bg-[var(--page-background)] flex items-center justify-center">
+        <div className="w-full max-w-4xl"><PageLoader label="Initializing CampusProof IQ..." /></div>
+      </div>
+    );
+  }
+
+  if (bootError) {
+    return (
+      <div className="min-h-screen bg-[var(--page-background)] flex items-center justify-center">
+        <LoadError message={bootError} onRetry={() => { setBootError(''); setBooting(true); setBootAttempt((n) => n + 1); }} />
       </div>
     );
   }
@@ -717,6 +738,7 @@ export function App() {
         )}
 
         <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+          <PageErrorBoundary page={activePage}>
           {/* Login-time GitHub Verification Banner if Student provided link at login */}
           {loginGhAnalysis && (
             <div className="p-4 rounded-2xl bg-brand-accent/10 border border-brand-accent/40 flex flex-wrap justify-between items-center gap-3 text-xs">
@@ -755,6 +777,7 @@ export function App() {
           )}
           {user.role === 'recruiter' && activePage !== 'portal_settings' && <RecruiterPortal activePage={activePage} />}
           {user.role === 'main_admin' && activePage !== 'portal_settings' && <MainAdminPortal activePage={activePage} onNavigate={setActivePage} />}
+          </PageErrorBoundary>
         </main>
       </div>
     </div>

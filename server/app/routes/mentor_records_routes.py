@@ -356,7 +356,7 @@ def student_report(student_id: int, s: Scope = Depends(_scope)):
         "interviewReadiness": {
             "latest": latest_interview and {"id": latest_interview["id"], "title": latest_interview.get("title"), "readiness": latest_interview.get("readiness"),
                                             "pct": latest_interview.get("overall_pct"), "at": latest_interview.get("interview_date") or latest_interview["created_at"],
-                                            "criteria": ev.criteria_of(latest_interview)},
+                                            "criteria": [{**c, "score": (ev.criteria_of(latest_interview).get(c["key"]) or {}).get("score")} for c in ev.INTERVIEW_CRITERIA]},
             "items": [{"id": r["id"], "title": r.get("title"), "readiness": r.get("readiness"), "pct": r.get("overall_pct"),
                        "at": r.get("interview_date") or r["created_at"], "by": r.get("mentor_name")} for r in interviews],
             "comparison": pg.series_comparison([r.get("overall_pct") for r in interviews]),

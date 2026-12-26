@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { apiRequest, downloadFile } from '../lib/api';
+import { PageLoader } from '../components/LoadStates';
 import { RecruiterSearchPanel } from '../components/RecruiterSearchPanel';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
@@ -75,11 +76,7 @@ export const RecruiterPortal: React.FC<{ activePage: string }> = ({ activePage }
   }
 
   if (!data) {
-    return (
-      <div className="p-12 flex justify-center text-[#6A6158]">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading Recruiter Portal...
-      </div>
-    );
+    return <PageLoader label="Loading Recruiter Portal..." />;
   }
 
   const showToast = (m: string) => {

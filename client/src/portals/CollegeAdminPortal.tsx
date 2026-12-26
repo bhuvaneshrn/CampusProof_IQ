@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { LoadError, PageLoader } from '../components/LoadStates';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { BrandingEditor } from '../components/BrandingEditor';
 import { GitHubInspector } from '../components/GitHubInspector';
@@ -65,6 +66,7 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
 }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [toast, setToast] = useState('');
   const [docFilter, setDocFilter] = useState('All');
@@ -165,7 +167,10 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
   const load = async () => {
     try {
       const res = await apiRequest('/api/college-admin/workspace');
+      setLoadError('');
       setData(res);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Could not load the college workspace.');
     } finally {
       setLoading(false);
     }
@@ -175,12 +180,12 @@ export const CollegeAdminPortal: React.FC<{ activePage: string; onNavigate?: (pa
     load();
   }, []);
 
+  if (!data && loadError) {
+    return <LoadError message={loadError} onRetry={() => { setLoadError(''); setLoading(true); void load(); }} />;
+  }
+
   if (loading || !data) {
-    return (
-      <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading College Administrator Portal...
-      </div>
-    );
+    return <PageLoader label="Loading College Administrator Portal..." />;
   }
 
   const {

@@ -1,5 +1,13 @@
 'use client';
 
 import { App } from '../App';
+import { ServerWakingNotice } from '../components/LoadStates';
 
-export default App;
+export default function Page() {
+  return (
+    <>
+      <ServerWakingNotice />
+      <App />
+    </>
+  );
+}

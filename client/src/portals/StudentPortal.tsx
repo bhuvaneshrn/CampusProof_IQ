@@ -65,6 +65,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { LeetCodeSync } from '../components/LeetCodeSync';
 import { GitHubOwnership } from '../components/GitHubOwnership';
 import { apiRequest, downloadFile } from '../lib/api';
+import { LoadError, PageLoader } from '../components/LoadStates';
 import { ProtectedFileLink } from '../components/ProtectedFileLink';
 import { GitHubInspector } from '../components/GitHubInspector';
 import { MockDriveExam, MockExamPayload } from '../components/MockDriveExam';
@@ -130,6 +131,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
 }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState('');
   const [evidenceVersion, setEvidenceVersion] = useState(0);
   const [appealVersion, setAppealVersion] = useState(0);
@@ -227,6 +229,7 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   const loadDashboard = async () => {
     try {
       const res = await apiRequest('/api/student/dashboard');
+      setLoadError('');
       setData(res);
       setResumeDraft(res.profile?.resume_text || '');
       if (res.profile?.cgpa != null) setProfCgpa(String(res.profile.cgpa));
@@ -242,16 +245,22 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
       if (res.profile?.parent_phone) setProfParentPhone(String(res.profile.parent_phone));
       if (res.profile?.parent_email) setProfParentEmail(String(res.profile.parent_email));
       if (res.profile?.targetRoles?.[0]) setSelectedRole(res.profile.targetRoles[0]);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Could not load your workspace.');
     } finally {
       setLoading(false);
     }
   };
 
   const loadMockDrives = async () => {
-    const res = await apiRequest('/api/student/mock-drives');
-    setMockData(res);
-    if (res.mockDrives?.[0] && !activeMockId) {
-      setActiveMockId(res.mockDrives[0].id);
+    try {
+      const res = await apiRequest('/api/student/mock-drives');
+      setMockData(res);
+      if (res.mockDrives?.[0] && !activeMockId) {
+        setActiveMockId(res.mockDrives[0].id);
+      }
+    } catch {
+      setToast('Could not load mock drives. Please try again.');
     }
   };
 
@@ -267,8 +276,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
   }, []);
 
   const loadChat = async () => {
-    const res = await apiRequest('/api/ai/chat/history?mode=chatbot');
-    setChatHistory(res.messages || []);
+    try {
+      const res = await apiRequest('/api/ai/chat/history?mode=chatbot');
+      setChatHistory(res.messages || []);
+    } catch {
+      setToast('Could not load your chat history.');
+    }
   };
 
   const loadMockInterviews = async () => {
@@ -374,12 +387,12 @@ export const StudentPortal: React.FC<{ activePage: string; onNavigate: (p: strin
     if (mockExamActive && callActiveRef.current) endCallRef.current();
   }, [mockExamActive]);
 
+  if (!data && loadError) {
+    return <LoadError message={loadError} onRetry={() => { setLoadError(''); setLoading(true); void loadDashboard(); }} />;
+  }
+
   if (loading || !data) {
-    return (
-      <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading Student Workspace...
-      </div>
-    );
+    return <PageLoader label="Loading Student Workspace..." />;
   }
 
   const { profile, summary, skills, tasks, evidence, drives, recentInterviews, applications, appeals, mockAttempts, roleCatalog } =

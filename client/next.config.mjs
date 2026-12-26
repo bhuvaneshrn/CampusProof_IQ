@@ -7,6 +7,18 @@ const config = (phase) => ({
   poweredByHeader: false,
   output: "standalone",
   distDir: process.env.NEXT_DIST_DIR || (phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next"),
+  async headers() {
+    return [{
+      // API responses set their own; these cover the pages themselves (no framing by other sites, HTTPS only).
+      source: '/((?!api/|uploads/).*)',
+      headers: [
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+      ],
+    }];
+  },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: apiOrigin + '/api/:path*' },

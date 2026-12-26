@@ -26,6 +26,7 @@ import {
   Cell,
 } from 'recharts';
 import { apiRequest, downloadFile } from '../lib/api';
+import { PageLoader } from '../components/LoadStates';
 import { UniversityCollegeOverview } from './UniversityCollegeOverview';
 import { BrandScope } from '../components/BrandScope';
 import { RolloutPanel } from '../components/RolloutPanel';
@@ -192,11 +193,7 @@ export const UniversityAdminPortal: React.FC<{ activePage: string }> = ({ active
   }
 
   if (loading || !data) {
-    return (
-      <div className="p-12 flex items-center justify-center text-[#6A6158] gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-brand-ink" /> Loading University Administrator Portal...
-      </div>
-    );
+    return <PageLoader label="Loading University Administrator Portal..." />;
   }
 
   const { university, totals, colleges, users, auditSummary } = data;
